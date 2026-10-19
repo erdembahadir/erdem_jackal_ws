@@ -2,3 +2,5 @@ build/
 install/
 log/
 src/third_party/
+__pycache__/
+*.pyc
