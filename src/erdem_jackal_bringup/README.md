@@ -52,6 +52,32 @@ Disabled by default (tick the box in RViz to enable):
 Measured bandwidth is from `ros2 topic bw` on the PC over Ethernet. Enabling raw
 depth, or raw color, can saturate the link and slow every other display.
 
+## Low-bandwidth viewing over Wi-Fi
+
+`launch/robot_relay.launch.py` runs ON the robot and republishes small versions
+of the sensors under `/j100_0948/erdem/`:
+
+| Topic | Content |
+|---|---|
+| `erdem/camera/image`, `erdem/camera/image/compressed` | color image, 640x360, 10 Hz, JPEG quality 50 |
+| `erdem/scan` | `LaserScan` from the XT32 cloud, `base_link` z 0.04 to 0.94 m (about 0.1 to 1.0 m above ground), range 0.3 to 30 m, 0.5 deg steps, 10 Hz, best effort, about 30 KB/s |
+
+The voxel-filtered cloud (`erdem/points_small`) is not published: `pcl_ros` is
+not installed on the robot (apt package `ros-jazzy-pcl-ros`).
+
+Start on the robot (tmux session `erdem_relay`):
+
+    tmux new-session -d -s erdem_relay 'bash -c "source /etc/clearpath/setup.bash; source ~/erdem_jackal_ws/install/setup.bash; ros2 launch erdem_jackal_bringup robot_relay.launch.py; exec bash"'
+    tmux attach -t erdem_relay          # detach with Ctrl+B then D
+    tmux send-keys -t erdem_relay C-c   # stop the relay (session stays open)
+    tmux kill-session -t erdem_relay    # remove the session
+
+Then on the PC: `ros2 launch erdem_jackal_bringup drive_wifi.launch.py`
+(`rviz/drive_wifi.rviz`: scan, relayed camera, RobotModel, TF, Odometry, twist marker).
+
+The relay subscribes to the raw ZED color image on the robot, so it adds CPU
+load there.
+
 ## Not included
 
 - IMU: `rviz_imu_plugin` is not installed on the PC, so there is no IMU display.
