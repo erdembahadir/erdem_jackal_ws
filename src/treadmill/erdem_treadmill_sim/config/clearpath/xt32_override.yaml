@@ -1,0 +1,17 @@
+# Hesai XT32 as specified by the real sensor. clearpath_generator_common hard-codes the
+# Gazebo lidar parameters (20 Hz, 0.09 deg, 31 rings) and robot.yaml cannot change them,
+# so erdem_treadmill_sim.clearpath_setup rewrites the hesai_lidar include and call in the
+# *generated* robot.urdf.xacro (untracked setup path) to use urdf/hesai_xt32_sim.urdf.xacro.
+# No system file is modified.
+update_rate: 10            # Hz
+horizontal:
+  resolution_deg: 0.18     # XT32 at 10 Hz -> 2000 samples per ring
+  min_deg: 0.0
+  max_deg: 360.0
+vertical:
+  channels: 32
+  min_deg: -16.0
+  max_deg: 15.0
+range:
+  min: 0.05
+  max: 120.0

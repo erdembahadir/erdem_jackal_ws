@@ -1,0 +1,5 @@
+#!/usr/bin/env python3
+from erdem_treadmill_description.treadmill_model import main
+
+if __name__ == '__main__':
+    main()

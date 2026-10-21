@@ -1,0 +1,30 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>erdem_treadmill_sim</name>
+  <version>0.1.0</version>
+  <description>Gazebo Harmonic simulation of the lab treadmill with a Clearpath Jackal.</description>
+  <maintainer email="erdembahadirr@gmail.com">erdem</maintainer>
+  <license>Apache-2.0</license>
+
+  <buildtool_depend>ament_python</buildtool_depend>
+
+  <exec_depend>erdem_treadmill_description</exec_depend>
+  <exec_depend>erdem_treadmill_msgs</exec_depend>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>tf2_msgs</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>ros_gz_sim</exec_depend>
+  <exec_depend>ros_gz_bridge</exec_depend>
+  <exec_depend>clearpath_gz</exec_depend>
+  <exec_depend>clearpath_config</exec_depend>
+  <exec_depend>clearpath_generator_common</exec_depend>
+  <exec_depend>clearpath_generator_gz</exec_depend>
+  <exec_depend>python3-numpy</exec_depend>
+  <exec_depend>python3-yaml</exec_depend>
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>

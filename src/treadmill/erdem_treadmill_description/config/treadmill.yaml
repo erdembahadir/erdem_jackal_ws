@@ -1,0 +1,82 @@
+# Voit Pro Z10 treadmill: every dimension used by the SDF generator.
+#
+# Each leaf is {value, status[, note]}; status is one of
+#   measured     - measured on the real machine
+#   estimated    - best guess, to be measured later
+#   to_confirm   - measured number but its definition is not certain
+#   derived      - computed from other values (informational, not read as input
+#                  unless stated)
+#
+# Treadmill frame (all lengths in metres, angles in degrees unless noted):
+#   origin = on the floor, under the belt centre
+#   +x = toward the console/front (the robot faces +x), +y = left, +z = up
+#   The belt surface moves toward -x (rear) when the belt command is positive.
+treadmill:
+  name: erdem_treadmill
+
+  belt:
+    width:            {value: 0.52, status: measured}
+    length:           {value: 1.40, status: measured}
+    surface_height:   {value: 0.16, status: measured, note: belt top above floor at 0 % incline}
+    thickness:        {value: 0.02, status: estimated, note: collision slab under the surface; only affects the pivot geometry}
+    friction_mu:      {value: 1.0,  status: estimated, note: lateral friction (along fdir1)}
+    friction_mu2:     {value: 1.0,  status: estimated, note: friction along the belt direction (drags the load)}
+    mass:             {value: 10.0, status: estimated}
+
+  side_steps:
+    width:            {value: 0.08, status: measured}
+    height_above_belt: {value: 0.02, status: measured}
+    friction_mu:      {value: 1.0,  status: estimated}
+
+  deck:
+    total_width:      {value: 0.70, status: measured, note: includes steps and outer edges}
+    frame_bottom_height: {value: 0.08, status: estimated, note: underside of the deck frame at 0 % incline}
+    mass:             {value: 100.0, status: estimated, note: deck frame + hood + uprights + console, excluding belt}
+
+  uprights:
+    spacing:          {value: 0.90, status: to_confirm, note: assumed outer-edge to outer-edge}
+    section:          {value: 0.05, status: measured, note: square 0.05 x 0.05}
+    tilt_from_vertical: {value: 12.0, status: estimated, tolerance: 5.0, note: top leans rearward toward the belt}
+    base_x:           {value: 1.00, status: estimated, note: x of the upright axis at its base (on the hood side)}
+    base_z:           {value: 0.16, status: estimated, note: height where the upright leaves the deck at 0 % incline}
+    top_z:            {value: 1.40, status: estimated, note: top of the upright at 0 % incline}
+
+  motor_hood:
+    length:           {value: 0.40, status: estimated}
+    height_above_belt: {value: 0.12, status: estimated}
+    note: placed directly in front of the belt (belt front edge to hood front)
+
+  console:
+    top_z:            {value: 1.40, status: estimated, note: top of console + display at 0 % incline}
+    height:           {value: 0.30, status: estimated}
+    depth:            {value: 0.20, status: estimated}
+
+  handrails:
+    arm_length:       {value: 0.40, status: measured, note: short arms extending rearward from the console}
+    height:           {value: 1.00, status: measured, note: above floor at 0 % incline}
+    diameter:         {value: 0.035, status: estimated}
+
+  footprint:
+    length:           {value: 1.80, status: estimated, note: belt 1.40 + hood 0.40}
+    width:            {value: 0.86, status: estimated, note: smaller than the 0.90 upright spacing - inconsistent, to confirm}
+    skid_width:       {value: 0.06, status: estimated}
+    skid_height:      {value: 0.04, status: estimated}
+
+  speed:
+    min:              {value: 0.28, status: measured, note: real minimum 1 km/h = 0.278 m/s; belt is either stopped or at least this}
+    max:              {value: 6.1,  status: estimated}
+    ramp:             {value: 0.5,  status: estimated, note: m/s^2}
+
+  incline:
+    min_percent:      {value: 0.0,  status: measured}
+    max_percent:      {value: 15.0, status: estimated, note: max TBD}
+    ramp:             {value: 1.0,  status: estimated, note: percent per second}
+    pivot_below_surface: {value: 0.04, status: estimated, note: rear roller axis below the belt surface; pivot at x = -belt_length/2}
+    joint_p_gain:     {value: 3000000.0, status: estimated, note: sim controller tuning, not a machine property}
+    joint_d_gain:     {value: 50000.0, status: estimated, note: sim controller tuning}
+
+robot_reference:
+  wheel_track:        {value: 0.376, status: measured}
+  outer_width:        {value: 0.43,  status: measured}
+  margin_per_side_on_belt: {value: 0.045, status: derived}
+  free_longitudinal_travel: {value: 0.44, status: derived, note: +/- around the belt centre}
