@@ -75,6 +75,22 @@ treadmill:
     joint_p_gain:     {value: 3000000.0, status: estimated, note: sim controller tuning, not a machine property}
     joint_d_gain:     {value: 50000.0, status: estimated, note: sim controller tuning}
 
+  # Lab surroundings (all to be measured). Treadmill frame as above; the wall is parallel to the
+  # console, centred on the treadmill (y = 0), its near face 'distance' ahead of the treadmill front
+  # (front = belt front edge + hood length = footprint front, x = 1.10 m).
+  environment:
+    front_wall:
+      name:             lab_front_wall
+      distance_from_treadmill_front: {value: 1.0,  status: estimated}
+      width:            {value: 6.0,   status: estimated}
+      height:           {value: 3.0,   status: estimated}
+      thickness:        {value: 0.15,  status: estimated}
+      window_width:     {value: 2.0,   status: estimated}
+      window_height:    {value: 1.5,   status: estimated}
+      window_sill_height: {value: 0.9, status: estimated, note: bottom of the opening above the floor}
+      window_frame_width: {value: 0.05, status: estimated, note: frame inside the opening; solid}
+      glass_thickness:  {value: 0.01,  status: estimated, note: visual only - no collision, hidden from the lidar}
+
 robot_reference:
   wheel_track:        {value: 0.376, status: measured}
   outer_width:        {value: 0.43,  status: measured}

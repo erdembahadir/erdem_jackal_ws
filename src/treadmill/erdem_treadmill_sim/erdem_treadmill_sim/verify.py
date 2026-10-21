@@ -3,7 +3,7 @@
   verify_treadmill box [--speeds 0.3 0.8]   test box carried by the belt
   verify_treadmill incline [--percent 6]    deck pitch vs command
   verify_treadmill robot                    robot drift with / without cmd_vel (needs robot:=true)
-  verify_treadmill lidar [--scans 10]       which treadmill parts the lidar hits (needs robot:=true)
+  verify_treadmill lidar [--scans 10]       which parts the lidar hits (treadmill, wall, robot)
 
 Run against a running sim (ros2 launch erdem_treadmill_sim sim.launch.py gui:=false).
 Commands go through the ROS interface topics; truth comes from gz /world/lab_treadmill/
@@ -21,7 +21,6 @@ import sys
 import tempfile
 import threading
 import time
-import xml.etree.ElementTree as ET
 
 from ament_index_python.packages import get_package_share_directory
 import numpy as np
@@ -29,7 +28,7 @@ import rclpy
 from rclpy.node import Node
 from std_msgs.msg import Float64
 
-from erdem_treadmill_description.treadmill_model import build_geometry, load_params
+from erdem_treadmill_description.treadmill_model import build_geometry, build_wall_parts, load_params
 from erdem_treadmill_msgs.msg import TreadmillState
 
 WORLD = 'lab_treadmill'
@@ -285,31 +284,6 @@ def cmd_robot(args):
 
 # ---------------------------------------------------------------- lidar
 
-def surface_parts_from_world():
-    """Static boxes/cylinders of the room: [(name, center, R, shape, size)]."""
-    path = os.path.join(get_package_share_directory('erdem_treadmill_sim'), 'worlds',
-                        'lab_treadmill.sdf')
-    out = []
-    for m in ET.parse(path).getroot().iter('model'):
-        if m.find('static') is None:
-            continue
-        pose = [float(v) for v in m.find('pose').text.split()] if m.find('pose') is not None \
-            else [0.0] * 6
-        for col in m.iter('collision'):
-            cp = col.find('pose')
-            cpose = [float(v) for v in cp.text.split()] if cp is not None else [0.0] * 6
-            R = rpy_to_rot(*pose[3:]) @ rpy_to_rot(*cpose[3:])
-            c = np.array(pose[:3]) + rpy_to_rot(*pose[3:]) @ np.array(cpose[:3])
-            g = col.find('geometry')
-            if g.find('box') is not None:
-                size = [float(v) for v in g.find('box/size').text.split()]
-                out.append((m.get('name'), c, R, 'box', size))
-            elif g.find('cylinder') is not None:
-                size = [float(g.find('cylinder/radius').text), float(g.find('cylinder/length').text)]
-                out.append((m.get('name'), c, R, 'cylinder', size))
-    return out
-
-
 def surface_distance(P, c, R, shape, size):
     """Distance from points P (N,3) to the surface of an oriented box/cylinder."""
     q = (P - c) @ R                               # into the part frame
@@ -341,27 +315,29 @@ def cmd_lidar(args):
     h.wait_for(lambda: len(scans) >= args.scans, 60, 'scans')
     got = list(scans[:args.scans])                 # snapshot: the subscription keeps appending
     pose = h.gt.latest(ROBOT)
+    n_rays = got[0].width * got[0].height
     print(f'robot pose x,y,z = {pose[1].round(3)}, frame_id of cloud: {got[0].header.frame_id}, '
-          f'{got[0].width} x {got[0].height} points, fields '
-          f'{[f.name for f in got[0].fields]}')
+          f'{got[0].width} x {got[0].height} rays, fields {[f.name for f in got[0].fields]}')
 
     p = load_params(os.path.join(get_package_share_directory('erdem_treadmill_description'),
                                  'config', 'treadmill.yaml'))
     geom = build_geometry(p)
-    parts = [(x.name, np.array(x.center), rpy_to_rot(*x.rpy), x.shape,
-              list(x.size) if x.shape == 'box' else list(x.size[:2]), True)
-             for x in geom.parts if x.collision and x.link != 'belt']
-    belt = [x for x in geom.parts if x.name == 'belt'][0]
-    parts.append(('belt', np.array(belt.center), np.eye(3), 'box', list(belt.size), True))
-    parts += [(n, c, R, s, z, False) for n, c, R, s, z in surface_parts_from_world()]
-    parts.append(('floor', np.array([0, 0, -0.05]), np.eye(3), 'box', [8.2, 6.2, 0.1], False))
 
-    # robot pose -> laser frame in world (laser axes parallel to base_link, 0.344 above it)
+    def as_part(x, kind):
+        return (x.name, np.array(x.center), rpy_to_rot(*x.rpy), x.shape,
+                list(x.size) if x.shape == 'box' else list(x.size[:2]), kind)
+
+    parts = [as_part(x, 'treadmill') for x in geom.parts if x.collision]
+    # the belt link has the belt slab; 'wall' parts without collision (glass) are not solid
+    parts += [as_part(x, 'wall') for x in build_wall_parts(p) if x.collision]
+    parts.append(('floor', np.array([0, 0, -0.05]), np.eye(3), 'box', [8.2, 6.2, 0.1], 'room'))
+
+    # laser frame on the real robot: base_link + (0, 0, 0.2975 + 0.047), yawed 1.57079 rad
+    laser_xyz = np.array([0.0, 0.0, args.laser_height])
+    R_laser = rpy_to_rot(0.0, 0.0, args.laser_yaw)
     Rr = quat_to_rot(pose[2])
-    laser_w = pose[1] + Rr @ np.array([0.0, 0.0, args.laser_height])
     stats = {}
-    tot_pts = 0
-    ring_counts = []
+    finite, ring_finite = [], np.zeros(got[0].height, dtype=int)
     for m in got:
         arr = point_cloud2.read_points(m, field_names=('x', 'y', 'z', 'ring'), skip_nans=False)
         L = np.stack([np.asarray(arr[k], dtype=float) for k in ('x', 'y', 'z')], 1)
@@ -369,40 +345,50 @@ def cmd_lidar(args):
         rng = np.linalg.norm(L, axis=1)
         keep = np.isfinite(rng) & (rng > 0.05)
         L, ring, rng = L[keep], ring[keep], rng[keep]
-        W = laser_w + L @ Rr.T
+        finite.append(len(L))
+        ring_finite += np.bincount(ring, minlength=got[0].height)
+        B = L @ R_laser.T + laser_xyz              # base_link frame
+        W = pose[1] + B @ Rr.T
         best = np.full(len(W), 1e9)
         label = np.full(len(W), -1)
-        for i, (n, c, R, shape, size, is_tm) in enumerate(parts):
+        for i, (n, c, R, shape, size, kind) in enumerate(parts):
             d = surface_distance(W, c, R, shape, size)
             better = d < best
             best[better] = d[better]
             label[better] = i
         label[best > args.tol] = -1                   # robot itself or unmatched
-        tot_pts += len(W)
-        ring_counts.append(len(np.unique(ring)))
         for i in np.unique(label):
-            name = parts[i][0] if i >= 0 else 'unmatched (robot body / other)'
+            name = parts[i][0] if i >= 0 else 'unmatched (robot structure / other)'
             sel = label == i
             st = stats.setdefault(name, {'n': [], 'rings': set(), 'rng': [], 'brg': [],
-                                         'tm': parts[i][5] if i >= 0 else None})
+                                         'kind': parts[i][5] if i >= 0 else 'robot'})
             st['n'].append(int(sel.sum()))
             st['rings'].update(ring[sel].tolist())
-            st['rng'].append(rng[sel])
-            st['brg'].append(np.degrees(np.arctan2(L[sel, 1], L[sel, 0])))
+            st['rng'].append(np.linalg.norm(B[sel] - laser_xyz, axis=1))
+            st['brg'].append(np.degrees(np.arctan2(B[sel, 1], B[sel, 0])))   # 0 = robot forward
     ns = len(got)
-    print(f'{ns} scans, {tot_pts / ns:.0f} points/scan, rings present {int(np.mean(ring_counts))}')
-    print(f'{"part":34s} {"pts/scan":>8s} {"rings":>5s} {"range min/mean/max [m]":>24s} '
-          f'{"bearing min/mean/max [deg]":>28s}')
-    treadmill_names = [x.name for x in geom.parts if x.collision] + ['belt']
+    print(f'{ns} scans: {n_rays} rays/scan, {np.mean(finite):.0f} returns/scan '
+          f'({100 * np.mean(finite) / n_rays:.1f} %), rings with returns: '
+          f'{int((ring_finite > 0).sum())} of {got[0].height}')
+    print('returns per ring and scan:', (ring_finite / ns).round(0).astype(int).tolist())
+    print(f'{"part":38s} {"pts/scan":>8s} {"rings":>5s} {"range min/mean/max [m]":>24s} '
+          f'{"bearing (0=forward) min/mean/max":>34s}')
+    mark = {'treadmill': 'T', 'wall': 'W', 'room': ' ', 'robot': 'R'}
     for name in sorted(stats, key=lambda k: -np.mean(stats[k]['n'])):
         st = stats[name]
         r, b = np.concatenate(st['rng']), np.concatenate(st['brg'])
-        tag = '*' if st['tm'] else ' '
-        print(f'{tag}{name:33s} {np.sum(st["n"]) / ns:8.1f} {len(st["rings"]):5d} '
+        print(f'{mark[st["kind"]]} {name:36s} {np.sum(st["n"]) / ns:8.1f} {len(st["rings"]):5d} '
               f'{r.min():8.3f}/{r.mean():6.3f}/{r.max():6.3f} '
-              f'{b.min():10.1f}/{b.mean():7.1f}/{b.max():7.1f}')
-    missed = [n for n in treadmill_names if n not in stats]
-    print('* = treadmill part.  Treadmill parts with NO lidar hit:', ', '.join(missed) or 'none')
+              f'{b.min():12.1f}/{b.mean():7.1f}/{b.max():7.1f}')
+    wall_pts = sum(np.sum(st['n']) for n, st in stats.items()
+                   if st['kind'] == 'wall' and not n.startswith('window_frame')) / ns
+    frame_pts = sum(np.sum(st['n']) for n, st in stats.items() if n.startswith('window_frame')) / ns
+    tm_pts = sum(np.sum(st['n']) for st in stats.values() if st['kind'] == 'treadmill') / ns
+    print(f'T = treadmill, W = wall, R = robot itself.  wall (outside window): {wall_pts:.0f} pts/scan, '
+          f'window frame: {frame_pts:.0f}, treadmill total: {tm_pts:.0f}, '
+          f'no return: {n_rays - np.mean(finite):.0f}')
+    names = [x.name for x in geom.parts if x.collision]
+    print('Treadmill parts with NO lidar hit:', ', '.join(n for n in names if n not in stats) or 'none')
     rclpy.shutdown()
 
 
@@ -424,7 +410,8 @@ def main():
     a = sub.add_parser('lidar')
     a.add_argument('--scans', type=int, default=10)
     a.add_argument('--tol', type=float, default=0.03)
-    a.add_argument('--laser-height', type=float, default=0.344)
+    a.add_argument('--laser-height', type=float, default=0.2975 + 0.047, help='laser above base_link [m]')
+    a.add_argument('--laser-yaw', type=float, default=1.57079, help='laser frame yaw in base_link [rad]')
     a.set_defaults(fn=cmd_lidar)
     args = ap.parse_args()
     rclpy.init()

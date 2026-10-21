@@ -4,6 +4,7 @@ import os
 import re
 import shutil
 import subprocess
+import xml.etree.ElementTree as ET
 
 from ament_index_python.packages import get_package_prefix
 import yaml
@@ -58,14 +59,60 @@ def patch_hesai(urdf_xacro_path, override):
     return attrs
 
 
-def prepare(robot_yaml, setup_path, xt32_yaml=None):
-    """Copy robot.yaml into setup_path, run the Clearpath generators, patch the lidar."""
+# Visual bit that the lidar does not render. The Hesai housing STL is solid for the sensor: it
+# covers the whole 360 x 32 scan (every ray hits the housing inside the 0.05 m min range) while the
+# real XT32 looks through its window. URDF cannot set visibility_flags, so the SDF is patched.
+LIDAR_HIDDEN_FLAG = 0x10000000
+
+
+def build_sim_sdf(setup_path, namespace, housing_link='lidar3d_0_base_link'):
+    """robot.urdf.xacro -> <setup_path>/robot_sim.sdf with the lidar housing hidden from the lidar.
+
+    Same xacro arguments as clearpath_platform_description/description.launch.py, converted with
+    the same sdformat that Gazebo uses when spawning from /robot_description.
+    """
+    urdf = os.path.join(setup_path, 'robot_sim.urdf')
+    sdf = os.path.join(setup_path, 'robot_sim.sdf')
+    with open(urdf, 'w') as f:
+        subprocess.run(
+            ['xacro', os.path.join(setup_path, 'robot.urdf.xacro'), 'is_sim:=true',
+             f'gazebo_controllers:={os.path.join(setup_path, "platform/config/control.yaml")}',
+             f'namespace:={namespace}', 'use_fake_hardware:=false',
+             'use_manipulation_controllers:=true', 'use_platform_controllers:=true'],
+            check=True, stdout=f, stderr=subprocess.DEVNULL)
+    out = subprocess.run(['gz', 'sdf', '-p', urdf], check=True, capture_output=True, text=True)
+    root = ET.fromstring(out.stdout)
+    n_vis = n_lidar = 0
+    for visual in root.iter('visual'):
+        if f'{housing_link}_visual' in visual.get('name', ''):
+            ET.SubElement(visual, 'visibility_flags').text = str(LIDAR_HIDDEN_FLAG)
+            n_vis += 1
+    for lidar in root.iter('lidar'):
+        ET.SubElement(lidar, 'visibility_mask').text = str(0xFFFFFFFF & ~LIDAR_HIDDEN_FLAG)
+        n_lidar += 1
+    # The stock ZED macro stamps images with <name>_left_camera_optical_frame, which is not a frame
+    # of the robot (the real ZED wrapper and zed_description use <name>_left_camera_frame_optical).
+    for el in root.iter('optical_frame_id'):
+        el.text = el.text.replace('_left_camera_optical_frame', '_left_camera_frame_optical')
+    if n_vis == 0 or n_lidar == 0:
+        raise RuntimeError(f'lidar housing visual ({n_vis}) or lidar ({n_lidar}) not found in SDF')
+    ET.ElementTree(root).write(sdf, encoding='unicode')
+    return sdf
+
+
+def prepare(robot_yaml, setup_path, xt32_yaml=None, namespace='j100_0000'):
+    """Copy robot.yaml into setup_path, run the Clearpath generators, patch the lidar.
+
+    Returns the path of the robot SDF to spawn."""
     setup_path = os.path.expanduser(setup_path)
     os.makedirs(setup_path, exist_ok=True)
     shutil.copyfile(robot_yaml, os.path.join(setup_path, 'robot.yaml'))
     for pkg, exe in GENERATORS:
         path = os.path.join(get_package_prefix(pkg), 'lib', pkg, exe)
         subprocess.run([path, '-s', setup_path], check=True, stdout=subprocess.DEVNULL)
-    if xt32_yaml:
-        with open(xt32_yaml) as f:
-            patch_hesai(os.path.join(setup_path, 'robot.urdf.xacro'), yaml.safe_load(f))
+        if exe == 'generate_description' and xt32_yaml:
+            # patch before the collision-matrix step: the stock Hesai macro would clash with
+            # the lidar links defined in robot.yaml
+            with open(xt32_yaml) as f:
+                patch_hesai(os.path.join(setup_path, 'robot.urdf.xacro'), yaml.safe_load(f))
+    return build_sim_sdf(setup_path, namespace)

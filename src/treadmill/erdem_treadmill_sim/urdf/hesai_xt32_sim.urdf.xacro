@@ -1,58 +1,24 @@
 <?xml version="1.0"?>
-<!-- Hesai XT32 for Gazebo: replacement for clearpath_sensors_description/hesai_lidar.urdf.xacro,
+<!-- Hesai XT32 Gazebo sensor: replacement for clearpath_sensors_description/hesai_lidar.urdf.xacro,
      swapped in by erdem_treadmill_sim.clearpath_setup (the stock macro cannot be configured).
+     It adds NO links: the sensor is attached to the lidar3d_0_laser_link frame that robot.yaml
+     defines under links.frame (same frame and pose as on the real robot, where the Hesai driver
+     publishes lidar3d_0_laser_link). The housing and mount come from links.mesh.
      Differences to the stock macro:
-       * housing is a primitive cylinder: the stock STL has surfaces closer than the 0.05 m
-         min range, so the outer rings (-16..-14 deg, +14..+15 deg) all returned nothing;
-       * samples are given directly, so the scan has exactly samples_h x samples_v rays
-         (stock: samples derived from a rounded resolution, 31 rings instead of 32);
-       * horizontal scan stops one step before 360 deg, so the first ray is not duplicated. -->
+       * samples are given directly: exactly samples_h x samples_v rays (stock: samples derived
+         from a rounded resolution, 31 rings instead of 32);
+       * the horizontal scan stops one step before 360 deg, so the first ray is not duplicated. -->
 <robot xmlns:xacro="http://ros.org/wiki/xacro">
   <xacro:macro name="hesai_lidar" params="name parent_link *origin
                                            samples_h min_ang_h max_ang_h
                                            samples_v min_ang_v max_ang_v
                                            update_rate min_range max_range">
-    <link name="${name}_base_link">
-      <inertial>
-        <origin xyz="0 0 0.038" rpy="0 0 0"/>
-        <mass value="0.5"/>
-        <inertia ixx="1e-3" ixy="0.0" ixz="0.0" iyy="1e-3" iyz="0.0" izz="1e-3"/>
-      </inertial>
-      <visual>
-        <origin xyz="0 0 0.038" rpy="0 0 0"/>
-        <geometry><cylinder radius="0.0515" length="0.076"/></geometry>
-        <material name="hesai_xt32_dark_grey"><color rgba="0.3 0.3 0.3 1.0"/></material>
-      </visual>
-      <collision>
-        <origin xyz="0 0 0.038" rpy="0 0 0"/>
-        <geometry><cylinder radius="0.0515" length="0.076"/></geometry>
-      </collision>
-    </link>
-    <joint name="${name}_base_joint" type="fixed">
-      <parent link="${parent_link}"/>
-      <child link="${name}_base_link"/>
-      <xacro:insert_block name="origin"/>
-    </joint>
-
-    <link name="${name}_laser">
-      <inertial>
-        <mass value="0.01"/>
-        <origin xyz="0 0 0"/>
-        <inertia ixx="1e-7" ixy="0" ixz="0" iyy="1e-7" iyz="0" izz="1e-7"/>
-      </inertial>
-    </link>
-    <joint name="${name}_sensor_joint" type="fixed">
-      <parent link="${name}_base_link"/>
-      <child link="${name}_laser"/>
-      <origin xyz="0 0 0.0464" rpy="0 0 0"/>
-    </joint>
-
-    <gazebo reference="${name}_laser">
+    <gazebo reference="${name}_laser_link">
       <sensor name="${name}" type="gpu_lidar">
         <update_rate>${update_rate}</update_rate>
         <visualize>true</visualize>
         <always_on>true</always_on>
-        <gz_frame_id>${name}_laser</gz_frame_id>
+        <gz_frame_id>${name}_laser_link</gz_frame_id>
         <topic>$(arg namespace)/sensors/${name}/scan</topic>
         <lidar>
           <scan>

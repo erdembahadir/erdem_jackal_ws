@@ -145,6 +145,67 @@ def build_geometry(p):
     return g
 
 
+# Visual bit that a lidar does not render (see erdem_treadmill_sim.clearpath_setup): used for the
+# window glass, which the real lidar mostly passes through.
+LIDAR_HIDDEN_FLAG = 0x10000000
+
+
+def build_wall_parts(p):
+    """Front wall with a window, as boxes in the treadmill frame (name, center, size, solid)."""
+    w = p['environment']['front_wall']
+    front = p['belt']['length'] / 2.0 + p['motor_hood']['length']
+    xc = front + w['distance_from_treadmill_front'] + w['thickness'] / 2.0
+    t, W, H = w['thickness'], w['width'], w['height']
+    ww, wh, sill, fw = w['window_width'], w['window_height'], w['window_sill_height'], w['window_frame_width']
+    top = sill + wh
+    side = (W - ww) / 2.0
+    box = []
+
+    def add(name, y0, y1, z0, z1, solid=True, depth=t):
+        box.append(Part(name, 'wall', 'box', (xc, (y0 + y1) / 2, (z0 + z1) / 2), (0, 0, 0),
+                        (depth, y1 - y0, z1 - z0), (0.82, 0.82, 0.8, 1), collision=solid))
+
+    add('wall_left', ww / 2, W / 2, 0, H)
+    add('wall_right', -W / 2, -ww / 2, 0, H)
+    add('wall_below_window', -ww / 2, ww / 2, 0, sill)
+    add('wall_above_window', -ww / 2, ww / 2, top, H)
+    add('window_frame_bottom', -ww / 2, ww / 2, sill, sill + fw)
+    add('window_frame_top', -ww / 2, ww / 2, top - fw, top)
+    add('window_frame_left', ww / 2 - fw, ww / 2, sill + fw, top - fw)
+    add('window_frame_right', -ww / 2, -ww / 2 + fw, sill + fw, top - fw)
+    g = w['glass_thickness']
+    box.append(Part('window_glass', 'wall', 'box', (xc, 0.0, (sill + top) / 2), (0, 0, 0),
+                    (g, ww - 2 * fw, wh - 2 * fw), (0.6, 0.8, 0.95, 0.25), collision=False))
+    return box
+
+
+def generate_wall_sdf(p):
+    w = p['environment']['front_wall']
+    body = []
+    for part in build_wall_parts(p):
+        c = part.center
+        pose = f'<pose>{c[0]:.5f} {c[1]:.5f} {c[2]:.5f} 0 0 0</pose>'
+        geom = f'<geometry>{_geom_xml(part)}</geometry>'
+        if part.name == 'window_glass':
+            body.append(f'<visual name="{part.name}_visual">{pose}{geom}'
+                        '<material><ambient>0.6 0.8 0.95 1</ambient><diffuse>0.6 0.8 0.95 1</diffuse></material>'
+                        f'<transparency>0.75</transparency><visibility_flags>{LIDAR_HIDDEN_FLAG}</visibility_flags>'
+                        '</visual>')
+        else:
+            body.append(f'<visual name="{part.name}_visual">{pose}{geom}{_material_xml(part.color)}</visual>'
+                        f'<collision name="{part.name}_collision">{pose}{geom}</collision>')
+    return f'''<?xml version="1.0"?>
+<!-- GENERATED from config/treadmill.yaml by erdem_treadmill_description. Do not edit. -->
+<sdf version="1.9">
+<model name="{w['name']}"><static>true</static>
+  <link name="link">
+    {chr(10).join('    ' + b for b in body).strip()}
+  </link>
+</model>
+</sdf>
+'''
+
+
 def _rel(c, origin):
     return tuple(a - b for a, b in zip(c, origin))
 
@@ -253,18 +314,23 @@ def generate_sdf(p):
     return sdf
 
 
-def write_model(yaml_path, out_dir):
-    """Write <out_dir>/<name>/model.sdf + model.config; return the model dir."""
-    p = load_params(yaml_path)
-    mdir = os.path.join(out_dir, p['name'])
+def _write(out_dir, name, sdf, description):
+    mdir = os.path.join(out_dir, name)
     os.makedirs(mdir, exist_ok=True)
     with open(os.path.join(mdir, 'model.sdf'), 'w') as f:
-        f.write(generate_sdf(p))
+        f.write(sdf)
     with open(os.path.join(mdir, 'model.config'), 'w') as f:
-        f.write(f'<?xml version="1.0"?>\n<model><name>{p["name"]}</name><version>1.0</version>'
-                '<sdf version="1.9">model.sdf</sdf><description>Voit Pro Z10 treadmill '
-                '(generated)</description></model>\n')
+        f.write(f'<?xml version="1.0"?>\n<model><name>{name}</name><version>1.0</version>'
+                f'<sdf version="1.9">model.sdf</sdf><description>{description}</description></model>\n')
     return mdir
+
+
+def write_model(yaml_path, out_dir):
+    """Write the treadmill and the front wall as <out_dir>/<name>/model.sdf; return the treadmill dir."""
+    p = load_params(yaml_path)
+    _write(out_dir, p['environment']['front_wall']['name'], generate_wall_sdf(p),
+           'Lab front wall with window (generated)')
+    return _write(out_dir, p['name'], generate_sdf(p), 'Voit Pro Z10 treadmill (generated)')
 
 
 def main():

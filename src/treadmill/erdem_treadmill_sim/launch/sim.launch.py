@@ -2,7 +2,7 @@
 
 Does not use clearpath_gz/simulation.launch.py: its gz_sim.launch.py forces the world to
 <world>.sdf from its own resource path and overwrites GZ_SIM_RESOURCE_PATH. Instead we start
-Gazebo ourselves and include only clearpath_gz/robot_spawn.launch.py.
+Gazebo ourselves and reuse the generated platform/sensor services of the Clearpath setup path.
 """
 import os
 import tempfile
@@ -78,19 +78,33 @@ def launch_setup(context):
     ]
 
     if robot:
-        clearpath_setup.prepare(
+        robot_sdf = clearpath_setup.prepare(
             os.path.join(sim, 'config', 'clearpath', 'robot.yaml'), setup_path,
-            os.path.join(sim, 'config', 'clearpath', 'xt32_override.yaml'))
+            os.path.join(sim, 'config', 'clearpath', 'xt32_override.yaml'), NAMESPACE)
+        robot_name = f'{NAMESPACE}/robot'
+        prefix = ['/world/', WORLD_NAME, '/model/', robot_name, '/link/base_link/sensor/']
+        # Same pieces as clearpath_gz/robot_spawn.launch.py, except that the robot is spawned
+        # from the SDF built in clearpath_setup (lidar housing hidden from the lidar) instead
+        # of from /robot_description.
         actions += [
             IncludeLaunchDescription(
                 PythonLaunchDescriptionSource(
-                    os.path.join(clearpath_gz, 'launch', 'robot_spawn.launch.py')),
-                launch_arguments=[
-                    ('use_sim_time', 'true'), ('setup_path', setup_path),
-                    ('world', WORLD_NAME), ('rviz', LaunchConfiguration('rviz')),
-                    ('generate', 'false'),
-                    ('x', LaunchConfiguration('x')), ('y', LaunchConfiguration('y')),
-                    ('z', LaunchConfiguration('z')), ('yaw', LaunchConfiguration('yaw'))]),
+                    os.path.join(setup_path, 'platform/launch/platform-service.launch.py')),
+                launch_arguments=[('prefix', prefix)]),
+            IncludeLaunchDescription(
+                PythonLaunchDescriptionSource(
+                    os.path.join(setup_path, 'sensors/launch/sensors-service.launch.py')),
+                launch_arguments=[('prefix', prefix)]),
+            Node(package='ros_gz_sim', executable='create', namespace=NAMESPACE, output='screen',
+                 arguments=['-name', robot_name, '-file', robot_sdf,
+                            '-x', LaunchConfiguration('x'), '-y', LaunchConfiguration('y'),
+                            '-z', LaunchConfiguration('z'), '-Y', LaunchConfiguration('yaw')]),
+            IncludeLaunchDescription(
+                PythonLaunchDescriptionSource(
+                    os.path.join(get_package_share_directory('clearpath_viz'), 'launch',
+                                 'view_robot.launch.py')),
+                launch_arguments=[('namespace', NAMESPACE), ('use_sim_time', 'true')],
+                condition=IfCondition(LaunchConfiguration('rviz'))),
             # clearpath_generator_gz has no bridge for the Hesai: bridge its cloud ourselves
             Node(package='ros_gz_bridge', executable='parameter_bridge', name='lidar3d_0_bridge',
                  arguments=[f'/{NAMESPACE}/sensors/lidar3d_0/scan/points'

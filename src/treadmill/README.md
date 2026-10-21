@@ -49,11 +49,25 @@ ros2 run erdem_treadmill_sim verify_treadmill lidar      # which parts the lidar
 
 ## Known differences to the real setup
 
+Robot (`config/clearpath/robot.yaml`) mirrors the real j100-0948: fenders, `lidar_mount` and
+`lidar3d_0_base` meshes from `erdem_jackal_description` at the real poses, `lidar3d_0_laser` frame
+(0.2975 + 0.047 = 0.3445 m above base_link, yaw 1.57079), Fath pivot at (0.12, 0, 0.194) and a
+ZED (`zed2i`) on `fath_pivot_0_mount`. In sim the lidar is a Gazebo sensor on the laser frame and the
+ZED is Gazebo's `rgbd_camera`; no vendor driver runs.
+
 Lidar: Clearpath's `hesai_lidar` (XT32) has fixed Gazebo parameters (20 Hz, 0.09 deg, 31 rings) that
-`robot.yaml` cannot change, and its STL housing blocks the outer beams. `clearpath_setup.py` therefore
-swaps in `urdf/hesai_xt32_sim.urdf.xacro` (32 rings, -16..+15 deg, 1.0 deg steps, 2000 x 0.18 deg,
-10 Hz, 0.05..120 m, cylinder housing). Still different from the real sensor: ideal scan (no range
-noise, no rolling-shutter motion distortion, no per-point `timestamp` field), no multi-return, ideal
-reflectivity (`intensity` is not the Hesai value), range is a plain min/max cut, and the Clearpath
-Gazebo generator has no bridge for the Hesai, so `sim.launch.py` bridges
-`/j100_0000/sensors/lidar3d_0/points` itself.
+`robot.yaml` cannot change, so `clearpath_setup.py` swaps in `urdf/hesai_xt32_sim.urdf.xacro` (32 rings,
+-16..+15 deg, 1.0 deg steps, 2000 x 0.18 deg, 10 Hz, 0.05..120 m). The Hesai housing STL is opaque to
+Gazebo's lidar (all 64000 rays hit it inside the min range), so the robot SDF is built in
+`build_sim_sdf` and the housing visual is hidden from the lidar via `visibility_flags`. Still different
+from the real sensor: ideal scan (no range noise, no motion distortion, no per-point `timestamp`),
+no multi-return, `intensity` is not the Hesai value. The Clearpath Gazebo generator has no bridge for
+the Hesai, so `sim.launch.py` bridges `/j100_0000/sensors/lidar3d_0/points` itself.
+
+ZED in sim: `camera_0/color/image` (rgb8, 1280x720), `color/camera_info`, `depth/image` (32FC1),
+`depth/camera_info`, `points` (PointCloud2), all in `camera_0_left_camera_frame_optical`. Not in sim
+(present on the real robot): `imu/data`, `_odom`, `point_cloud/cloud_registered` (sim name: `points`),
+body tracking and `stereolabs_zed/status/*`.
+
+World: floor, the treadmill and one front wall with a window (`lab_front_wall`, generated from the
+`environment.front_wall` block of treadmill.yaml). The glass is visual-only and hidden from the lidar.

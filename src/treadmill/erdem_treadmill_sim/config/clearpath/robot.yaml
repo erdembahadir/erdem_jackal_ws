@@ -1,5 +1,14 @@
-# Source of truth for the simulated Jackal on the treadmill. The launch file copies this
+# Simulated j100-0948 on the treadmill. Source of truth for the sim robot; the launch file copies it
 # into the (untracked) Clearpath setup path ~/clearpath_sim_treadmill/ before generating.
+#
+# Mirrors the real /etc/clearpath/robot.yaml (fenders, lidar mount/housing meshes, lidar frame,
+# Fath pivot, ZED camera). Differences, all on purpose:
+#   * namespace j100_0000, serial/host entries of the sim setup
+#   * no platform.extras (the real pros01 URDF extras are empty, its launch file starts the real
+#     Hesai driver)
+#   * the lidar3d sensor below is Gazebo-only (see config/clearpath/xt32_override.yaml and
+#     urdf/hesai_xt32_sim.urdf.xacro): it is attached to the existing lidar3d_0_laser_link frame
+#     instead of adding links of its own
 serial_number: j100-0000
 version: 0
 system:
@@ -9,18 +18,61 @@ system:
   ros2:
     namespace: j100_0000
 platform:
-  controller: ps4
+  attachments:
+    - name: front_fender
+      type: j100.fender
+    - name: rear_fender
+      type: j100.fender
+      rpy: [0.0, 0.0, 3.1415]
   mcu:
     protocol: proton
+links:
+  mesh:
+    - name: lidar3d_0_base
+      parent: base_link
+      xyz: [0.0, 0.0, 0.2975]
+      rpy: [0.0, 0.0, 0.0]
+      visual:
+        package: erdem_jackal_description
+        path: meshes/Hesai_XT32.STL
+    - name: lidar_mount
+      parent: base_link
+      xyz: [0.0, 0.0, 0.0]
+      rpy: [0.0, 0.0, 0.0]
+      visual:
+        package: erdem_jackal_description
+        path: meshes/lidar_mount.STL
+  frame:
+    - name: lidar3d_0_laser
+      parent: lidar3d_0_base_link
+      xyz: [0.0, 0.0, 0.047]
+      rpy: [0.0, 0.0, 1.57079]
+mounts:
+  fath_pivot:
+    - parent: base_link
+      xyz: [0.12, 0.0, 0.194]
+      rpy: [0.0, 0.0, 0.0]
+      angle: 0.0   # radians
 sensors:
-  # The J100 platform already includes its IMU (imu_0 on the chassis); nothing to add.
   lidar3d:
     - model: hesai_lidar
       device_type: xt32
       urdf_enabled: true
-      launch_enabled: false          # URDF/Gazebo sensor only, no driver
+      launch_enabled: false
       parent: base_link
-      # hesai_0_laser sits 0.0464 m above hesai_0_base_link in the Clearpath model, so
-      # 0.2976 + 0.0464 = 0.344 m: laser frame 0.344 m above base_link, centred.
-      xyz: [0.0, 0.0, 0.2976]
+      xyz: [0.0, 0.0, 0.0]
       rpy: [0.0, 0.0, 0.0]
+  camera:
+    - model: stereolabs_zed
+      urdf_enabled: true
+      launch_enabled: true       # in sim this only creates the Gazebo->ROS image bridges (no zed wrapper runs)
+      parent: fath_pivot_0_mount
+      xyz: [0.0, 0.0, 0.0]
+      rpy: [0.0, 0.0, 0.0]
+      ros_parameters:
+        stereolabs_zed:
+          general.grab_frame_rate: 30
+          general.serial_number: 0
+          general.camera_model: 'zed2i'
+          general.grab_resolution: 'AUTO'
+          body_tracking.bt_enabled: false
