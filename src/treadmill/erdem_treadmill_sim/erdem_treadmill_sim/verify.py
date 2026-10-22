@@ -30,57 +30,10 @@ from std_msgs.msg import Float64
 
 from erdem_treadmill_description.treadmill_model import build_geometry, build_wall_parts, load_params
 from erdem_treadmill_msgs.msg import TreadmillState
+from erdem_treadmill_sim.ground_truth import GroundTruth, quat_to_rot, rpy_to_rot, WORLD
 
-WORLD = 'lab_treadmill'
 ROBOT = 'j100_0000/robot'
 NS = 'j100_0000'
-
-
-def quat_to_rot(q):
-    w, x, y, z = q
-    return np.array([
-        [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
-        [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
-        [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
-
-
-def rpy_to_rot(r, p, y):
-    cr, sr, cp, sp, cy, sy = math.cos(r), math.sin(r), math.cos(p), math.sin(p), \
-        math.cos(y), math.sin(y)
-    return np.array([[cy * cp, cy * sp * sr - sy * cr, cy * sp * cr + sy * sr],
-                     [sy * cp, sy * sp * sr + cy * cr, sy * sp * cr - cy * sr],
-                     [-sp, cp * sr, cp * cr]])
-
-
-class GroundTruth:
-    """Latest and recent poses by entity name from gz dynamic_pose/info."""
-
-    def __init__(self, names):
-        from gz.msgs10.pose_v_pb2 import Pose_V
-        from gz.transport13 import Node as GzNode
-        self.names = set(names)
-        self.lock = threading.Lock()
-        self.series = {n: [] for n in names}      # name -> [(t, pos[3], quat[4])]
-        self.gz = GzNode()
-        self.gz.subscribe(Pose_V, f'/world/{WORLD}/dynamic_pose/info', self._cb)
-
-    def _cb(self, msg):
-        t = msg.header.stamp.sec + msg.header.stamp.nsec * 1e-9
-        with self.lock:
-            for p in msg.pose:
-                if p.name in self.names:
-                    self.series[p.name].append(
-                        (t, np.array([p.position.x, p.position.y, p.position.z]),
-                         (p.orientation.w, p.orientation.x, p.orientation.y, p.orientation.z)))
-                    del self.series[p.name][:-4000]
-
-    def latest(self, name):
-        with self.lock:
-            return self.series[name][-1] if self.series[name] else None
-
-    def window(self, name, t0, t1):
-        with self.lock:
-            return [s for s in self.series[name] if t0 <= s[0] <= t1]
 
 
 class Harness(Node):

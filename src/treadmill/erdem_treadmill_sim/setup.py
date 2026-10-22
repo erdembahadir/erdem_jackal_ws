@@ -13,6 +13,7 @@ setup(
         ('share/' + package_name, ['package.xml']),
         ('share/' + package_name + '/launch', glob('launch/*.py')),
         ('share/' + package_name + '/worlds', glob('worlds/*.sdf')),
+        ('share/' + package_name + '/rviz', glob('rviz/*.rviz')),
         ('share/' + package_name + '/urdf', glob('urdf/*.xacro')),
         ('share/' + package_name + '/config', glob('config/*.yaml')),
         ('share/' + package_name + '/config/clearpath', glob('config/clearpath/*.yaml')),
@@ -27,6 +28,9 @@ setup(
         'console_scripts': [
             'treadmill_interface = erdem_treadmill_sim.treadmill_interface:main',
             'verify_treadmill = erdem_treadmill_sim.verify:main',
+            'treadmill_tf = erdem_treadmill_sim.treadmill_tf:main',
+            'treadmill_viz = erdem_treadmill_sim.treadmill_viz:main',
+            'gz_lidar_points = erdem_treadmill_sim.gz_lidar_points:main',
         ],
     },
 )

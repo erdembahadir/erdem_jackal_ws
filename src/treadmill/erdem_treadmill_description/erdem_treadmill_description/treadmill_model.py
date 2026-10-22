@@ -147,7 +147,7 @@ def build_geometry(p):
 
 # Visual bit that a lidar does not render (see erdem_treadmill_sim.clearpath_setup): used for the
 # window glass, which the real lidar mostly passes through.
-LIDAR_HIDDEN_FLAG = 0x10000000
+LIDAR_HIDDEN_FLAG = 0x00800000
 
 
 def build_wall_parts(p):

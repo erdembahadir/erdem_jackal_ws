@@ -16,7 +16,8 @@ sim_mode && ros2 launch erdem_treadmill_sim sim.launch.py            # GUI
 sim_mode && ros2 launch erdem_treadmill_sim sim.launch.py gui:=false # headless
 ```
 
-Arguments: `robot:=false` (treadmill only), `rviz:=true`, `x/y/z/yaw` (robot start on the belt).
+Arguments: `robot:=false` (treadmill only), `rviz:=false` (RViz is on by default), `treadmill_tf:=false`
+(do not publish the ground-truth TF `treadmill -> odom`, e.g. when an estimator does), `gui:=false`, `x/y/z/yaw` (robot start on the belt).
 Treadmill frame: origin on the floor under the belt centre, +x toward the console, +y left. The
 robot spawns at the belt centre facing the console; the belt surface moves toward -x.
 
@@ -71,3 +72,15 @@ body tracking and `stereolabs_zed/status/*`.
 
 World: floor, the treadmill and one front wall with a window (`lab_front_wall`, generated from the
 `environment.front_wall` block of treadmill.yaml). The glass is visual-only and hidden from the lidar.
+
+## RViz and TF
+
+`rviz/treadmill.rviz`, fixed frame `treadmill` (acts like `map`). `treadmill_tf` publishes `treadmill -> odom`
+from the Gazebo ground-truth pose, so `treadmill -> base_link` is ground truth, plus `/treadmill/gt_path`
+(last 10 s). `treadmill_viz` draws the treadmill and the wall as markers from the same YAML (same part list
+as the SDF) and publishes `treadmill -> treadmill_deck` (measured incline), plus a belt speed / incline text.
+RViz runs in the robot namespace with `/tf` remapped, so the same config works for the real robot.
+
+Gazebo GUI: the Visualize Lidar plugin is added to the GUI config but has no option for a default topic
+(pick `/j100_0000/sensors/lidar3d_0/scan` in its list); `gz_lidar_points` therefore also draws the cloud as a
+marker (green, every 6th point, ~2 Hz).

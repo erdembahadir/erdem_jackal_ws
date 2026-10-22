@@ -10,12 +10,12 @@ import tempfile
 from ament_index_python.packages import get_package_share_directory
 
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction
+from launch.actions import DeclareLaunchArgument, GroupAction, IncludeLaunchDescription, OpaqueFunction
 from launch.actions import SetEnvironmentVariable
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
-from launch_ros.actions import Node
+from launch_ros.actions import Node, PushRosNamespace
 
 from erdem_treadmill_description.treadmill_model import write_model
 from erdem_treadmill_sim import clearpath_setup
@@ -23,6 +23,25 @@ from erdem_treadmill_sim import clearpath_setup
 WORLD_NAME = 'lab_treadmill'
 NAMESPACE = 'j100_0000'
 MODEL_CACHE = os.path.expanduser('~/.cache/erdem_treadmill/models')
+
+
+TF_REMAP = [('/tf', f'/{NAMESPACE}/tf'), ('/tf_static', f'/{NAMESPACE}/tf_static')]
+
+# Visualize Lidar has no option for a default topic (pick it in the plugin's list); the marker node
+# below draws the cloud without interaction.
+VISUALIZE_LIDAR_PLUGIN = '''
+<plugin filename="VisualizeLidar" name="Visualize Lidar">
+  <gz-gui>
+    <title>Visualize lidar (pick /j100_0000/sensors/lidar3d_0/scan)</title>
+    <property type="bool" key="showTitleBar">true</property>
+    <property type="string" key="state">floating</property>
+    <property type="double" key="width">300</property>
+    <property type="double" key="height">250</property>
+    <property type="double" key="x">10</property>
+    <property type="double" key="y">60</property>
+  </gz-gui>
+</plugin>
+'''
 
 
 def _bool(context, name):
@@ -56,6 +75,8 @@ def launch_setup(context):
             content = f.read().replace(
                 '<plugin filename="Teleop">',
                 f'<plugin filename="Teleop">\n    <topic>/{NAMESPACE}/cmd_vel</topic>')
+        if robot:
+            content = content.rstrip('\n') + VISUALIZE_LIDAR_PLUGIN
         tmp = tempfile.NamedTemporaryFile(suffix='.config', delete=False, mode='w')
         tmp.write(content)
         tmp.close()
@@ -99,12 +120,6 @@ def launch_setup(context):
                  arguments=['-name', robot_name, '-file', robot_sdf,
                             '-x', LaunchConfiguration('x'), '-y', LaunchConfiguration('y'),
                             '-z', LaunchConfiguration('z'), '-Y', LaunchConfiguration('yaw')]),
-            IncludeLaunchDescription(
-                PythonLaunchDescriptionSource(
-                    os.path.join(get_package_share_directory('clearpath_viz'), 'launch',
-                                 'view_robot.launch.py')),
-                launch_arguments=[('namespace', NAMESPACE), ('use_sim_time', 'true')],
-                condition=IfCondition(LaunchConfiguration('rviz'))),
             # clearpath_generator_gz has no bridge for the Hesai: bridge its cloud ourselves
             Node(package='ros_gz_bridge', executable='parameter_bridge', name='lidar3d_0_bridge',
                  arguments=[f'/{NAMESPACE}/sensors/lidar3d_0/scan/points'
@@ -113,6 +128,27 @@ def launch_setup(context):
                               f'/{NAMESPACE}/sensors/lidar3d_0/points')],
                  parameters=[use_sim_time], output='screen'),
         ]
+
+        if gui:
+            actions.append(Node(package='erdem_treadmill_sim', executable='gz_lidar_points',
+                                name='gz_lidar_points', output='screen'))
+        actions.append(Node(
+            package='erdem_treadmill_sim', executable='treadmill_tf', name='treadmill_tf',
+            parameters=[use_sim_time], remappings=TF_REMAP, output='screen',
+            condition=IfCondition(LaunchConfiguration('treadmill_tf'))))
+
+    # RViz: treadmill markers + deck TF, and RViz itself inside the robot namespace like
+    # erdem_jackal_bringup/view_robot.launch.py (relative topics resolve to /<ns>/...)
+    actions.append(Node(
+        package='erdem_treadmill_sim', executable='treadmill_viz', name='treadmill_viz',
+        parameters=[use_sim_time], remappings=TF_REMAP, output='screen',
+        condition=IfCondition(LaunchConfiguration('rviz'))))
+    actions.append(GroupAction([
+        PushRosNamespace(NAMESPACE),
+        Node(package='rviz2', executable='rviz2', name='rviz2', output='screen',
+             arguments=['-d', os.path.join(sim, 'rviz', 'treadmill.rviz')],
+             parameters=[use_sim_time], remappings=[('/tf', 'tf'), ('/tf_static', 'tf_static')])],
+        condition=IfCondition(LaunchConfiguration('rviz'))))
     return actions
 
 
@@ -122,7 +158,11 @@ def generate_launch_description():
                               description='Gazebo GUI; false = headless server'),
         DeclareLaunchArgument('robot', default_value='true', choices=['true', 'false'],
                               description='Spawn the Jackal on the belt'),
-        DeclareLaunchArgument('rviz', default_value='false', choices=['true', 'false']),
+        DeclareLaunchArgument('rviz', default_value='true', choices=['true', 'false'],
+                              description='RViz with erdem_treadmill_sim/rviz/treadmill.rviz'),
+        DeclareLaunchArgument('treadmill_tf', default_value='true', choices=['true', 'false'],
+                              description='ground-truth TF treadmill -> odom (disable when an '
+                                          'estimator publishes it)'),
         DeclareLaunchArgument('setup_path', default_value=os.path.expanduser(
             '~/clearpath_sim_treadmill/'), description='Generated Clearpath setup path'),
         DeclareLaunchArgument('x', default_value='0.0', description='robot x on the belt [m]'),

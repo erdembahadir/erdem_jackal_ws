@@ -7,6 +7,7 @@ import subprocess
 import xml.etree.ElementTree as ET
 
 from ament_index_python.packages import get_package_prefix
+from erdem_treadmill_description.treadmill_model import LIDAR_HIDDEN_FLAG
 import yaml
 
 GENERATORS = [
@@ -59,10 +60,10 @@ def patch_hesai(urdf_xacro_path, override):
     return attrs
 
 
-# Visual bit that the lidar does not render. The Hesai housing STL is solid for the sensor: it
-# covers the whole 360 x 32 scan (every ray hits the housing inside the 0.05 m min range) while the
-# real XT32 looks through its window. URDF cannot set visibility_flags, so the SDF is patched.
-LIDAR_HIDDEN_FLAG = 0x10000000
+# The Hesai housing STL is solid for the sensor: it covers the whole 360 x 32 scan (every ray hits
+# the housing inside the 0.05 m min range) while the real XT32 looks through its window. URDF cannot
+# set visibility_flags, so the SDF is patched: the housing visual gets LIDAR_HIDDEN_FLAG and the lidar's
+# visibility_mask excludes that bit. Every other camera (GUI, ZED) keeps seeing it.
 
 
 def build_sim_sdf(setup_path, namespace, housing_link='lidar3d_0_base_link'):
