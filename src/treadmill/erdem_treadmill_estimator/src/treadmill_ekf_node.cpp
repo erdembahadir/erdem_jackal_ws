@@ -1,0 +1,353 @@
+// EKF for the pose of base_link relative to the ground (treadmill frame) and the belt speed.
+//   state  s = [x, y, yaw, v_b]
+//   input  v (wheel speed), w (gyro yaw rate, bias removed)
+//   model  x' = v cos(yaw) - v_b,  y' = v sin(yaw),  yaw' = w,  v_b' = random walk
+// Lidar poses (LidarPose) are applied at their own timestamp: a history of states and inputs is kept,
+// the update is applied at the measurement time and the later steps are re-propagated.
+// Clearpath's platform/odom* are NOT used: they assume a fixed floor.
+#include <atomic>
+#include <chrono>
+#include <deque>
+#include <mutex>
+
+#include <Eigen/Dense>
+#include <geometry_msgs/msg/transform_stamped.hpp>
+#include <rclcpp/rclcpp.hpp>
+#include <sensor_msgs/msg/imu.hpp>
+#include <sensor_msgs/msg/joint_state.hpp>
+#include <std_srvs/srv/trigger.hpp>
+#include <tf2/LinearMath/Quaternion.h>
+#include <tf2/LinearMath/Transform.h>
+#include <tf2_ros/buffer.h>
+#include <tf2_ros/transform_broadcaster.h>
+#include <tf2_ros/transform_listener.h>
+
+#include "erdem_treadmill_estimator/registration.hpp"
+#include "erdem_treadmill_msgs/msg/lidar_pose.hpp"
+#include "erdem_treadmill_msgs/msg/treadmill_estimate.hpp"
+
+using erdem::wrap_angle;
+using Vec4 = Eigen::Vector4d;
+using Mat4 = Eigen::Matrix4d;
+
+struct Entry
+{
+  double t;
+  Vec4 x;
+  Mat4 P;
+  double v, w, dt;   // input held over the step that led to this entry
+};
+
+class TreadmillEkf : public rclcpp::Node
+{
+public:
+  TreadmillEkf() : Node("treadmill_ekf"), tf_buffer_(get_clock()), tf_listener_(tf_buffer_, this, false)
+  {
+    ns_ = declare_parameter<std::string>("robot_ns", "j100_0000");
+    const auto joint_topic = declare_parameter<std::string>("joint_states_topic", "platform/joint_states");
+    const auto imu_topic = declare_parameter<std::string>("imu_topic", "sensors/imu_0/data");
+    frame_ = declare_parameter<std::string>("treadmill_frame", "treadmill");
+    odom_frame_ = declare_parameter<std::string>("odom_frame", "odom");
+    base_frame_ = declare_parameter<std::string>("base_frame", "base_link");
+    left_ = declare_parameter<std::vector<std::string>>(
+      "left_wheel_joints", {"front_left_wheel_joint", "rear_left_wheel_joint"});
+    right_ = declare_parameter<std::vector<std::string>>(
+      "right_wheel_joints", {"front_right_wheel_joint", "rear_right_wheel_joint"});
+    wheel_radius_ = declare_parameter("wheel_radius", 0.098);
+    wheel_scale_ = declare_parameter("wheel_scale_k", 1.0);   // calibration factor
+    rate_ = declare_parameter("rate", 100.0);
+    bias_window_ = declare_parameter("gyro_bias_window", 2.0);
+    gyro_bias_ = declare_parameter("gyro_bias_initial", 0.0);
+    sigma_wheel_ = declare_parameter("sigma_wheel", 0.02);
+    sigma_gyro_ = declare_parameter("sigma_gyro", 0.01);
+    sigma_vb_ = declare_parameter("sigma_vb_walk", 0.05);
+    pos_walk_ = declare_parameter("position_walk", 0.01);
+    yaw_walk_ = declare_parameter("yaw_walk", 0.003);
+    vb0_ = declare_parameter("belt_speed_initial", 0.0);
+    vb0_sigma_ = declare_parameter("belt_speed_initial_sigma", 0.5);
+    meas_floor_xy_ = declare_parameter("meas_sigma_floor_xy", 0.005);
+    meas_floor_yaw_ = declare_parameter("meas_sigma_floor_yaw", 0.005);
+    gate_chi2_ = declare_parameter("gate_chi2", 25.0);
+    max_rejects_ = declare_parameter("max_consecutive_rejects", 15);
+    lidar_timeout_ = declare_parameter("lidar_timeout", 0.3);
+    history_s_ = declare_parameter("history_seconds", 3.0);
+    publish_tf_ = declare_parameter("publish_tf", true);
+
+    sub_joint_ = create_subscription<sensor_msgs::msg::JointState>(
+      "/" + ns_ + "/" + joint_topic, rclcpp::SensorDataQoS(),
+      [this](sensor_msgs::msg::JointState::ConstSharedPtr m) {on_joints(*m);});
+    sub_imu_ = create_subscription<sensor_msgs::msg::Imu>(
+      "/" + ns_ + "/" + imu_topic, rclcpp::SensorDataQoS(),
+      [this](sensor_msgs::msg::Imu::ConstSharedPtr m) {on_imu(*m);});
+    sub_lidar_ = create_subscription<erdem_treadmill_msgs::msg::LidarPose>(
+      "/treadmill/lidar_pose", 10,
+      [this](erdem_treadmill_msgs::msg::LidarPose::ConstSharedPtr m) {on_lidar(*m);});
+    pub_ = create_publisher<erdem_treadmill_msgs::msg::TreadmillEstimate>("/treadmill/estimate", 10);
+    tf_pub_ = std::make_unique<tf2_ros::TransformBroadcaster>(this);
+    srv_reset_ = create_service<std_srvs::srv::Trigger>(
+      "~/reset", [this](
+        const std::shared_ptr<std_srvs::srv::Trigger::Request>,
+        std::shared_ptr<std_srvs::srv::Trigger::Response> res) {
+        std::lock_guard<std::mutex> l(mtx_);
+        reset_locked();
+        res->success = true;
+        res->message = "EKF reset; re-initialises from the next valid lidar pose";
+      });
+    timer_ = create_wall_timer(
+      std::chrono::duration<double>(1.0 / rate_), [this]() {step();});
+    RCLCPP_INFO(get_logger(), "treadmill_ekf: wheels %s, imu %s, r=%.3f k=%.3f",
+      sub_joint_->get_topic_name(), sub_imu_->get_topic_name(), wheel_radius_, wheel_scale_);
+  }
+
+private:
+  void reset_locked()
+  {
+    init_ = false;
+    hist_.clear();
+    have_lidar_ = false;
+  }
+
+  void on_joints(const sensor_msgs::msg::JointState & m)
+  {
+    double sl = 0, sr = 0;
+    int nl = 0, nr = 0;
+    for (size_t i = 0; i < m.name.size() && i < m.velocity.size(); i++) {
+      for (const auto & n : left_) if (n == m.name[i]) {sl += m.velocity[i]; nl++;}
+      for (const auto & n : right_) if (n == m.name[i]) {sr += m.velocity[i]; nr++;}
+    }
+    if (nl == 0 || nr == 0) return;
+    std::lock_guard<std::mutex> l(mtx_);
+    v_wheel_ = 0.5 * (sl / nl + sr / nr) * wheel_radius_ * wheel_scale_;
+  }
+
+  void on_imu(const sensor_msgs::msg::Imu & m)
+  {
+    const double t = rclcpp::Time(m.header.stamp).seconds();
+    const double wz = m.angular_velocity.z;
+    std::lock_guard<std::mutex> l(mtx_);
+    gyro_raw_ = wz;
+    if (!bias_done_) {
+      if (bias_t0_ < 0) bias_t0_ = t;
+      bias_sum_ += wz;
+      bias_n_++;
+      if (t - bias_t0_ >= bias_window_ && bias_n_ > 5) {
+        gyro_bias_ = bias_sum_ / bias_n_;
+        bias_done_ = true;
+        RCLCPP_INFO(get_logger(), "gyro bias %.5f rad/s from %d samples", gyro_bias_, bias_n_);
+      }
+    }
+    have_imu_ = true;
+  }
+
+  static void propagate(Vec4 & x, Mat4 & P, double v, double w, double dt, const TreadmillEkf & s)
+  {
+    const double c = std::cos(x(2)), sn = std::sin(x(2));
+    Mat4 F = Mat4::Identity();
+    F(0, 2) = -v * sn * dt;
+    F(0, 3) = -dt;
+    F(1, 2) = v * c * dt;
+    x(0) += (v * c - x(3)) * dt;
+    x(1) += v * sn * dt;
+    x(2) = wrap_angle(x(2) + w * dt);
+    Vec4 gv(c * dt, sn * dt, 0, 0), gw(0, 0, dt, 0);
+    Mat4 Q = s.sigma_wheel_ * s.sigma_wheel_ * gv * gv.transpose() +
+      s.sigma_gyro_ * s.sigma_gyro_ * gw * gw.transpose();
+    Q(0, 0) += s.pos_walk_ * s.pos_walk_ * dt;
+    Q(1, 1) += s.pos_walk_ * s.pos_walk_ * dt;
+    Q(2, 2) += s.yaw_walk_ * s.yaw_walk_ * dt;
+    Q(3, 3) += s.sigma_vb_ * s.sigma_vb_ * dt;
+    P = F * P * F.transpose() + Q;
+  }
+
+  void step()
+  {
+    const double t = now().seconds();
+    std::lock_guard<std::mutex> l(mtx_);
+    if (t <= 0) return;
+    if (init_) {
+      const double dt = t - hist_.back().t;
+      if (dt > 0) {
+        const double w = bias_done_ ? gyro_raw_ - gyro_bias_ : 0.0;   // still while the bias is measured
+        Entry e = hist_.back();
+        e.t = t;
+        e.v = v_wheel_;
+        e.w = w;
+        e.dt = std::min(dt, 0.2);
+        propagate(e.x, e.P, e.v, e.w, e.dt, *this);
+        hist_.push_back(e);
+        while (hist_.back().t - hist_.front().t > history_s_) hist_.pop_front();
+      } else if (dt < -1.0) {       // sim clock reset
+        reset_locked();
+      }
+    }
+    publish_locked(t);
+  }
+
+  void on_lidar(const erdem_treadmill_msgs::msg::LidarPose & m)
+  {
+    std::lock_guard<std::mutex> l(mtx_);
+    last_fitness_ = m.fitness;
+    last_eig_ = {m.eigenvalues[0], m.eigenvalues[1], m.eigenvalues[2]};
+    last_lidar_valid_ = m.valid;
+    if (!m.valid) return;
+    const double ts = rclcpp::Time(m.header.stamp).seconds();
+    Eigen::Matrix3d R;
+    for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) R(i, j) = m.covariance[3 * i + j];
+    R.diagonal() += Eigen::Vector3d(
+      meas_floor_xy_ * meas_floor_xy_, meas_floor_xy_ * meas_floor_xy_, meas_floor_yaw_ * meas_floor_yaw_);
+    const Eigen::Vector3d z(m.x, m.y, m.yaw);
+    if (!init_) {
+      Entry e;
+      e.t = std::max(ts, now().seconds());
+      e.x << m.x, m.y, m.yaw, vb0_;
+      e.P = Mat4::Zero();
+      e.P.topLeftCorner<3, 3>() = R;
+      e.P(3, 3) = vb0_sigma_ * vb0_sigma_;
+      e.v = v_wheel_;
+      e.w = 0;
+      e.dt = 0;
+      hist_.clear();
+      hist_.push_back(e);
+      init_ = true;
+      last_accept_ = now().seconds();
+      have_lidar_ = true;
+      RCLCPP_INFO(get_logger(), "initialised at (%.3f, %.3f, %.3f)", m.x, m.y, m.yaw);
+      return;
+    }
+    if (ts < hist_.front().t) return;               // older than the history
+    size_t i = 0;
+    double best = 1e9;
+    for (size_t k = 0; k < hist_.size(); k++) {
+      const double d = std::abs(hist_[k].t - ts);
+      if (d < best) {best = d; i = k;}
+    }
+    Entry & e = hist_[i];
+    Eigen::Matrix<double, 3, 4> H = Eigen::Matrix<double, 3, 4>::Zero();
+    H.topLeftCorner<3, 3>().setIdentity();
+    Eigen::Vector3d y = z - H * e.x;
+    y(2) = wrap_angle(y(2));
+    Eigen::Matrix3d S = H * e.P * H.transpose() + R;
+    const double d2 = y.dot(S.ldlt().solve(y));
+    if (d2 > gate_chi2_) {
+      if (++rejects_ < max_rejects_) return;
+      S = H * e.P * H.transpose() + 10.0 * R;       // re-acquire: accept with inflated noise
+      R = 10.0 * R;
+    }
+    rejects_ = 0;
+    const Eigen::Matrix<double, 4, 3> K = e.P * H.transpose() * S.inverse();
+    e.x += K * y;
+    e.x(2) = wrap_angle(e.x(2));
+    const Mat4 IKH = Mat4::Identity() - K * H;
+    e.P = IKH * e.P * IKH.transpose() + K * R * K.transpose();
+    for (size_t j = i + 1; j < hist_.size(); j++) {        // re-propagate the later steps
+      hist_[j].x = hist_[j - 1].x;
+      hist_[j].P = hist_[j - 1].P;
+      propagate(hist_[j].x, hist_[j].P, hist_[j].v, hist_[j].w, hist_[j].dt, *this);
+    }
+    last_accept_ = now().seconds();
+    have_lidar_ = true;
+  }
+
+  void publish_locked(double t)
+  {
+    erdem_treadmill_msgs::msg::TreadmillEstimate o;
+    o.header.stamp = now();
+    o.header.frame_id = frame_;
+    const double age = have_lidar_ ? t - last_accept_ : 1e9;
+    o.lidar_age = std::min(age, 1e6);
+    o.valid = init_ && age < lidar_timeout_ && last_lidar_valid_;
+    o.v_wheel = v_wheel_;
+    o.gyro_bias = gyro_bias_;
+    o.icp_fitness = last_fitness_;
+    for (int i = 0; i < 3; i++) o.icp_eigenvalues[i] = last_eig_[i];
+    if (init_) {
+      const Entry & e = hist_.back();
+      o.x = e.x(0); o.y = e.x(1); o.yaw = e.x(2);
+      o.belt_speed = e.x(3);
+      o.belt_speed_variance = e.P(3, 3);
+      for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) o.covariance[3 * i + j] = e.P(i, j);
+    }
+    pub_->publish(o);
+    if (publish_tf_ && init_) publish_tf_locked();
+  }
+
+  // treadmill -> odom such that treadmill -> base_link is the estimate at the time of the latest
+  // odom -> base_link transform
+  void publish_tf_locked()
+  {
+    geometry_msgs::msg::TransformStamped ob;
+    try {
+      ob = tf_buffer_.lookupTransform(odom_frame_, base_frame_, tf2::TimePointZero);
+    } catch (const tf2::TransformException &) {
+      return;
+    }
+    const double t_ob = rclcpp::Time(ob.header.stamp).seconds();
+    size_t i = 0;
+    double best = 1e9;
+    for (size_t k = 0; k < hist_.size(); k++) {
+      const double d = std::abs(hist_[k].t - t_ob);
+      if (d < best) {best = d; i = k;}
+    }
+    const Vec4 & x = hist_[i].x;
+    tf2::Transform T_tb, T_ob;
+    T_tb.setOrigin(tf2::Vector3(x(0), x(1), 0));
+    tf2::Quaternion q;
+    q.setRPY(0, 0, x(2));
+    T_tb.setRotation(q);
+    T_ob.setOrigin(tf2::Vector3(
+      ob.transform.translation.x, ob.transform.translation.y, ob.transform.translation.z));
+    T_ob.setRotation(tf2::Quaternion(
+      ob.transform.rotation.x, ob.transform.rotation.y, ob.transform.rotation.z, ob.transform.rotation.w));
+    // z, roll and pitch are not estimated: take them from odom -> base so the tree stays consistent
+    double r, p, yo;
+    tf2::Matrix3x3(T_ob.getRotation()).getRPY(r, p, yo);
+    T_tb.setOrigin(tf2::Vector3(x(0), x(1), T_ob.getOrigin().z()));
+    tf2::Quaternion q2;
+    q2.setRPY(r, p, x(2));
+    T_tb.setRotation(q2);
+    const tf2::Transform T_to = T_tb * T_ob.inverse();
+    geometry_msgs::msg::TransformStamped out;
+    out.header.stamp = ob.header.stamp;
+    out.header.frame_id = frame_;
+    out.child_frame_id = odom_frame_;
+    out.transform.translation.x = T_to.getOrigin().x();
+    out.transform.translation.y = T_to.getOrigin().y();
+    out.transform.translation.z = T_to.getOrigin().z();
+    out.transform.rotation.x = T_to.getRotation().x();
+    out.transform.rotation.y = T_to.getRotation().y();
+    out.transform.rotation.z = T_to.getRotation().z();
+    out.transform.rotation.w = T_to.getRotation().w();
+    tf_pub_->sendTransform(out);
+  }
+
+  std::string ns_, frame_, odom_frame_, base_frame_;
+  std::vector<std::string> left_, right_;
+  double wheel_radius_, wheel_scale_, rate_, bias_window_, gyro_bias_, sigma_wheel_, sigma_gyro_;
+  double sigma_vb_, pos_walk_, yaw_walk_, vb0_, vb0_sigma_, meas_floor_xy_, meas_floor_yaw_;
+  double gate_chi2_, lidar_timeout_, history_s_;
+  int max_rejects_;
+  bool publish_tf_;
+  std::mutex mtx_;
+  std::deque<Entry> hist_;
+  bool init_ = false, bias_done_ = false, have_imu_ = false, have_lidar_ = false, last_lidar_valid_ = false;
+  double v_wheel_ = 0, gyro_raw_ = 0, bias_sum_ = 0, bias_t0_ = -1, last_accept_ = 0, last_fitness_ = 1e9;
+  int bias_n_ = 0, rejects_ = 0;
+  std::array<double, 3> last_eig_{0, 0, 0};
+  tf2_ros::Buffer tf_buffer_;
+  tf2_ros::TransformListener tf_listener_;
+  std::unique_ptr<tf2_ros::TransformBroadcaster> tf_pub_;
+  rclcpp::Subscription<sensor_msgs::msg::JointState>::SharedPtr sub_joint_;
+  rclcpp::Subscription<sensor_msgs::msg::Imu>::SharedPtr sub_imu_;
+  rclcpp::Subscription<erdem_treadmill_msgs::msg::LidarPose>::SharedPtr sub_lidar_;
+  rclcpp::Publisher<erdem_treadmill_msgs::msg::TreadmillEstimate>::SharedPtr pub_;
+  rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr srv_reset_;
+  rclcpp::TimerBase::SharedPtr timer_;
+};
+
+int main(int argc, char ** argv)
+{
+  rclcpp::init(argc, argv);
+  rclcpp::spin(std::make_shared<TreadmillEkf>());
+  rclcpp::shutdown();
+  return 0;
+}

@@ -1,0 +1,31 @@
+cmake_minimum_required(VERSION 3.8)
+project(erdem_treadmill_estimator)
+
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release)
+endif()
+set(CMAKE_CXX_STANDARD 17)
+
+find_package(ament_cmake REQUIRED)
+find_package(rclcpp REQUIRED)
+find_package(sensor_msgs REQUIRED)
+find_package(std_srvs REQUIRED)
+find_package(geometry_msgs REQUIRED)
+find_package(tf2 REQUIRED)
+find_package(tf2_ros REQUIRED)
+find_package(tf2_geometry_msgs REQUIRED)
+find_package(Eigen3 REQUIRED)
+find_package(small_gicp REQUIRED)
+find_package(erdem_treadmill_msgs REQUIRED)
+
+foreach(node lidar_localizer treadmill_ekf)
+  add_executable(${node} src/${node}_node.cpp)
+  target_include_directories(${node} PRIVATE include)
+  target_link_libraries(${node} Eigen3::Eigen small_gicp::small_gicp)
+  ament_target_dependencies(${node} rclcpp sensor_msgs std_srvs geometry_msgs tf2 tf2_ros
+    tf2_geometry_msgs erdem_treadmill_msgs)
+  install(TARGETS ${node} DESTINATION lib/${PROJECT_NAME})
+endforeach()
+
+install(DIRECTORY config launch DESTINATION share/${PROJECT_NAME})
+ament_package()

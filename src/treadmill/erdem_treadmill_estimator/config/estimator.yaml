@@ -1,0 +1,67 @@
+# Treadmill state estimator parameters. Topic names are relative to /<robot_ns>/ (robot_ns is a launch
+# argument), so the same file serves the sim (j100_0000) and the real robot (j100_0948).
+lidar_localizer:
+  ros__parameters:
+    scan_topic: sensors/lidar3d_0/points
+    imu_topic: sensors/imu_0/data           # accelerometer -> roll/pitch for levelling the scan
+    # lidar frame in base_link (same as robot.yaml: links.mesh z 0.2975 + frame z 0.047, yaw 1.57079)
+    laser_x: 0.0
+    laser_y: 0.0
+    laser_z: 0.3445
+    laser_yaw: 1.57079
+    min_range: 0.4
+    max_range: 8.0
+    # points inside this box (base_link frame) belong to the robot (mount, antenna, fenders, camera)
+    body_min: [-0.45, -0.32, -0.5]
+    body_max: [0.45, 0.32, 0.6]
+    z_min: -0.02             # height above base_link plane; drops belt and steps, keeps hood and above
+    z_max: 3.2
+    roi_min: [-2.0, -4.0, -1.0]   # region of interest in the treadmill frame
+    roi_max: [4.0, 4.0, 4.0]
+    source_voxel: 0.08
+    reference_voxel: 0.05
+    reference_knn: 20
+    source_knn: 10
+    reference_persistence: 0.5    # keep reference voxels seen in >= this fraction of the capture scans
+    icp_max_iterations: 30
+    icp_corr_dist_start: 0.6
+    icp_corr_dist_end: 0.25
+    huber_delta: 1.0
+    inlier_dist: 0.10
+    cov_scale: 20.0               # scan points are not independent: inflates the Hessian-based covariance
+    chi2_floor: 0.05
+    min_eig_per_point: 1.0        # floor of the Hessian eigenvalues per inlier (caps the variance of weak directions)
+    min_inlier_ratio: 0.3
+    max_fitness: 0.06
+    min_inliers: 80
+    target_x: 0.0                 # robot pose in the treadmill frame while the reference is captured
+    target_y: 0.0
+    target_yaw: 0.0
+    capture_scans: 20
+    reference_file: ~/.ros/treadmill_reference.pcd
+    load_reference_at_start: false
+    use_estimate_guess: true
+
+treadmill_ekf:
+  ros__parameters:
+    joint_states_topic: platform/joint_states
+    imu_topic: sensors/imu_0/data
+    left_wheel_joints: [front_left_wheel_joint, rear_left_wheel_joint]
+    right_wheel_joints: [front_right_wheel_joint, rear_right_wheel_joint]
+    wheel_radius: 0.098
+    wheel_scale_k: 1.0            # from calibration
+    rate: 100.0
+    gyro_bias_window: 2.0
+    sigma_wheel: 0.02
+    sigma_gyro: 0.01
+    sigma_vb_walk: 0.05
+    position_walk: 0.01
+    yaw_walk: 0.003
+    belt_speed_initial: 0.0
+    belt_speed_initial_sigma: 0.5
+    meas_sigma_floor_xy: 0.005
+    meas_sigma_floor_yaw: 0.005
+    gate_chi2: 25.0
+    max_consecutive_rejects: 15
+    lidar_timeout: 0.3
+    history_seconds: 3.0
