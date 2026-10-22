@@ -10,6 +10,33 @@ Clearpath Jackal on the belt. No real robot involved.
 | `erdem_treadmill_estimator` | Stage 2: lidar teach-and-hold localizer + EKF (C++), pose in the treadmill frame and belt speed |
 | `erdem_treadmill_sim` | `treadmill_interface` node, `worlds/lab_treadmill.sdf`, launch file, Jackal config, verification tool |
 
+## Project framing
+
+**Problem.** Station keeping of a nonholonomic skid-steer ground robot on a *moving surface*. It is the ground-vehicle
+analogue of marine dynamic positioning (DP): the surface (belt) speed plays the role of the current, a slowly
+varying bias that the vessel must estimate and counteract while holding a position relative to the earth.
+The treadmill is the controlled testbed: the belt speed can be stepped, ramped and stopped on demand.
+
+**Key rule: the belt speed is estimated onboard only** (lidar + wheel speeds + gyro, see Stage 2). Any
+external belt-speed source (treadmill FTMS/Bluetooth, the console, or Gazebo's commanded/ramped speed) is
+used **only as evaluation ground truth** and must never be an input to the estimator or to any controller.
+Enforced in code: `erdem_treadmill_estimator/test/test_no_belt_inputs.py` fails if an estimator or controller
+package (`erdem_treadmill_estimator*`, `erdem_treadmill_control*`) mentions `/treadmill/state`, `/treadmill/cmd_speed`,
+`/treadmill/cmd_incline`, `/treadmill/gz/` or `TreadmillState`. Run it with `colcon test --packages-select
+erdem_treadmill_estimator` (or `pytest` on the file). The evaluation tools in `erdem_treadmill_sim` may read them.
+
+**Experiment protocol.** Capture the lidar reference with the belt stopped and the robot at rest on the target
+pose (the scene does not depend on the belt, and a robot cannot hold a position on the moving belt before a
+controller and an estimate exist).
+
+**Related work.**
+* K. P. Unhelkar, et al., mobile robots working on moving floors of automotive assembly lines, IEEE Robotics &
+  Automation Magazine, 2018 - the conveyor speed is measured with off-board contact sensors, which is exactly
+  what this project avoids.
+* A. J. Sorensen, "A survey of dynamic positioning control systems", Annual Reviews in Control, 35(1), 2011 - DP
+  structure: observer with bias (current) estimation, feed-forward of the estimated bias, position/heading feedback.
+  (Citations written from memory; check the exact bibliographic details before using them in a paper.)
+
 ## Run (sim shell: no zenoh)
 
 ```bash

@@ -73,6 +73,21 @@ public:
     history_s_ = declare_parameter("history_seconds", 3.0);
     publish_tf_ = declare_parameter("publish_tf", true);
 
+    // process noise can be changed at runtime (tuning): ros2 param set /treadmill_ekf sigma_vb_walk 0.1
+    param_cb_ = add_on_set_parameters_callback(
+      [this](const std::vector<rclcpp::Parameter> & ps) {
+        std::lock_guard<std::mutex> l(mtx_);
+        for (const auto & p : ps) {
+          if (p.get_name() == "sigma_wheel") sigma_wheel_ = p.as_double();
+          else if (p.get_name() == "sigma_gyro") sigma_gyro_ = p.as_double();
+          else if (p.get_name() == "sigma_vb_walk") sigma_vb_ = p.as_double();
+          else if (p.get_name() == "position_walk") pos_walk_ = p.as_double();
+          else if (p.get_name() == "yaw_walk") yaw_walk_ = p.as_double();
+        }
+        rcl_interfaces::msg::SetParametersResult r;
+        r.successful = true;
+        return r;
+      });
     sub_joint_ = create_subscription<sensor_msgs::msg::JointState>(
       "/" + ns_ + "/" + joint_topic, rclcpp::SensorDataQoS(),
       [this](sensor_msgs::msg::JointState::ConstSharedPtr m) {on_joints(*m);});
@@ -342,6 +357,7 @@ private:
   rclcpp::Publisher<erdem_treadmill_msgs::msg::TreadmillEstimate>::SharedPtr pub_;
   rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr srv_reset_;
   rclcpp::TimerBase::SharedPtr timer_;
+  rclcpp::node_interfaces::OnSetParametersCallbackHandle::SharedPtr param_cb_;
 };
 
 int main(int argc, char ** argv)

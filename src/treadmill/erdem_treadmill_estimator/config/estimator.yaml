@@ -54,7 +54,7 @@ treadmill_ekf:
     gyro_bias_window: 2.0
     sigma_wheel: 0.02
     sigma_gyro: 0.01
-    sigma_vb_walk: 0.05
+    sigma_vb_walk: 0.1             # tuned in the time-varying belt evaluation (analysis/stage2/summary_timevarying.md)
     position_walk: 0.01
     yaw_walk: 0.003
     belt_speed_initial: 0.0

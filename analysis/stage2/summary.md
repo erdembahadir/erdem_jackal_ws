@@ -16,21 +16,21 @@ belt); `incline_step` = reference taught at 0 %, incline raised to 6 % at t = 5 
 
 | scenario | RMSE x [mm] | max x [mm] | RMSE y [mm] | max y [mm] | RMSE yaw [deg] | max yaw [deg] | RMSE v_b [m/s] | NEES mean | NEES<95% | valid | ICP mean [ms] | ICP max [ms] | CPU [% core] |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| belt0.0_inc0 | 5.1 | 14.8 | 3.1 | 5.9 | 0.244 | 0.574 | 0.009 | 2.94 | 1.00 | 0.87 | 5.2 | 15.1 | 16 |
-| belt0.3_inc0 | 5.8 | 15.0 | 2.6 | 5.8 | 0.178 | 0.357 | 0.009 | 2.08 | 1.00 | 0.89 | 5.1 | 18.6 | 16 |
-| belt0.8_inc0 | 8.0 | 36.6 | 2.7 | 6.2 | 0.163 | 0.346 | 0.013 | 2.02 | 1.00 | 0.93 | 5.0 | 14.9 | 16 |
-| belt0.0_inc6 | 5.6 | 14.4 | 3.0 | 6.5 | 0.109 | 0.246 | 0.010 | 1.39 | 1.00 | 0.95 | 5.3 | 18.8 | 17 |
-| belt0.3_inc6 | 3.9 | 12.1 | 3.7 | 9.3 | 0.049 | 0.108 | 0.012 | 0.65 | 1.00 | 0.84 | 5.4 | 13.8 | 16 |
-| belt0.8_inc6 | 5.5 | 14.4 | 3.3 | 8.6 | 0.057 | 0.138 | 0.030 | 0.88 | 1.00 | 0.88 | 5.5 | 15.3 | 16 |
-| push_belt0.3 | 5.9 | 17.0 | 3.2 | 10.3 | 0.096 | 0.256 | 0.010 | 1.29 | 1.00 | 0.90 | 4.2 | 13.9 | 16 |
-| person_belt0.3 | 5.8 | 17.3 | 4.8 | 11.0 | 0.064 | 0.153 | 0.009 | 1.22 | 1.00 | 0.93 | 5.1 | 22.6 | 16 |
-| incline_step_belt0.3 | 6.1 | 17.5 | 3.2 | 7.2 | 0.092 | 0.166 | 0.011 | 1.31 | 1.00 | 0.94 | 4.4 | 12.8 | 16 |
+| belt0.0_inc0 | 5.6 | 19.9 | 3.2 | 6.6 | 0.088 | 0.169 | 0.014 | 1.08 | 1.00 | 0.98 | 3.8 | 15.5 | 15 |
+| belt0.3_inc0 | 9.4 | 39.9 | 2.4 | 6.3 | 0.092 | 0.197 | 0.014 | 0.94 | 1.00 | 0.86 | 3.9 | 12.8 | 14 |
+| belt0.8_inc0 | 7.2 | 31.8 | 2.8 | 6.7 | 0.091 | 0.173 | 0.015 | 1.15 | 1.00 | 0.95 | 3.9 | 19.6 | 15 |
+| belt0.0_inc6 | 6.8 | 33.1 | 3.3 | 7.3 | 0.085 | 0.184 | 0.014 | 0.93 | 1.00 | 0.89 | 5.0 | 18.4 | 15 |
+| belt0.3_inc6 | 4.2 | 14.0 | 3.7 | 9.6 | 0.142 | 0.271 | 0.014 | 1.57 | 1.00 | 0.98 | 5.0 | 15.3 | 16 |
+| belt0.8_inc6 | 6.0 | 26.1 | 4.2 | 10.7 | 0.107 | 0.243 | 0.032 | 1.38 | 1.00 | 0.98 | 5.2 | 16.7 | 16 |
+| push_belt0.3 | 5.9 | 15.6 | 3.4 | 10.1 | 0.186 | 0.369 | 0.014 | 2.23 | 1.00 | 0.95 | 4.3 | 13.5 | 15 |
+| person_belt0.3 | 6.2 | 22.9 | 6.0 | 15.2 | 0.179 | 0.354 | 0.015 | 2.26 | 1.00 | 0.92 | 4.9 | 13.8 | 15 |
+| incline_step_belt0.3 | 10.6 | 18.1 | 2.2 | 6.8 | 0.123 | 0.240 | 0.007 | 2.46 | 0.99 | 0.89 | 2.9 | 8.7 | 15 |
 
 NEES = e' P^-1 e over (x, y, yaw), ideal mean 3, "NEES<95%" = fraction below the 95 % bound 7.81.
 CPU = both estimator nodes together, % of one core, measured with the simulator running on the same PC.
 
 ## Other numbers
-* Registration: 5.0 ms mean per scan (max 23 ms) on about 1500 source points and a 4800-point reference; the wall time
+* Registration: about 4-5 ms mean per scan (max 20 ms) on about 1500 source points and a 4800-point reference; the wall time
   from receiving a scan to publishing its pose is 8.6 ms on average (queue + registration + publishing). Lidar
   stamp to arrival at the localizer: 0.04 s in sim time (Gazebo sensor + bridge). With the EKF's delayed-measurement
   handling this delay does not matter; the estimate itself is available at 100 Hz.
@@ -43,14 +43,14 @@ CPU = both estimator nodes together, % of one core, measured with the simulator 
   a lidar update. The EKF rides through them with wheels and gyro.
 
 ## Findings
-* All nine scenarios stay within 8 mm RMS in x, 5 mm in y and 0.25 deg in yaw; belt speed within 0.01 m/s
-  (0.03 m/s at 0.8 m/s on 6 %, where the robot slides and the belt ramps).
+* All nine scenarios stay within 11 mm RMS in x, 6 mm in y and 0.19 deg in yaw; belt speed within 0.015 m/s
+  (0.032 m/s at 0.8 m/s on 6 %, where the robot slides and the belt ramps). These numbers are with the tuned
+  `sigma_vb_walk` = 0.1 (see summary_timevarying.md); with 0.05 the steady v_b error was about 0.009 m/s.
 * Weakest: (1) lateral y has the largest relative uncertainty and the largest maxima under disturbances
-  (push 10 mm, person 11 mm); (2) yaw at rest on a flat belt (0.24 deg RMS, 0.57 deg max): with no motion there is
-  no excitation for v_b and the yaw error drifts with the gyro bias until a lidar update pulls it back; (3) the 0.8 m/s
-  runs have the largest x peaks (37 mm at 0.8 m/s, 6 % incline: 14 mm) because the wheel-speed noise and the
-  speed ripple at high belt speed matter more during the lidar gaps.
-* Consistency: the EKF covariance is honest (mean NEES 0.65-2.9, always inside the 95 % bound). The raw registration
+  (push 10 mm, person 15 mm); (2) the x peaks (up to 40 mm) happen when the simulated lidar stalls for a few
+  tenths of a second and the wheel-speed noise and speed ripple are integrated alone, most visible at 0.3-0.8 m/s;
+  (3) with the faster v_b setting the steady belt-speed error is about 14 mm/s, so v_b is noisier than before.
+* Consistency: the EKF covariance is honest (mean NEES 0.9-2.5, inside the 95 % bound in 99-100 % of the samples). The raw registration
   covariance is optimistic in x and yaw (1.6 mm / 0.05 deg reported against 4.7 mm / 0.12 deg actual) and pessimistic in
   y (11 mm against 4.9 mm); the EKF's measurement floor (5 mm, 0.005 rad) and `cov_scale` cover this. Tune
   `cov_scale` / `min_eig_per_point` on real data.
