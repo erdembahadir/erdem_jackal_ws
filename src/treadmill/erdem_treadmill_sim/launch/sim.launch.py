@@ -7,6 +7,8 @@ Gazebo ourselves and reuse the generated platform/sensor services of the Clearpa
 import os
 import tempfile
 
+import yaml
+
 from ament_index_python.packages import get_package_share_directory
 
 from launch import LaunchDescription
@@ -54,6 +56,7 @@ def launch_setup(context):
     clearpath_gz = get_package_share_directory('clearpath_gz')
     ros_gz_sim = get_package_share_directory('ros_gz_sim')
     gui, robot = _bool(context, 'gui'), _bool(context, 'robot')
+    estimator = _bool(context, 'estimator') and _bool(context, 'robot')
     setup_path = os.path.expanduser(LaunchConfiguration('setup_path').perform(context))
     use_sim_time = {'use_sim_time': True}
 
@@ -99,9 +102,12 @@ def launch_setup(context):
     ]
 
     if robot:
+        noise_arg = LaunchConfiguration('noise').perform(context)
+        use_noise = (noise_arg == 'true') or (noise_arg == 'auto' and estimator)
         robot_sdf = clearpath_setup.prepare(
             os.path.join(sim, 'config', 'clearpath', 'robot.yaml'), setup_path,
-            os.path.join(sim, 'config', 'clearpath', 'xt32_override.yaml'), NAMESPACE)
+            os.path.join(sim, 'config', 'clearpath', 'xt32_override.yaml'), NAMESPACE,
+            os.path.join(sim, 'config', 'sim_noise.yaml') if use_noise else None)
         robot_name = f'{NAMESPACE}/robot'
         prefix = ['/world/', WORLD_NAME, '/model/', robot_name, '/link/base_link/sensor/']
         # Same pieces as clearpath_gz/robot_spawn.launch.py, except that the robot is spawned
@@ -132,16 +138,32 @@ def launch_setup(context):
         if gui:
             actions.append(Node(package='erdem_treadmill_sim', executable='gz_lidar_points',
                                 name='gz_lidar_points', output='screen'))
+        # with the estimator running, ground truth goes to its own frame so both can be shown
         actions.append(Node(
             package='erdem_treadmill_sim', executable='treadmill_tf', name='treadmill_tf',
-            parameters=[use_sim_time], remappings=TF_REMAP, output='screen',
+            parameters=[use_sim_time, {'gt_child_frame': 'base_link_gt' if estimator else ''}],
+            remappings=TF_REMAP, output='screen',
             condition=IfCondition(LaunchConfiguration('treadmill_tf'))))
+        if estimator:
+            with open(os.path.join(sim, 'config', 'sim_noise.yaml')) as f:
+                wheel_sigma = yaml.safe_load(f)['wheel']['velocity_stddev']
+            actions.append(Node(package='erdem_treadmill_sim', executable='sim_wheel_noise',
+                                name='sim_wheel_noise', output='screen',
+                                parameters=[use_sim_time, {'velocity_stddev': wheel_sigma}]))
+            actions.append(IncludeLaunchDescription(
+                PythonLaunchDescriptionSource(os.path.join(
+                    get_package_share_directory('erdem_treadmill_estimator'), 'launch', 'estimator.launch.py')),
+                launch_arguments=[
+                    ('robot_ns', NAMESPACE), ('use_sim_time', 'true'),
+                    ('joint_states_topic', 'platform/joint_states_noisy'),
+                    ('auto_capture_delay', '8.0' if _bool(context, 'auto_capture') else '-1.0')]))
 
     # RViz: treadmill markers + deck TF, and RViz itself inside the robot namespace like
     # erdem_jackal_bringup/view_robot.launch.py (relative topics resolve to /<ns>/...)
     actions.append(Node(
         package='erdem_treadmill_sim', executable='treadmill_viz', name='treadmill_viz',
-        parameters=[use_sim_time], remappings=TF_REMAP, output='screen',
+        parameters=[use_sim_time, {'ghost_frame': 'base_link_gt' if estimator else ''}],
+        remappings=TF_REMAP, output='screen',
         condition=IfCondition(LaunchConfiguration('rviz'))))
     actions.append(GroupAction([
         PushRosNamespace(NAMESPACE),
@@ -160,6 +182,13 @@ def generate_launch_description():
                               description='Spawn the Jackal on the belt'),
         DeclareLaunchArgument('rviz', default_value='true', choices=['true', 'false'],
                               description='RViz with erdem_treadmill_sim/rviz/treadmill.rviz'),
+        DeclareLaunchArgument('estimator', default_value='false', choices=['true', 'false'],
+                              description='run the lidar localizer + EKF (with sensor noise); ground truth '
+                                          'moves to the frame base_link_gt'),
+        DeclareLaunchArgument('noise', default_value='auto', choices=['auto', 'true', 'false'],
+                              description='sensor noise from config/sim_noise.yaml (auto = same as estimator)'),
+        DeclareLaunchArgument('auto_capture', default_value='true', choices=['true', 'false'],
+                              description='estimator: capture the reference automatically after a few seconds'),
         DeclareLaunchArgument('treadmill_tf', default_value='true', choices=['true', 'false'],
                               description='ground-truth TF treadmill -> odom (disable when an '
                                           'estimator publishes it)'),

@@ -17,13 +17,15 @@ from ament_index_python.packages import get_package_share_directory
 from geometry_msgs.msg import TransformStamped
 import rclpy
 from rclpy.node import Node
+from nav_msgs.msg import Path
+from geometry_msgs.msg import PoseStamped
 from sensor_msgs.msg import JointState
 from tf2_ros import TransformBroadcaster
 from visualization_msgs.msg import Marker, MarkerArray
 
 from erdem_treadmill_description.treadmill_model import (
     build_geometry, build_wall_parts, INCLINE_AXIS, load_params)
-from erdem_treadmill_msgs.msg import TreadmillState
+from erdem_treadmill_msgs.msg import TreadmillEstimate, TreadmillState
 from erdem_treadmill_sim.ground_truth import rot_to_quat, rpy_to_rot
 
 BELT_COLOR = (0.95, 0.55, 0.1, 1.0)
@@ -44,6 +46,10 @@ class TreadmillViz(Node):
         self.parts = geom.parts + build_wall_parts(p)
         self.incline = 0.0
         self.state = None
+        self.ghost_frame = self.declare_parameter('ghost_frame', '').value   # e.g. base_link_gt
+        self.est_path = []
+        self.pub_est_path = self.create_publisher(Path, '/treadmill/est_path', 1)
+        self.create_subscription(TreadmillEstimate, '/treadmill/estimate', self.on_estimate, 10)
         self.broadcaster = TransformBroadcaster(self)
         self.pub = self.create_publisher(MarkerArray, '/treadmill/markers', 1)
         self.create_subscription(JointState, '/treadmill/joint_states', self.on_joint, 10)
@@ -57,6 +63,21 @@ class TreadmillViz(Node):
 
     def on_state(self, msg):
         self.state = msg
+
+    def on_estimate(self, msg):
+        t = self.get_clock().now().nanoseconds * 1e-9
+        p = PoseStamped()
+        p.header = msg.header
+        p.pose.position.x, p.pose.position.y = msg.x, msg.y
+        p.pose.orientation.z, p.pose.orientation.w = math.sin(msg.yaw / 2), math.cos(msg.yaw / 2)
+        if msg.valid:
+            self.est_path.append((t, p))
+        while self.est_path and t - self.est_path[0][0] > 10.0:
+            self.est_path.pop(0)
+        path = Path()
+        path.header = msg.header
+        path.poses = [q for _, q in self.est_path[-300:]]
+        self.pub_est_path.publish(path)
 
     def publish_tf(self):
         t = TransformStamped()
@@ -122,6 +143,19 @@ class TreadmillViz(Node):
             text.text = (f'belt {self.state.speed:.2f} m/s (target {self.state.speed_target:.2f})\n'
                          f'incline {self.state.incline:.1f} % ({self.state.incline_angle_deg:.2f} deg)')
         arr.markers.append(text)
+        if self.ghost_frame:        # ground-truth robot outline next to the estimated RobotModel
+            g = Marker()
+            g.header.stamp = stamp
+            g.header.frame_id = self.ghost_frame
+            g.ns = 'ghost'
+            g.id = 0
+            g.type = Marker.CUBE
+            g.action = Marker.ADD
+            g.pose.position.z = 0.1
+            g.pose.orientation.w = 1.0
+            g.scale.x, g.scale.y, g.scale.z = 0.51, 0.43, 0.2
+            g.color.r, g.color.g, g.color.b, g.color.a = 0.1, 1.0, 0.2, 0.35
+            arr.markers.append(g)
         self.pub.publish(arr)
 
 

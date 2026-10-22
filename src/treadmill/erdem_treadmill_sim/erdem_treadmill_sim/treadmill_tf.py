@@ -5,6 +5,9 @@ this node sets treadmill -> odom so that treadmill -> base_link equals the Gazeb
 The estimator will later publish the same transform; disable this node with the launch argument
 `treadmill_tf:=false`. Run with /tf remapped to the robot namespace (the launch file does).
 
+With the parameter `gt_child_frame` (e.g. base_link_gt) the ground truth is published as
+treadmill -> <gt_child_frame> instead, so it can be shown next to the estimator's treadmill -> odom.
+
 Also publishes the last `path_seconds` of ground truth as nav_msgs/Path on /treadmill/gt_path.
 """
 import numpy as np
@@ -34,6 +37,7 @@ class TreadmillTf(Node):
         self.odom = self.declare_parameter('odom_frame', 'odom').value
         self.base = self.declare_parameter('base_frame', 'base_link').value
         entity = self.declare_parameter('robot_entity', 'j100_0000/robot').value
+        self.gt_child = self.declare_parameter('gt_child_frame', '').value
         self.path_seconds = self.declare_parameter('path_seconds', 10.0).value
         rate = self.declare_parameter('rate', 50.0).value
         self.entity = entity
@@ -50,18 +54,21 @@ class TreadmillTf(Node):
         gt = self.gt.latest(self.entity)
         if gt is None:
             return
-        try:
-            odom_base = self.buffer.lookup_transform(self.odom, self.base, Time())
-        except Exception:                    # tf not up yet
-            return
         T_tb = np.eye(4)                     # treadmill -> base_link (ground truth)
         T_tb[:3, :3] = quat_to_rot(gt[2])
         T_tb[:3, 3] = gt[1]
-        T_to = T_tb @ np.linalg.inv(to_matrix(odom_base))
+        if self.gt_child:
+            T_to = T_tb
+        else:
+            try:
+                odom_base = self.buffer.lookup_transform(self.odom, self.base, Time())
+            except Exception:                # tf not up yet
+                return
+            T_to = T_tb @ np.linalg.inv(to_matrix(odom_base))
         msg = TransformStamped()
         msg.header.stamp = self.get_clock().now().to_msg()
         msg.header.frame_id = self.treadmill
-        msg.child_frame_id = self.odom
+        msg.child_frame_id = self.gt_child or self.odom
         msg.transform.translation.x, msg.transform.translation.y, msg.transform.translation.z = \
             (float(v) for v in T_to[:3, 3])
         q = rot_to_quat(T_to[:3, :3])

@@ -12,7 +12,7 @@
   <xacro:macro name="hesai_lidar" params="name parent_link *origin
                                            samples_h min_ang_h max_ang_h
                                            samples_v min_ang_v max_ang_v
-                                           update_rate min_range max_range">
+                                           update_rate min_range max_range noise_stddev:=0.0">
     <gazebo reference="${name}_laser_link">
       <sensor name="${name}" type="gpu_lidar">
         <update_rate>${update_rate}</update_rate>
@@ -40,6 +40,13 @@
             <max>${max_range}</max>
             <resolution>0.01</resolution>
           </range>
+          <xacro:if value="${noise_stddev > 0.0}">
+            <noise>
+              <type>gaussian</type>
+              <mean>0.0</mean>
+              <stddev>${noise_stddev}</stddev>
+            </noise>
+          </xacro:if>
         </lidar>
       </sensor>
     </gazebo>

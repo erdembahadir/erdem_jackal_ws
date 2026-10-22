@@ -1,0 +1,16 @@
+# Sensor noise injected into the simulation (used when the estimator runs: sim.launch.py estimator:=true).
+# Every number is an assumption to be replaced by values measured on the real robot (static recordings).
+lidar:
+  range_stddev: 0.015      # [m] gaussian, applied by the Gazebo gpu_lidar (<lidar><noise>). Value given
+                           # for the project; the XT32 datasheet quotes about +-0.01 m, 0.015 is conservative.
+imu_gyro:                  # applied to all three gyro axes by the Gazebo imu sensor (<imu><angular_velocity>)
+  stddev: 0.003            # [rad/s] white noise per sample. MEMS gyro noise density ~0.2-0.3 deg/s/sqrt(Hz)
+                           # at ~50 Hz -> 0.02-0.03 rad/s would be a poor part; the Jackal's UM7-class IMU is
+                           # typically 0.003-0.005 rad/s after its on-board filter -> 0.003 chosen.
+  bias_stddev: 0.002       # [rad/s] constant turn-on bias, drawn once per start (typical 0.1 deg/s)
+  dynamic_bias_stddev: 0.0002           # [rad/s] bias random walk ...
+  dynamic_bias_correlation_time: 100.0  # [s] ... with this correlation time
+wheel:
+  velocity_stddev: 0.01    # [m/s] noise on the wheel speed (v = omega * r) injected by sim_wheel_noise:
+                           # encoder quantisation + speed-controller ripple on a 0.098 m wheel; slip and
+                           # scale error are NOT included (the estimator's k and v_b absorb them).

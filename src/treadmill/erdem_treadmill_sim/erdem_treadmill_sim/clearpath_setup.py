@@ -18,7 +18,7 @@ GENERATORS = [
 ]
 
 
-def xt32_macro_attributes(override):
+def xt32_macro_attributes(override, noise=None):
     """Arguments of our hesai_lidar macro (urdf/hesai_xt32_sim.urdf.xacro)."""
     h, v, r = override['horizontal'], override['vertical'], override['range']
     samples_h = round((h['max_deg'] - h['min_deg']) / h['resolution_deg'])
@@ -35,14 +35,15 @@ def xt32_macro_attributes(override):
         'update_rate': override['update_rate'],
         'min_range': r['min'],
         'max_range': r['max'],
+        'noise_stddev': noise['lidar']['range_stddev'] if noise else 0.0,
     }
 
 
-def patch_hesai(urdf_xacro_path, override):
+def patch_hesai(urdf_xacro_path, override, noise=None):
     """Swap the stock hesai_lidar macro for ours in the generated robot.urdf.xacro."""
     with open(urdf_xacro_path) as f:
         text = f.read()
-    attrs = xt32_macro_attributes(override)
+    attrs = xt32_macro_attributes(override, noise)
     text, n_inc = re.subn(
         r'\$\(find clearpath_sensors_description\)/urdf/hesai_lidar\.urdf\.xacro',
         '$(find erdem_treadmill_sim)/urdf/hesai_xt32_sim.urdf.xacro', text)
@@ -66,7 +67,7 @@ def patch_hesai(urdf_xacro_path, override):
 # visibility_mask excludes that bit. Every other camera (GUI, ZED) keeps seeing it.
 
 
-def build_sim_sdf(setup_path, namespace, housing_link='lidar3d_0_base_link'):
+def build_sim_sdf(setup_path, namespace, housing_link='lidar3d_0_base_link', noise=None):
     """robot.urdf.xacro -> <setup_path>/robot_sim.sdf with the lidar housing hidden from the lidar.
 
     Same xacro arguments as clearpath_platform_description/description.launch.py, converted with
@@ -95,19 +96,44 @@ def build_sim_sdf(setup_path, namespace, housing_link='lidar3d_0_base_link'):
     # of the robot (the real ZED wrapper and zed_description use <name>_left_camera_frame_optical).
     for el in root.iter('optical_frame_id'):
         el.text = el.text.replace('_left_camera_optical_frame', '_left_camera_frame_optical')
+    if noise:
+        g = noise['imu_gyro']
+        for imu_sensor in root.iter('sensor'):
+            if imu_sensor.get('type') != 'imu':
+                continue
+            imu = imu_sensor.find('imu')
+            if imu is None:
+                imu = ET.SubElement(imu_sensor, 'imu')
+            av = imu.find('angular_velocity')
+            if av is None:
+                av = ET.SubElement(imu, 'angular_velocity')
+            for axis in ('x', 'y', 'z'):
+                ax = av.find(axis)
+                if ax is None:
+                    ax = ET.SubElement(av, axis)
+                n = ET.SubElement(ax, 'noise', {'type': 'gaussian'})
+                for tag, val in (('mean', 0.0), ('stddev', g['stddev']), ('bias_mean', 0.0),
+                                 ('bias_stddev', g['bias_stddev']),
+                                 ('dynamic_bias_stddev', g['dynamic_bias_stddev']),
+                                 ('dynamic_bias_correlation_time', g['dynamic_bias_correlation_time'])):
+                    ET.SubElement(n, tag).text = repr(float(val))
     if n_vis == 0 or n_lidar == 0:
         raise RuntimeError(f'lidar housing visual ({n_vis}) or lidar ({n_lidar}) not found in SDF')
     ET.ElementTree(root).write(sdf, encoding='unicode')
     return sdf
 
 
-def prepare(robot_yaml, setup_path, xt32_yaml=None, namespace='j100_0000'):
+def prepare(robot_yaml, setup_path, xt32_yaml=None, namespace='j100_0000', noise_yaml=None):
     """Copy robot.yaml into setup_path, run the Clearpath generators, patch the lidar.
 
     Returns the path of the robot SDF to spawn."""
     setup_path = os.path.expanduser(setup_path)
     os.makedirs(setup_path, exist_ok=True)
     shutil.copyfile(robot_yaml, os.path.join(setup_path, 'robot.yaml'))
+    noise = None
+    if noise_yaml:
+        with open(noise_yaml) as f:
+            noise = yaml.safe_load(f)
     for pkg, exe in GENERATORS:
         path = os.path.join(get_package_prefix(pkg), 'lib', pkg, exe)
         subprocess.run([path, '-s', setup_path], check=True, stdout=subprocess.DEVNULL)
@@ -115,5 +141,5 @@ def prepare(robot_yaml, setup_path, xt32_yaml=None, namespace='j100_0000'):
             # patch before the collision-matrix step: the stock Hesai macro would clash with
             # the lidar links defined in robot.yaml
             with open(xt32_yaml) as f:
-                patch_hesai(os.path.join(setup_path, 'robot.urdf.xacro'), yaml.safe_load(f))
-    return build_sim_sdf(setup_path, namespace)
+                patch_hesai(os.path.join(setup_path, 'robot.urdf.xacro'), yaml.safe_load(f), noise)
+    return build_sim_sdf(setup_path, namespace, noise=noise)
