@@ -157,6 +157,14 @@ def launch_setup(context):
                     ('robot_ns', NAMESPACE), ('use_sim_time', 'true'),
                     ('joint_states_topic', 'platform/joint_states_noisy'),
                     ('auto_capture_delay', '8.0' if _bool(context, 'auto_capture') else '-1.0')]))
+            if _bool(context, 'control'):
+                actions.append(Node(package='erdem_treadmill_sim', executable='oracle_estimate',
+                                    name='oracle_estimate', parameters=[use_sim_time], output='screen'))
+                actions.append(IncludeLaunchDescription(
+                    PythonLaunchDescriptionSource(os.path.join(
+                        get_package_share_directory('erdem_treadmill_control'), 'launch', 'control.launch.py')),
+                    launch_arguments=[('robot_ns', NAMESPACE), ('use_sim_time', 'true'),
+                                      ('controller', LaunchConfiguration('controller'))]))
 
     # RViz: treadmill markers + deck TF, and RViz itself inside the robot namespace like
     # erdem_jackal_bringup/view_robot.launch.py (relative topics resolve to /<ns>/...)
@@ -185,6 +193,10 @@ def generate_launch_description():
         DeclareLaunchArgument('estimator', default_value='false', choices=['true', 'false'],
                               description='run the lidar localizer + EKF (with sensor noise); ground truth '
                                           'moves to the frame base_link_gt'),
+        DeclareLaunchArgument('control', default_value='false', choices=['true', 'false'],
+                              description='run the controller + safety supervisor (needs estimator:=true); '
+                                          'the supervisor drives /j100_0000/cmd_vel'),
+        DeclareLaunchArgument('controller', default_value='pid', choices=['pid', 'ff_only']),
         DeclareLaunchArgument('noise', default_value='auto', choices=['auto', 'true', 'false'],
                               description='sensor noise from config/sim_noise.yaml (auto = same as estimator)'),
         DeclareLaunchArgument('auto_capture', default_value='true', choices=['true', 'false'],

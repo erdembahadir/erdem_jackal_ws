@@ -16,7 +16,8 @@ import os
 from ament_index_python.packages import get_package_share_directory
 import rclpy
 from rclpy.node import Node
-from std_msgs.msg import Float64
+from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
+from std_msgs.msg import Bool, Float64
 
 from erdem_treadmill_description.treadmill_model import BELT_GZ_SIGN, load_params
 from erdem_treadmill_msgs.msg import TreadmillState
@@ -51,9 +52,13 @@ class TreadmillInterface(Node):
         self.incline_target = 0.0
         self.incline = 0.0
         self.last_t = None
+        self.estop = False
 
         self.create_subscription(Float64, '/treadmill/cmd_speed', self.on_speed, 10)
         self.create_subscription(Float64, '/treadmill/cmd_incline', self.on_incline, 10)
+        self.create_subscription(
+            Bool, '/treadmill/estop_request', self.on_estop,
+            QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL, reliability=ReliabilityPolicy.RELIABLE))
         self.pub_belt = self.create_publisher(Float64, '/treadmill/gz/belt_speed', 10)
         self.pub_incline = self.create_publisher(Float64, '/treadmill/gz/incline_joint', 10)
         self.pub_state = self.create_publisher(TreadmillState, '/treadmill/state', 10)
@@ -63,8 +68,20 @@ class TreadmillInterface(Node):
             f'speed: 0 or {self.v_min}..{self.v_max} m/s @ {self.accel} m/s^2, '
             f'incline: {self.inc_min}..{self.inc_max} % @ {self.inc_rate} %/s')
 
+    def on_estop(self, msg):
+        if msg.data and not self.estop:
+            self.estop = True
+            self.speed_target = 0.0
+            self.get_logger().error('ESTOP request: stopping the belt (normal ramp), speed commands ignored')
+        elif not msg.data and self.estop:
+            self.estop = False
+            self.get_logger().info('estop released')
+
     def on_speed(self, msg):
         v = msg.data
+        if self.estop:
+            self.get_logger().warn(f'cmd_speed {v:.2f} ignored: estop active', throttle_duration_sec=2.0)
+            return
         if not math.isfinite(v) or v < 0.0:
             self.get_logger().warn(f'cmd_speed {v} rejected: must be a finite magnitude >= 0')
         elif v == 0.0:

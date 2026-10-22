@@ -33,6 +33,8 @@ setup(
             'gz_lidar_points = erdem_treadmill_sim.gz_lidar_points:main',
             'sim_wheel_noise = erdem_treadmill_sim.sim_wheel_noise:main',
             'eval_stage2 = erdem_treadmill_sim.eval_stage2:main',
+            'oracle_estimate = erdem_treadmill_sim.oracle_estimate:main',
+            'eval_stage3 = erdem_treadmill_sim.eval_stage3:main',
         ],
     },
 )
