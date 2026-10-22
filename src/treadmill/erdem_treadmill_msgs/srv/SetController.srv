@@ -1,0 +1,4 @@
+string name                     # "pid" or "ff_only"
+---
+bool success
+string message

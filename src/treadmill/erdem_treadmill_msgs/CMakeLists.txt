@@ -9,6 +9,9 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/TreadmillState.msg"
   "msg/LidarPose.msg"
   "msg/TreadmillEstimate.msg"
+  "msg/ControlDebug.msg"
+  "srv/SetController.srv"
+  "srv/SetSetpoint.srv"
   DEPENDENCIES std_msgs)
 
 ament_package()

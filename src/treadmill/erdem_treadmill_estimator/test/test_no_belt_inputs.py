@@ -11,6 +11,11 @@ FORBIDDEN = [
     r'/treadmill/state', r'/treadmill/cmd_speed', r'/treadmill/cmd_incline', r'/treadmill/gz/',
     r'\bTreadmillState\b', r'treadmill_state', r'ftms', r'FTMS',
 ]
+# every /treadmill/<topic> an estimator or controller package may mention (all others are forbidden)
+ALLOWED_TOPICS = {
+    'estimate', 'lidar_pose', 'reference_cloud', 'icp_source',            # estimator
+    'cmd_vel_raw', 'control_debug', 'supervisor_status', 'estop_request',  # controller / supervisor
+}
 EXTENSIONS = ('.cpp', '.hpp', '.h', '.py', '.yaml', '.yml', '.launch', '.xml', '.txt', '.cmake')
 
 
@@ -36,3 +41,21 @@ def test_no_external_belt_speed_input(path):
     for pat in FORBIDDEN:
         m = re.search(pat, text)
         assert m is None, f'{path} refers to {m.group(0)!r}: the belt speed must come from the onboard estimate only'
+
+
+@pytest.mark.parametrize('path', list(package_files()))
+def test_only_allowed_treadmill_topics(path):
+    text = open(path, encoding='utf-8', errors='ignore').read()
+    for name in re.findall(r'/treadmill/([A-Za-z_]+)', text):
+        assert name in ALLOWED_TOPICS, f'{path} uses /treadmill/{name}, which is not an allowed topic'
+
+
+@pytest.mark.parametrize('path', list(package_files()))
+def test_estop_request_is_publish_only_and_control_only(path):
+    text = open(path, encoding='utf-8', errors='ignore').read()
+    if 'estop_request' not in text:
+        return
+    pkg = os.path.relpath(path, SRC).split(os.sep)[0]
+    assert pkg.startswith('erdem_treadmill_control'), f'{path}: only the control package may use /treadmill/estop_request'
+    assert not re.search(r'create_subscription[^;]{0,300}estop_request', text, re.S), \
+        f'{path} subscribes to /treadmill/estop_request: the supervisor may only publish it'

@@ -1,0 +1,38 @@
+# Controller + supervisor parameters. Gains are dynamic: ros2 param set /controller_node pid.kp_x 2.0
+controller_node:
+  ros__parameters:
+    controller: pid                  # pid | ff_only (also switchable via ~/set_controller)
+    estimate_topic: /treadmill/estimate
+    rate: 50.0
+    setpoint:
+      x: 0.0
+      y: 0.0
+      yaw: 0.0
+    limits:
+      v_min: -0.2
+      v_max: 1.2
+      w_max: 1.0
+    pid:
+      kp_x: 1.5        # [1/s]   longitudinal: x' = -kp x - I  (time constant 0.67 s)
+      ki_x: 0.5        # [1/s^2] with kp: s^2 + 1.5 s + 0.5 = 0 -> wn 0.71 rad/s, zeta 1.06
+      kd_x: 0.0
+      kt_x: 5.0        # [1/s]   back-calculation rate of the anti-windup
+      wn: 1.5          # [rad/s] lateral / heading loop natural frequency
+      zeta: 0.8
+      v_min_sched: 0.25  # [m/s]  below this belt speed: low-speed mode (hold x and yaw only)
+      ki_y: 0.0
+      kt_y: 5.0
+      d_filter_tau: 0.2
+safety_supervisor:
+  ros__parameters:
+    estimate_topic: /treadmill/estimate
+    limits:
+      v_min: -0.2
+      v_max: 1.2
+      w_max: 1.0
+      a_max: 1.0
+    hold_time: 0.5
+    watchdog: 0.2
+    y_warn: 0.030
+    y_estop: 0.040
+    x_estop: 0.35

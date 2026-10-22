@@ -1,0 +1,204 @@
+// Station-keeping controller node: estimate -> (v, w) through a pluginlib controller, 50 Hz.
+// Output goes to the safety supervisor (/treadmill/cmd_vel_raw), not to the robot.
+#include <chrono>
+#include <memory>
+
+#include <geometry_msgs/msg/twist_stamped.hpp>
+#include <pluginlib/class_loader.hpp>
+#include <rclcpp/rclcpp.hpp>
+
+#include "erdem_treadmill_control/controller_base.hpp"
+#include "erdem_treadmill_msgs/msg/control_debug.hpp"
+#include "erdem_treadmill_msgs/msg/treadmill_estimate.hpp"
+#include "erdem_treadmill_msgs/srv/set_controller.hpp"
+#include "erdem_treadmill_msgs/srv/set_setpoint.hpp"
+#include "std_srvs/srv/trigger.hpp"
+
+using erdem_treadmill_control::ControlInput;
+using erdem_treadmill_control::ControllerBase;
+namespace msgs = erdem_treadmill_msgs;
+
+class ControllerNode : public rclcpp::Node
+{
+public:
+  ControllerNode()
+  : Node("controller_node"),
+    loader_("erdem_treadmill_control", "erdem_treadmill_control::ControllerBase")
+  {
+    declare_parameter("limits.v_min", -0.2);
+    declare_parameter("limits.v_max", 1.2);
+    declare_parameter("limits.w_max", 1.0);
+    const auto estimate_topic = declare_parameter<std::string>("estimate_topic", "/treadmill/estimate");
+    const auto initial = declare_parameter<std::string>("controller", "pid");
+    sp_x_ = declare_parameter("setpoint.x", 0.0);
+    sp_y_ = declare_parameter("setpoint.y", 0.0);
+    sp_yaw_ = declare_parameter("setpoint.yaw", 0.0);
+    const double rate = declare_parameter("rate", 50.0);
+    max_age_ = declare_parameter("max_estimate_age", 0.2);
+
+    plugins_["pid"] = "erdem_treadmill_control::PidController";
+    plugins_["ff_only"] = "erdem_treadmill_control::FeedforwardController";
+    for (const auto & kv : plugins_) {
+      auto c = loader_.createSharedInstance(kv.second);
+      c->configure(this, kv.first);
+      controllers_[kv.first] = c;
+    }
+    subscribe(estimate_topic);
+    pub_cmd_ = create_publisher<geometry_msgs::msg::TwistStamped>("/treadmill/cmd_vel_raw", 10);
+    pub_dbg_ = create_publisher<msgs::msg::ControlDebug>("/treadmill/control_debug", 10);
+    srv_set_ = create_service<msgs::srv::SetController>(
+      "~/set_controller",
+      [this](
+        const std::shared_ptr<msgs::srv::SetController::Request> req,
+        std::shared_ptr<msgs::srv::SetController::Response> res) {
+        res->success = select(req->name);
+        res->message = res->success ? "active controller: " + active_ : "unknown controller '" + req->name + "'";
+      });
+    srv_sp_ = create_service<msgs::srv::SetSetpoint>(
+      "~/set_setpoint",
+      [this](
+        const std::shared_ptr<msgs::srv::SetSetpoint::Request> req,
+        std::shared_ptr<msgs::srv::SetSetpoint::Response> res) {
+        std::lock_guard<std::mutex> l(mtx_);
+        sp_x_ = req->x; sp_y_ = req->y; sp_yaw_ = req->yaw;
+        for (auto & kv : controllers_) kv.second->reset();
+        res->success = true;
+        res->message = "setpoint updated";
+      });
+    srv_reset_ = create_service<std_srvs::srv::Trigger>(
+      "~/reset",
+      [this](
+        const std::shared_ptr<std_srvs::srv::Trigger::Request>,
+        std::shared_ptr<std_srvs::srv::Trigger::Response> res) {
+        std::lock_guard<std::mutex> l(mtx_);
+        for (auto & kv : controllers_) kv.second->reset();
+        res->success = true;
+      });
+    // the estimate source can be switched at runtime (test-only: the evaluation points it at an oracle)
+    param_cb_ = add_on_set_parameters_callback(
+      [this](const std::vector<rclcpp::Parameter> & ps) {
+        for (const auto & p : ps) {
+          if (p.get_name() == "estimate_topic") subscribe(p.as_string());
+          if (p.get_name() == "controller" && !select(p.as_string())) {
+            rcl_interfaces::msg::SetParametersResult r;
+            r.successful = false;
+            r.reason = "unknown controller";
+            return r;
+          }
+        }
+        rcl_interfaces::msg::SetParametersResult r;
+        r.successful = true;
+        return r;
+      });
+    select(initial);
+    timer_ = create_wall_timer(std::chrono::duration<double>(1.0 / rate), [this]() {step();});
+    RCLCPP_INFO(get_logger(), "controller_node: %s, input %s, setpoint (%.3f, %.3f, %.3f)", active_.c_str(),
+      topic_.c_str(), sp_x_, sp_y_, sp_yaw_);
+  }
+
+private:
+  void subscribe(const std::string & topic)
+  {
+    std::lock_guard<std::mutex> l(mtx_);
+    topic_ = topic;
+    have_est_ = false;
+    sub_ = create_subscription<msgs::msg::TreadmillEstimate>(
+      topic, 10, [this](msgs::msg::TreadmillEstimate::ConstSharedPtr m) {
+        std::lock_guard<std::mutex> l2(mtx_);
+        est_ = *m;
+        est_time_ = now();
+        have_est_ = true;
+      });
+  }
+
+  bool select(const std::string & name)
+  {
+    auto it = controllers_.find(name);
+    if (it == controllers_.end()) return false;
+    std::lock_guard<std::mutex> l(mtx_);
+    if (name != active_) it->second->reset();       // integrators reset on controller change
+    active_ = name;
+    return true;
+  }
+
+  void step()
+  {
+    msgs::msg::TreadmillEstimate e;
+    std::string active, topic;
+    double sx, sy, syaw;
+    bool have;
+    rclcpp::Time t_est;
+    {
+      std::lock_guard<std::mutex> l(mtx_);
+      e = est_; have = have_est_; t_est = est_time_;
+      active = active_; topic = topic_;
+      sx = sp_x_; sy = sp_y_; syaw = sp_yaw_;
+    }
+    const rclcpp::Time t = now();
+    msgs::msg::ControlDebug d;
+    d.header.stamp = t;
+    d.controller = active;
+    d.input = topic;
+    const double dt = last_t_ ? std::min((t - *last_t_).seconds(), 0.2) : 0.02;
+    last_t_ = t;
+    const bool fresh = have && (t - t_est).seconds() < max_age_;
+    d.valid = fresh && e.valid;
+    if (!d.valid || dt <= 0.0) {
+      d.mode = "invalid";
+      pub_dbg_->publish(d);
+      return;                    // no command: the supervisor's watchdog takes over
+    }
+    ControlInput in;
+    in.ex = e.x - sx;
+    in.ey = e.y - sy;
+    double dy = e.yaw - syaw;
+    while (dy > M_PI) dy -= 2 * M_PI;
+    while (dy < -M_PI) dy += 2 * M_PI;
+    in.eyaw = dy;
+    in.yaw = e.yaw;
+    in.v_b = e.belt_speed;
+    in.v_b_var = e.belt_speed_variance;
+    in.valid = true;
+    const auto o = controllers_[active]->compute(in, dt);
+    geometry_msgs::msg::TwistStamped cmd;
+    cmd.header.stamp = t;
+    cmd.header.frame_id = "base_link";
+    cmd.twist.linear.x = o.v;
+    cmd.twist.angular.z = o.w;
+    pub_cmd_->publish(cmd);
+    d.mode = o.mode;
+    d.ex = in.ex; d.ey = in.ey; d.eyaw = in.eyaw;
+    d.v_b_hat = in.v_b; d.v_cmd = o.v; d.w_cmd = o.w;
+    d.ff = o.ff; d.p_x = o.p_x; d.i_x = o.i_x; d.d_x = o.d_x;
+    d.p_yaw = o.p_yaw; d.p_y = o.p_y; d.i_y = o.i_y;
+    d.sat_v = o.sat_v; d.sat_w = o.sat_w;
+    pub_dbg_->publish(d);
+  }
+
+  pluginlib::ClassLoader<ControllerBase> loader_;
+  std::map<std::string, std::string> plugins_;
+  std::map<std::string, std::shared_ptr<ControllerBase>> controllers_;
+  std::string active_, topic_;
+  double sp_x_, sp_y_, sp_yaw_, max_age_;
+  std::mutex mtx_;
+  msgs::msg::TreadmillEstimate est_;
+  rclcpp::Time est_time_{0, 0, RCL_ROS_TIME};
+  bool have_est_ = false;
+  std::optional<rclcpp::Time> last_t_;
+  rclcpp::Subscription<msgs::msg::TreadmillEstimate>::SharedPtr sub_;
+  rclcpp::Publisher<geometry_msgs::msg::TwistStamped>::SharedPtr pub_cmd_;
+  rclcpp::Publisher<msgs::msg::ControlDebug>::SharedPtr pub_dbg_;
+  rclcpp::Service<msgs::srv::SetController>::SharedPtr srv_set_;
+  rclcpp::Service<msgs::srv::SetSetpoint>::SharedPtr srv_sp_;
+  rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr srv_reset_;
+  rclcpp::TimerBase::SharedPtr timer_;
+  rclcpp::node_interfaces::OnSetParametersCallbackHandle::SharedPtr param_cb_;
+};
+
+int main(int argc, char ** argv)
+{
+  rclcpp::init(argc, argv);
+  rclcpp::spin(std::make_shared<ControllerNode>());
+  rclcpp::shutdown();
+  return 0;
+}

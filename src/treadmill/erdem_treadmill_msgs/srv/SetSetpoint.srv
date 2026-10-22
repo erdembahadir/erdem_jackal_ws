@@ -1,0 +1,6 @@
+float64 x                       # treadmill frame [m]
+float64 y
+float64 yaw                     # [rad]
+---
+bool success
+string message

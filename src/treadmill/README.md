@@ -7,6 +7,7 @@ Clearpath Jackal on the belt. No real robot involved.
 |---|---|
 | `erdem_treadmill_description` | `config/treadmill.yaml` (every dimension, tagged measured / estimated / to_confirm) and the generator that turns it into the SDF model |
 | `erdem_treadmill_msgs` | `TreadmillState`, `LidarPose`, `TreadmillEstimate` messages |
+| `erdem_treadmill_control` | Stage 3: controllers (pluginlib: FF_ONLY, PID) and safety supervisor, see its README |
 | `erdem_treadmill_estimator` | Stage 2: lidar teach-and-hold localizer + EKF (C++), pose in the treadmill frame and belt speed |
 | `erdem_treadmill_sim` | `treadmill_interface` node, `worlds/lab_treadmill.sdf`, launch file, Jackal config, verification tool |
 
@@ -143,3 +144,19 @@ With `estimator:=true` the sim adds sensor noise (`config/sim_noise.yaml`), the 
 frame `base_link_gt` (green ghost box and green path in RViz), the estimate drives the RobotModel (orange
 path). Evaluation: `ros2 run erdem_treadmill_sim eval_stage2` (sim started with `gui:=false rviz:=false
 estimator:=true auto_capture:=false`), then `python3 analysis/stage2_report.py`; results in `analysis/stage2/`.
+
+## Stage 3: control
+
+`erdem_treadmill_control` (README there): `controller_node` with pluginlib controllers (`ff_only`, `pid`) and a
+`safety_supervisor` that limits the command, holds the last belt-speed feed-forward when the estimate is invalid and
+requests an estop (the sim then stops the belt). Live in the sim, headless or with RViz:
+
+```bash
+sim_mode && ros2 launch erdem_treadmill_sim sim.launch.py estimator:=true control:=true      # PID, RViz
+# the reference is captured 8 s after the first scan: keep the belt stopped until then, then
+ros2 topic pub --once /treadmill/cmd_speed std_msgs/msg/Float64 "{data: 0.5}"
+ros2 service call /controller_node/set_controller erdem_treadmill_msgs/srv/SetController "{name: ff_only}"
+```
+
+Evaluation: `ros2 run erdem_treadmill_sim eval_stage3` (sim with `gui:=false rviz:=false estimator:=true control:=true
+auto_capture:=false`), then `python3 analysis/stage3_report.py`; results in `analysis/stage3/`.

@@ -1,0 +1,10 @@
+<library path="erdem_treadmill_controllers">
+  <class name="erdem_treadmill_control::PidController" type="erdem_treadmill_control::PidController"
+         base_class_type="erdem_treadmill_control::ControllerBase">
+    <description>PID station keeping: longitudinal PI on x with belt-speed feed-forward, gain-scheduled heading/lateral law.</description>
+  </class>
+  <class name="erdem_treadmill_control::FeedforwardController" type="erdem_treadmill_control::FeedforwardController"
+         base_class_type="erdem_treadmill_control::ControllerBase">
+    <description>v = estimated belt speed, w = 0, no feedback (conveyor-tracking baseline).</description>
+  </class>
+</library>
