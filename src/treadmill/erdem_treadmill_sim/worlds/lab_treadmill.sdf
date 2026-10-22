@@ -15,6 +15,8 @@
       <render_engine>ogre2</render_engine>
     </plugin>
     <plugin filename="gz-sim-imu-system" name="gz::sim::systems::Imu"/>
+    <!-- external pushes in the evaluation scenarios (topics /world/lab_treadmill/wrench/...) -->
+    <plugin filename="gz-sim-apply-link-wrench-system" name="gz::sim::systems::ApplyLinkWrench"/>
 
     <scene>
       <ambient>0.8 0.8 0.8 1</ambient>

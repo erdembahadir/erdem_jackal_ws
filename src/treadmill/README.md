@@ -6,7 +6,8 @@ Clearpath Jackal on the belt. No real robot involved.
 | package | what |
 |---|---|
 | `erdem_treadmill_description` | `config/treadmill.yaml` (every dimension, tagged measured / estimated / to_confirm) and the generator that turns it into the SDF model |
-| `erdem_treadmill_msgs` | `TreadmillState.msg` |
+| `erdem_treadmill_msgs` | `TreadmillState`, `LidarPose`, `TreadmillEstimate` messages |
+| `erdem_treadmill_estimator` | Stage 2: lidar teach-and-hold localizer + EKF (C++), pose in the treadmill frame and belt speed |
 | `erdem_treadmill_sim` | `treadmill_interface` node, `worlds/lab_treadmill.sdf`, launch file, Jackal config, verification tool |
 
 ## Run (sim shell: no zenoh)
@@ -84,3 +85,34 @@ RViz runs in the robot namespace with `/tf` remapped, so the same config works f
 Gazebo GUI: the Visualize Lidar plugin is added to the GUI config but has no option for a default topic
 (pick `/j100_0000/sensors/lidar3d_0/scan` in its list); `gz_lidar_points` therefore also draws the cloud as a
 marker (green, every 6th point, ~2 Hz).
+
+## Stage 2: state estimator
+
+Estimates the robot pose (x, y, yaw) in the treadmill (ground) frame and the belt speed v_b from lidar,
+wheel speeds and gyro, at 100 Hz. Only topics the real Jackal also has: `sensors/lidar3d_0/points`,
+`platform/joint_states`, `sensors/imu_0/data` (all under `/<robot_ns>/`, parameters in
+`erdem_treadmill_estimator/config/estimator.yaml`; `platform/odom*` is not used).
+
+* `lidar_localizer`: crop (own body, ROI, height), voxel downsample, GICP-style registration of the scan to a
+  reference cloud taught at the target pose (`~/capture_reference`, saved to `~/.ros/treadmill_reference.pcd`),
+  Huber kernel, covariance from the 3x3 Hessian over (x, y, yaw) with the weak directions inflated;
+  published as `/treadmill/lidar_pose` (`LidarPose`: pose, covariance, fitness, Hessian eigenvalues, timing).
+  Roll/pitch of the scan come from the accelerometer, so the 6 % incline does not tilt the scan.
+* `treadmill_ekf`: state (x, y, yaw, v_b), prediction at 100 Hz from the wheel speed and the gyro
+  (x' = v cos(yaw) - v_b, y' = v sin(yaw)), lidar poses applied at their own timestamp through a state/input
+  history (delayed measurements), gyro bias averaged at start-up. Publishes `/treadmill/estimate`
+  (`TreadmillEstimate`, `valid` is false 0.3 s after the last lidar update) and TF `treadmill -> odom`.
+* Library: `small_gicp` (MIT, Eigen + OpenMP only; `scripts/fetch_third_party.sh` pins it into the git-ignored
+  `src/third_party`), used for voxel sampling, kd-tree and local covariances; the 3-DoF solver is ours.
+
+```bash
+./scripts/fetch_third_party.sh && colcon build --symlink-install     # once per machine
+sim_mode && ros2 launch erdem_treadmill_sim sim.launch.py estimator:=true     # sim, RViz, reference captured after 8 s
+ros2 service call /lidar_localizer/capture_reference std_srvs/srv/Trigger      # (re)teach the reference
+ros2 launch erdem_treadmill_estimator estimator.launch.py robot_ns:=j100_0948 use_sim_time:=false   # real robot
+```
+
+With `estimator:=true` the sim adds sensor noise (`config/sim_noise.yaml`), the ground truth moves to the
+frame `base_link_gt` (green ghost box and green path in RViz), the estimate drives the RobotModel (orange
+path). Evaluation: `ros2 run erdem_treadmill_sim eval_stage2` (sim started with `gui:=false rviz:=false
+estimator:=true auto_capture:=false`), then `python3 analysis/stage2_report.py`; results in `analysis/stage2/`.

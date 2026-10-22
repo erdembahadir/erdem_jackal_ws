@@ -116,11 +116,13 @@ def remove_model(name):
     gz_service(f'/world/{WORLD}/remove', 'gz.msgs.Entity', f'name: "{name}" type: MODEL')
 
 
-def set_pose(name, x, y, z, yaw=0.0):
-    qz, qw = math.sin(yaw / 2), math.cos(yaw / 2)
+def set_pose(name, x, y, z, yaw=0.0, pitch=0.0):
+    """Teleport a model (yaw about z, then pitch about y; pitch < 0 raises the front)."""
+    cy, sy, cp, sp = math.cos(yaw / 2), math.sin(yaw / 2), math.cos(pitch / 2), math.sin(pitch / 2)
+    qx, qy, qz, qw = -sp * sy, sp * cy, cp * sy, cp * cy
     gz_service(f'/world/{WORLD}/set_pose', 'gz.msgs.Pose',
                f'name: "{name}" position {{x: {x} y: {y} z: {z}}} '
-               f'orientation {{x: 0 y: 0 z: {qz} w: {qw}}}')
+               f'orientation {{x: {qx} y: {qy} z: {qz} w: {qw}}}')
 
 
 def fit_velocity(samples):
