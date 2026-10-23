@@ -168,6 +168,9 @@ private:
     d.header.stamp = t;
     d.controller = active;
     d.input = topic;
+    // the wall timer can fire twice within one sim clock tick (RTF < 1): a cycle without elapsed sim time is skipped,
+    // it is not an outage (it used to count as 'invalid' and re-armed the bumpless re-entry, Stage 3c)
+    if (last_t_ && (t - *last_t_).seconds() <= 1e-4) return;
     const double dt = last_t_ ? std::min((t - *last_t_).seconds(), 0.2) : 0.02;
     last_t_ = t;
     const bool fresh = have && (t - t_est).seconds() < max_age_;
@@ -178,7 +181,7 @@ private:
     const bool h_bumpless = get_parameter("hardening.bumpless").as_bool();
     d.supervisor = sup;
     d.jump_count = jumps;
-    if (!d.valid || dt <= 0.0) {
+    if (!d.valid) {
       d.mode = "invalid";
       for (auto & kv : controllers_) kv.second->notify_hold();
       was_hold_ = true;
