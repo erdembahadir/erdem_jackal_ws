@@ -4,8 +4,8 @@
   offline (bag):  ros2 launch erdem_jackal_mapping mapping.launch.py mode:=bag bag:=~/bags/lab_test_xxx
 
 Nodes: xt32_to_fastlio (point-field adapter), fast_lio, light_products (maps / trajectory files on the robot, light topics for
-the PC).  live also records the raw bag to ~/bags/ (record:=true).  bag replays the bag on its own ROS domain with a local
-DDS, so nothing is published into the robot's real topics.
+the PC).  live also records the raw bag to ~/erdem_jackal_data/bags/ (record:=true).  bag replays the bag on its own ROS
+domain (88), so nothing is published into the robot's real topics (domain 0).
 """
 import os
 import time
@@ -44,9 +44,9 @@ def launch_setup(context):
     use_sim_time = {'use_sim_time': sim}
     actions = []
     if sim:
-        # isolated from the robot: own domain, local fast-dds (no zenoh router, no robot topics)
-        actions += [SetEnvironmentVariable('ROS_DOMAIN_ID', '88'), SetEnvironmentVariable('RMW_IMPLEMENTATION', 'rmw_fastrtps_cpp'),
-                    SetEnvironmentVariable('ROS_AUTOMATIC_DISCOVERY_RANGE', 'LOCALHOST')]
+        # isolated from the robot's live topics by its own ROS domain (the zenoh key expressions contain the domain id).
+        # Fast-DDS loses the 3.3 MB scans on loopback (measured: 3 of 10 scans arrive), zenoh does not.
+        actions += [SetEnvironmentVariable('ROS_DOMAIN_ID', '88')]
 
     remaps = [('/cloud_registered', '/erdem/cloud_registered'), ('/cloud_registered_body', '/erdem/cloud_registered_body'),
               ('/cloud_effected', '/erdem/cloud_effected'), ('/Laser_map', '/erdem/laser_map'),
@@ -72,7 +72,7 @@ def launch_setup(context):
         actions += [TimerAction(period=4.0, actions=[play]),
                     RegisterEventHandler(OnProcessExit(target_action=play, on_exit=[TimerAction(period=5.0, actions=[EmitEvent(event=Shutdown())])]))]
     elif LaunchConfiguration('record').perform(context).lower() == 'true':
-        bags = os.path.expanduser('~/bags')
+        bags = os.path.expanduser('~/erdem_jackal_data/bags')       # our recordings never go to ~/bags
         os.makedirs(bags, exist_ok=True)
         actions.append(ExecuteProcess(
             cmd=['ros2', 'bag', 'record', '-o', os.path.join(bags, f'lab_scan_{stamp}'), '--storage', 'mcap'] + BAG_TOPICS,
@@ -89,7 +89,7 @@ def generate_launch_description():
         DeclareLaunchArgument('out', default_value='', description='output directory (default ~/erdem_jackal_data/lab_map/<mode>_<time>)'),
         DeclareLaunchArgument('imu_topic', default_value=f'/{NS}/sensors/camera_0/imu/data'),
         DeclareLaunchArgument('extrinsic_est', default_value='true', description='FAST-LIO refines the lidar-IMU extrinsics online'),
-        DeclareLaunchArgument('record', default_value='true', description='live: record the raw bag to ~/bags'),
+        DeclareLaunchArgument('record', default_value='true', description='live: record the raw bag to ~/erdem_jackal_data/bags'),
         DeclareLaunchArgument('map_leaf', default_value='0.10', description='voxel of the map sent to the PC [m]'),
         DeclareLaunchArgument('map_bw_limit', default_value='400000.0', description='byte/s budget of the map topic'),
         DeclareLaunchArgument('scan_leaf', default_value='0.15'),

@@ -19,7 +19,7 @@ foreach(node xt32_to_fastlio light_products)
   install(TARGETS ${node} DESTINATION lib/${PROJECT_NAME})
 endforeach()
 
-install(PROGRAMS scripts/extrinsics_from_tf.py scripts/quality_note.py
+install(PROGRAMS scripts/extrinsics_from_tf.py scripts/quality_note.py scripts/measure_bw.py scripts/view_pcd.py scripts/view_pcd.sh scripts/setup_third_party.sh
   DESTINATION lib/${PROJECT_NAME})
 install(DIRECTORY launch config rviz DESTINATION share/${PROJECT_NAME})
 ament_package()

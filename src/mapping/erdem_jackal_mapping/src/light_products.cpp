@@ -101,10 +101,10 @@ public:
       traj_ = std::fopen((output_dir_ + "/trajectory_tum.txt").c_str(), "w");
       if (!traj_) RCLCPP_ERROR(get_logger(), "cannot write %s/trajectory_tum.txt", output_dir_.c_str());
     }
-    pub_map_ = create_publisher<PointCloud2>("/erdem_map/map", rclcpp::QoS(1).reliable());
+    pub_map_ = create_publisher<PointCloud2>("/erdem_map/map", rclcpp::QoS(1).reliable().transient_local());
     pub_scan_ = create_publisher<PointCloud2>("/erdem_map/scan", rclcpp::SensorDataQoS());
     pub_odom_ = create_publisher<nav_msgs::msg::Odometry>("/erdem_map/odom", 10);
-    pub_path_ = create_publisher<nav_msgs::msg::Path>("/erdem_map/path", rclcpp::QoS(1).reliable());
+    pub_path_ = create_publisher<nav_msgs::msg::Path>("/erdem_map/path", rclcpp::QoS(1).reliable().transient_local());
     sub_cloud_ = create_subscription<PointCloud2>(
       cloud_topic_, rclcpp::SensorDataQoS(), [this](PointCloud2::ConstSharedPtr m) {on_cloud(*m);});
     sub_odom_ = create_subscription<nav_msgs::msg::Odometry>(
