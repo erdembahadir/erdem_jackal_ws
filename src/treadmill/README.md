@@ -29,6 +29,10 @@ erdem_treadmill_estimator` (or `pytest` on the file). The evaluation tools in `e
 **Experiment protocol.** Capture the lidar reference with the belt stopped and the robot at rest on the target
 pose (the scene does not depend on the belt, and a robot cannot hold a position on the moving belt before a
 controller and an estimate exist).
+The target pose is the setpoint `x0` (treadmill frame, `+0.03 m` toward the console, `control.yaml` `setpoint.x`; the
+same value is `lidar_localizer` `target_x` in `estimator.yaml`). **Place the robot at x0 (y = 0, yaw = 0) before teaching**,
+on the real machine too (0.03 m ahead of the belt centre; the margins at the worst excursions are then 276 mm to the hood and
+278 mm to the rear belt end, `analysis/baseline_v1/geometry/setpoint_x0.md`). The sim runner teleports the robot to x0 before each capture.
 
 **Related work.**
 * K. P. Unhelkar, et al., mobile robots working on moving floors of automotive assembly lines, IEEE Robotics &

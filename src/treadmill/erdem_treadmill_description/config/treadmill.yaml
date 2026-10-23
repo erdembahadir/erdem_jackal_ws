@@ -94,5 +94,6 @@ treadmill:
 robot_reference:
   wheel_track:        {value: 0.376, status: measured}
   outer_width:        {value: 0.43,  status: measured}
+  outer_length:       {value: 0.508, status: estimated, note: Jackal J100 with fenders (Clearpath datasheet); base_link at the centre}
   margin_per_side_on_belt: {value: 0.045, status: derived}
   free_longitudinal_travel: {value: 0.44, status: derived, note: +/- around the belt centre}

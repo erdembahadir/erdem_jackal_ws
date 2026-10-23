@@ -53,6 +53,7 @@ SCENARIOS += [
 
 
 class Runner3(Harness):
+    x0 = 0.0          # [m] setpoint / taught pose in the treadmill frame (control.yaml setpoint.x); the robot is placed here before the reference is captured
 
     def __init__(self):
         self.recording = False
@@ -153,7 +154,7 @@ class Runner3(Harness):
 
     def place(self, incline):
         theta = math.atan(incline / 100.0)
-        set_pose(ROBOT, 0.0, 0.0, 0.16 + 0.7 * math.tan(theta) + 0.09, 0.0, -theta)
+        set_pose(ROBOT, self.x0, 0.0, 0.16 + (self.x0 + 0.7) * math.tan(theta) + 0.09, 0.0, -theta)
 
     # ---- one run
     def run(self, scen, ctrl, source, rep, out_dir):
@@ -169,6 +170,8 @@ class Runner3(Harness):
         self.call(self.ekf_reset)
         if not self.wait_valid_estimate():
             raise TimeoutError('no valid estimate after EKF reset')
+        if abs(self.est_msg.x - self.x0) > 0.03:
+            raise RuntimeError(f'estimate x = {self.est_msg.x:.3f} m after placing the robot at x0 = {self.x0:.3f} m: reference taught elsewhere')
         # release the supervisor only now: a reset before the teleport would re-trigger |x| > limit on the stale pose
         self.call(self.sup_reset)
         self.wait_sim(0.5)
@@ -196,7 +199,7 @@ class Runner3(Harness):
         name, v0, v1, inc, kind = scen
         s = self.gt.window(ROBOT, t_start, t_start + DURATION)
         t = np.array([q[0] for q in s]) - t_start
-        x = np.array([q[1][0] for q in s])
+        x = np.array([q[1][0] for q in s]) - self.x0           # error to the setpoint, treadmill frame
         y = np.array([q[1][1] for q in s])
         yaw = np.array([math.atan2(2 * (q[2][0] * q[2][3] + q[2][1] * q[2][2]),
                                    1 - 2 * (q[2][2] ** 2 + q[2][3] ** 2)) for q in s])
@@ -206,7 +209,7 @@ class Runner3(Harness):
         t_meas = T_BELT + v0 / 0.5 + 3.0
         w = t >= t_meas
         out = {'scenario': name, 'controller': ctrl, 'source': source, 'rep': rep, 'kind': kind,
-               'belt0': v0, 'belt1': v1, 'incline': inc, 'samples': int(w.sum())}
+               'belt0': v0, 'belt1': v1, 'incline': inc, 'samples': int(w.sum()), 'x0': self.x0}
         if w.sum() > 10:
             for k, a in (('x', x), ('y', y)):
                 out[f'rms_{k}_mm'] = float(np.sqrt(np.mean(a[w] ** 2)) * 1e3)

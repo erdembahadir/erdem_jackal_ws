@@ -34,7 +34,7 @@ lidar_localizer:
     min_inlier_ratio: 0.3
     max_fitness: 0.06
     min_inliers: 80
-    target_x: 0.0                 # robot pose in the treadmill frame while the reference is captured
+    target_x: 0.03               # robot pose in the treadmill frame while the reference is captured (= controller setpoint.x: place the robot here first)
     target_y: 0.0
     target_yaw: 0.0
     capture_scans: 20
