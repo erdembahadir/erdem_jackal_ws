@@ -73,7 +73,7 @@ def harness():
     for exe in ('controller_node', 'safety_supervisor'):
         procs.append(subprocess.Popen(
             [os.path.join(PREFIX, exe), '--ros-args', '-p', 'use_sim_time:=true'],
-            stdout=open(f'/tmp/claude-1000/-home-erdem/4009d8a1-8e6e-45bb-b6d9-14cc71498b07/scratchpad/{exe}.log', 'w'), stderr=subprocess.STDOUT))
+            stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT))
     h.procs = procs
     time.sleep(1.5)
     h.set_clock(100.0)

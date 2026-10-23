@@ -43,6 +43,7 @@ public:
         raw_w_ = m->twist.angular.z;
         cmd_time_ = now();
         have_cmd_ = true;
+        cycle_locked(cmd_time_);          // event-driven: filter and forward the command on arrival
       });
     pub_ = create_publisher<geometry_msgs::msg::TwistStamped>("/" + ns_ + "/cmd_vel", 10);
     pub_estop_ = create_publisher<std_msgs::msg::Bool>("/treadmill/estop_request", rclcpp::QoS(1).transient_local());
@@ -72,7 +73,10 @@ public:
       });
     // node clock (sim time / bag replay / system time), not the wall clock.  No steady-time watchdog: a frozen clock stops
     // this loop, the robot's own command timeout (platform velocity controller) is the backstop.
-    timer_ = create_timer(std::chrono::duration<double>(1.0 / rate), [this]() {step();});
+    // The timer is only the watchdog: commands are handled on arrival, the timer runs the same cycle (hold / estop logic,
+    // held output) when nothing was published for one period.
+    period_ = 1.0 / rate;
+    timer_ = create_timer(std::chrono::duration<double>(period_), [this]() {watchdog();});
     rcl_jump_threshold_t th;
     th.on_clock_change = true;
     th.min_forward.nanoseconds = 500000000;       // +0.5 s
@@ -149,10 +153,17 @@ private:
     }
   }
 
-  void step()
+  void watchdog()
   {
     const rclcpp::Time t = now();
     std::lock_guard<std::mutex> l(mtx_);
+    if (published_ && t >= last_pub_ && (t - last_pub_).seconds() < 0.9 * period_) return;   // commands are flowing
+    cycle_locked(t);
+  }
+
+  // One supervisor cycle at time t (mtx_ held): limits, state machine, acceleration limit, publish.
+  void cycle_locked(const rclcpp::Time & t)
+  {
     double dt;
     if (!cycle_.tick(t.seconds(), dt)) return;     // dt <= 0: same instant or the clock stepped back; last time is updated
     const bool est_ok = have_est_ && est_.valid && (t - est_time_).seconds() < 0.3;
@@ -218,6 +229,8 @@ private:
     o.twist.linear.x = out_v_;
     o.twist.angular.z = out_w_;
     pub_->publish(o);
+    last_pub_ = t;
+    published_ = true;
     std_msgs::msg::String s;
     s.data = state_ == State::NORMAL ? "normal" : state_ == State::HOLD ? "hold" : "estop";
     pub_status_->publish(s);
@@ -233,6 +246,9 @@ private:
   double raw_v_ = 0, raw_w_ = 0, last_ff_ = 0, out_v_ = 0, out_w_ = 0;
   std::optional<rclcpp::Time> hold_start_;
   CycleClock cycle_;
+  double period_ = 0.02;
+  rclcpp::Time last_pub_{0, 0, RCL_ROS_TIME};
+  bool published_ = false;
   rclcpp::JumpHandler::SharedPtr jump_handler_;
   std::string hold_cause_;
   rclcpp::Subscription<msgs::msg::TreadmillEstimate>::SharedPtr sub_est_;
