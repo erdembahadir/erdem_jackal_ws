@@ -16,6 +16,8 @@ struct ControlInput
   double v_b = 0;                    // estimated belt speed, belt moves toward the rear [m/s]
   double v_b_var = 0;
   bool valid = true;
+  bool freeze = false;               // supervisor holds / estimate was lost: integrators must not move
+  bool reentry = false;              // estimate just returned or jumped: rate-limit the feedback terms
 };
 
 struct ControlOutput
@@ -35,6 +37,9 @@ public:
   virtual void configure(rclcpp::Node * node, const std::string & name) = 0;
   virtual ControlOutput compute(const ControlInput & in, double dt) = 0;
   virtual void reset() = 0;
+  // called every cycle in which no feedback command is applied (estimate invalid, supervisor holding):
+  // the applied feedback term is zero (wheels follow the held feed-forward), so re-entry starts from zero
+  virtual void notify_hold() {}
 };
 
 }  // namespace erdem_treadmill_control

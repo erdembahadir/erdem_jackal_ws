@@ -53,7 +53,8 @@ public:
     const std::vector<std::pair<std::string, double>> defaults = {
       {"kp_x", 1.5}, {"ki_x", 0.5}, {"kd_x", 0.0}, {"kt_x", 5.0},       // longitudinal
       {"wn", 1.5}, {"zeta", 0.8}, {"v_min_sched", 0.25},                 // lateral / heading
-      {"ki_y", 0.0}, {"kt_y", 5.0}, {"d_filter_tau", 0.2}};
+      {"ki_y", 0.0}, {"kt_y", 5.0}, {"d_filter_tau", 0.2},
+      {"reentry_rate_x", 0.1}, {"reentry_rate_w", 0.3}};                 // [m/s^2], [rad/s^2] while re-entering
     for (const auto & d : defaults) node->declare_parameter(p_ + d.first, d.second);
   }
 
@@ -63,6 +64,15 @@ public:
     iy_ = 0.0;
     have_prev_ = false;
     xdot_ = 0.0;
+    ux_applied_ = 0.0;
+    wfb_applied_ = 0.0;
+  }
+
+  void notify_hold() override
+  {
+    ux_applied_ = 0.0;                    // during a hold the wheels follow v_b only: no feedback applied
+    wfb_applied_ = 0.0;
+    have_prev_ = false;                   // x history is stale after an outage (derivative term)
   }
 
   ControlOutput compute(const ControlInput & in, double dt) override
@@ -85,14 +95,21 @@ public:
     const double c = std::max(std::cos(in.yaw), 0.5);
     o.p_x = -kp_x * in.ex;
     o.d_x = -kd_x * xdot_;
-    const double u_x = o.p_x + o.d_x - ix_;
+    double u_x = o.p_x + o.d_x - ix_;
+    if (in.reentry) {                     // bumpless re-entry: feedback term moves at a limited rate
+      const double step = g("reentry_rate_x") * dt;
+      u_x = ux_applied_ + clamp(u_x - ux_applied_, -step, step);
+    }
+    ux_applied_ = u_x;
     const double v_unsat = (in.v_b + u_x) / c;
     o.v = clamp(v_unsat, v_lo, v_hi);
     o.sat_v = o.v != v_unsat;
     // back-calculation anti-windup: I' = ki x + kt (u_x - u_x_sat). u_x carries I with a minus sign, so when
     // the wheels saturate (u_x beyond what is achieved) I is pushed in the direction that reduces u_x.
     const double u_x_sat = o.v * c - in.v_b;
-    ix_ += dt * (ki_x * in.ex + kt_x * (u_x - u_x_sat));
+    // integrators are frozen while the supervisor holds / the estimate is lost; conditional integration:
+    // while the command is saturated only the back-calculation term acts, the error term is dropped
+    if (!in.freeze) ix_ += dt * ((o.sat_v ? 0.0 : ki_x * in.ex) + kt_x * (u_x - u_x_sat));
     o.i_x = ix_;
 
     // --- lateral: y' = v sin(yaw) ~ v yaw, yaw' = w  ->  w = -2 zeta wn yaw - wn^2/v y - I_y
@@ -111,9 +128,14 @@ public:
       o.p_yaw = -2.0 * zeta * wn * in.eyaw;
       w_unsat = o.p_yaw;
     }
+    if (in.reentry) {
+      const double step = g("reentry_rate_w") * dt;
+      w_unsat = wfb_applied_ + clamp(w_unsat - wfb_applied_, -step, step);
+    }
+    wfb_applied_ = w_unsat;
     o.w = clamp(w_unsat, -w_max, w_max);
     o.sat_w = o.w != w_unsat;
-    if (o.mode == "run" && ki_y > 0.0) iy_ += dt * (ki_y * in.ey + kt_y * (w_unsat - o.w));
+    if (o.mode == "run" && ki_y > 0.0 && !in.freeze) iy_ += dt * ((o.sat_w ? 0.0 : ki_y * in.ey) + kt_y * (w_unsat - o.w));
     o.i_y = iy_;
     if (o.mode != last_mode_) {           // mode change: reset the lateral integrator
       iy_ = 0.0;
@@ -126,7 +148,7 @@ private:
   double g(const std::string & n) {return param(node_, p_ + n);}
   rclcpp::Node * node_ = nullptr;
   std::string p_;
-  double ix_ = 0, iy_ = 0, prev_ex_ = 0, xdot_ = 0;
+  double ix_ = 0, iy_ = 0, prev_ex_ = 0, xdot_ = 0, ux_applied_ = 0, wfb_applied_ = 0;
   bool have_prev_ = false;
   std::string last_mode_ = "run";
 };

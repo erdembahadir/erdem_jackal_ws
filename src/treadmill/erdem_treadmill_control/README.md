@@ -80,3 +80,23 @@ the 1.5 rad/s outer loops (rule of thumb: outer crossover <= 1/3 ... 1/5 of the 
 longitudinal loop is slower (kp = 1.5 1/s, a 0.7 s time constant) because its input noise is the v_b_hat error and
 its actuator is the same wheel loop. At the gain scheduling floor (0.25 m/s) the lateral gain on y is wn^2/v = 9 (rad/s)/m,
 i.e. 9 mm of y error asks for 0.08 rad/s.
+
+## Hardening against estimate outages (Stage 3b)
+
+Gains and structure are unchanged; only what the controller does around a lost or jumping estimate.
+
+* **Integrators freeze** while the estimate is invalid or stale (the node publishes no command; `notify_hold()` is
+  called every cycle) and while the supervisor reports `hold`/`estop` (`ControlInput.freeze`; the node subscribes to
+  `/treadmill/supervisor_status`). Without this the integrator keeps integrating a stale error over the 0.5 s hold.
+* **Conditional integration.** While the wheel command is saturated the error term `ki * e` is dropped and only the
+  back-calculation term acts (`I' = kt (u - u_sat)`), for both `I_x` and `I_y`.
+* **Bumpless re-entry.** When the first valid estimate returns after an outage, after a supervisor hold, or when two
+  consecutive estimates differ by more than `jump_position` (20 mm) or `jump_yaw` (1 deg), the feedback terms
+  (`u_x`, and the lateral/heading `w`) are rate-limited for `reentry_time` (0.5 s): `pid.reentry_rate_x` 0.1 m/s^2 and
+  `pid.reentry_rate_w` 0.3 rad/s^2. The limiter starts from zero, because during a hold the wheels follow only the held
+  feed-forward `v_b` (no feedback is applied). The feed-forward itself is never rate-limited. A 30 mm jump (u = 0.045 m/s)
+  is thus applied over about 0.45 s instead of one 20 ms cycle.
+* **Causes are logged.** The supervisor logs each hold and estop with its cause and publishes
+  `/treadmill/supervisor_event` (`"<hold|resume|estop>,<cause>"`): `lidar_outage` (estimate invalid or stale),
+  `watchdog` (estimate fine, controller silent), `lateral_limit`, `longitudinal_limit`; an estop that follows a hold is
+  reported as `hold_timeout_<cause>`. (Guard test: the topic is on the allowed list, it carries no belt-speed information.)

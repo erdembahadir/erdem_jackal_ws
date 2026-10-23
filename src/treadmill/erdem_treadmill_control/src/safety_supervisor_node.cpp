@@ -44,6 +44,7 @@ public:
     pub_ = create_publisher<geometry_msgs::msg::TwistStamped>("/" + ns_ + "/cmd_vel", 10);
     pub_estop_ = create_publisher<std_msgs::msg::Bool>("/treadmill/estop_request", rclcpp::QoS(1).transient_local());
     pub_status_ = create_publisher<std_msgs::msg::String>("/treadmill/supervisor_status", 10);
+    pub_event_ = create_publisher<std_msgs::msg::String>("/treadmill/supervisor_event", 10);
     srv_reset_ = create_service<std_srvs::srv::Trigger>(
       "~/reset_estop",
       [this](
@@ -96,11 +97,23 @@ private:
     pub_estop_->publish(b);
   }
 
-  void estop_locked(const std::string & why)
+  // one line per hold / estop, machine readable on /treadmill/supervisor_event: "<hold|estop|resume>,<cause>"
+  void event(const std::string & kind, const std::string & cause)
+  {
+    std_msgs::msg::String e;
+    e.data = kind + "," + cause;
+    pub_event_->publish(e);
+  }
+
+  // cause of a hold: lidar_outage (estimate invalid / stale) or watchdog (estimate fine, controller silent)
+  std::string hold_cause(bool est_ok) const {return est_ok ? "watchdog" : "lidar_outage";}
+
+  void estop_locked(const std::string & cause, const std::string & why)
   {
     if (state_ == State::ESTOP) return;
     state_ = State::ESTOP;
-    RCLCPP_ERROR(get_logger(), "ESTOP requested: %s", why.c_str());
+    event("estop", cause);
+    RCLCPP_ERROR(get_logger(), "ESTOP requested [%s]: %s", cause.c_str(), why.c_str());
     std_msgs::msg::Bool b;
     b.data = true;
     pub_estop_->publish(b);
@@ -127,8 +140,8 @@ private:
       }
     }
     if (state_ != State::ESTOP && est_ok) {
-      if (std::abs(est_.y) > y_estop_) estop_locked("|y| = " + std::to_string(est_.y) + " m > limit");
-      else if (std::abs(est_.x) > x_estop_) estop_locked("|x| = " + std::to_string(est_.x) + " m > limit");
+      if (std::abs(est_.y) > y_estop_) estop_locked("lateral_limit", "|y| = " + std::to_string(est_.y) + " m > limit");
+      else if (std::abs(est_.x) > x_estop_) estop_locked("longitudinal_limit", "|x| = " + std::to_string(est_.x) + " m > limit");
       else if (std::abs(est_.y) > y_warn_) {
         RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 1000, "lateral error %.3f m above warning level", est_.y);
       }
@@ -136,14 +149,20 @@ private:
     if (state_ != State::ESTOP) {
       if (est_ok && cmd_ok) {
         state_ = State::NORMAL;
-        hold_start_.reset();
+        if (hold_start_) {
+          RCLCPP_INFO(get_logger(), "resumed after %.2f s hold [%s]", (t - *hold_start_).seconds(), hold_cause_.c_str());
+          event("resume", hold_cause_);
+          hold_start_.reset();
+        }
         v = raw_v_;
         w = raw_w_;
       } else {
         // hold the last feed-forward belt speed: zero wheel speed on a moving belt carries the robot away
         if (!hold_start_) {
           hold_start_ = t;
-          RCLCPP_WARN(get_logger(), "estimate invalid or controller silent: holding v = %.3f m/s for %.2f s",
+          hold_cause_ = hold_cause(est_ok);
+          event("hold", hold_cause_);
+          RCLCPP_WARN(get_logger(), "HOLD [%s]: holding v = %.3f m/s, w = 0 for up to %.2f s", hold_cause_.c_str(),
             last_ff_, hold_time_);
         }
         if ((t - *hold_start_).seconds() <= hold_time_) {
@@ -151,7 +170,7 @@ private:
           v = last_ff_;
           w = 0.0;
         } else {
-          estop_locked("estimate invalid / controller silent for more than hold_time");
+          estop_locked("hold_timeout_" + hold_cause_, "no valid estimate / command for more than hold_time");
         }
       }
     }
@@ -184,11 +203,12 @@ private:
   bool have_est_ = false, have_cmd_ = false;
   double raw_v_ = 0, raw_w_ = 0, last_ff_ = 0, out_v_ = 0, out_w_ = 0;
   std::optional<rclcpp::Time> hold_start_, last_t_;
+  std::string hold_cause_;
   rclcpp::Subscription<msgs::msg::TreadmillEstimate>::SharedPtr sub_est_;
   rclcpp::Subscription<geometry_msgs::msg::TwistStamped>::SharedPtr sub_cmd_;
   rclcpp::Publisher<geometry_msgs::msg::TwistStamped>::SharedPtr pub_;
   rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr pub_estop_;
-  rclcpp::Publisher<std_msgs::msg::String>::SharedPtr pub_status_;
+  rclcpp::Publisher<std_msgs::msg::String>::SharedPtr pub_status_, pub_event_;
   rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr srv_reset_;
   rclcpp::TimerBase::SharedPtr timer_;
   rclcpp::node_interfaces::OnSetParametersCallbackHandle::SharedPtr param_cb_;

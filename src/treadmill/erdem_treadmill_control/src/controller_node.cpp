@@ -3,7 +3,9 @@
 #include <chrono>
 #include <memory>
 
+#include <cmath>
 #include <geometry_msgs/msg/twist_stamped.hpp>
+#include <std_msgs/msg/string.hpp>
 #include <pluginlib/class_loader.hpp>
 #include <rclcpp/rclcpp.hpp>
 
@@ -35,6 +37,9 @@ public:
     sp_yaw_ = declare_parameter("setpoint.yaw", 0.0);
     const double rate = declare_parameter("rate", 50.0);
     max_age_ = declare_parameter("max_estimate_age", 0.2);
+    jump_pos_ = declare_parameter("jump_position", 0.020);          // [m]  estimate jump that triggers re-entry
+    jump_yaw_ = declare_parameter("jump_yaw", M_PI / 180.0);        // [rad]
+    reentry_time_ = declare_parameter("reentry_time", 0.5);         // [s]
 
     plugins_["pid"] = "erdem_treadmill_control::PidController";
     plugins_["ff_only"] = "erdem_treadmill_control::FeedforwardController";
@@ -44,6 +49,11 @@ public:
       controllers_[kv.first] = c;
     }
     subscribe(estimate_topic);
+    sub_status_ = create_subscription<std_msgs::msg::String>(
+      "/treadmill/supervisor_status", 10, [this](std_msgs::msg::String::ConstSharedPtr m) {
+        std::lock_guard<std::mutex> l(mtx_);
+        sup_state_ = m->data;
+      });
     pub_cmd_ = create_publisher<geometry_msgs::msg::TwistStamped>("/treadmill/cmd_vel_raw", 10);
     pub_dbg_ = create_publisher<msgs::msg::ControlDebug>("/treadmill/control_debug", 10);
     srv_set_ = create_service<msgs::srv::SetController>(
@@ -105,6 +115,16 @@ private:
     sub_ = create_subscription<msgs::msg::TreadmillEstimate>(
       topic, 10, [this](msgs::msg::TreadmillEstimate::ConstSharedPtr m) {
         std::lock_guard<std::mutex> l2(mtx_);
+        // an estimate that jumps between consecutive messages (lidar correction after an outage) is not
+        // applied at once: the feedback is rate-limited for reentry_time
+        if (have_est_ && m->valid && est_.valid) {
+          const double dyaw = std::remainder(m->yaw - est_.yaw, 2 * M_PI);
+          if (std::hypot(m->x - est_.x, m->y - est_.y) > jump_pos_ || std::abs(dyaw) > jump_yaw_) {
+            reentry_until_ = now() + rclcpp::Duration::from_seconds(reentry_time_);
+            RCLCPP_INFO(get_logger(), "estimate jump %.1f mm / %.2f deg: rate-limiting feedback for %.1f s",
+              1e3 * std::hypot(m->x - est_.x, m->y - est_.y), std::abs(dyaw) * 180.0 / M_PI, reentry_time_);
+          }
+        }
         est_ = *m;
         est_time_ = now();
         have_est_ = true;
@@ -127,12 +147,14 @@ private:
     std::string active, topic;
     double sx, sy, syaw;
     bool have;
-    rclcpp::Time t_est;
+    rclcpp::Time t_est, reentry_until;
+    std::string sup;
     {
       std::lock_guard<std::mutex> l(mtx_);
       e = est_; have = have_est_; t_est = est_time_;
       active = active_; topic = topic_;
       sx = sp_x_; sy = sp_y_; syaw = sp_yaw_;
+      reentry_until = reentry_until_; sup = sup_state_;
     }
     const rclcpp::Time t = now();
     msgs::msg::ControlDebug d;
@@ -143,10 +165,23 @@ private:
     last_t_ = t;
     const bool fresh = have && (t - t_est).seconds() < max_age_;
     d.valid = fresh && e.valid;
+    const bool holding = sup == "hold" || sup == "estop";
     if (!d.valid || dt <= 0.0) {
       d.mode = "invalid";
+      for (auto & kv : controllers_) kv.second->notify_hold();
+      was_hold_ = true;
       pub_dbg_->publish(d);
-      return;                    // no command: the supervisor's watchdog takes over
+      return;                    // no command: the supervisor's watchdog takes over; integrators stay frozen
+    }
+    if (was_hold_) {              // first valid estimate after an outage
+      was_hold_ = false;
+      reentry_until = std::max(reentry_until, t + rclcpp::Duration::from_seconds(reentry_time_));
+      std::lock_guard<std::mutex> l(mtx_);
+      reentry_until_ = reentry_until;
+    }
+    if (holding) {
+      for (auto & kv : controllers_) kv.second->notify_hold();
+      was_hold_ = true;
     }
     ControlInput in;
     in.ex = e.x - sx;
@@ -159,6 +194,8 @@ private:
     in.v_b = e.belt_speed;
     in.v_b_var = e.belt_speed_variance;
     in.valid = true;
+    in.freeze = holding;
+    in.reentry = t < reentry_until;
     const auto o = controllers_[active]->compute(in, dt);
     geometry_msgs::msg::TwistStamped cmd;
     cmd.header.stamp = t;
@@ -183,7 +220,11 @@ private:
   std::mutex mtx_;
   msgs::msg::TreadmillEstimate est_;
   rclcpp::Time est_time_{0, 0, RCL_ROS_TIME};
-  bool have_est_ = false;
+  bool have_est_ = false, was_hold_ = false;
+  double jump_pos_, jump_yaw_, reentry_time_;
+  std::string sup_state_;
+  rclcpp::Time reentry_until_{0, 0, RCL_ROS_TIME};
+  rclcpp::Subscription<std_msgs::msg::String>::SharedPtr sub_status_;
   std::optional<rclcpp::Time> last_t_;
   rclcpp::Subscription<msgs::msg::TreadmillEstimate>::SharedPtr sub_;
   rclcpp::Publisher<geometry_msgs::msg::TwistStamped>::SharedPtr pub_cmd_;

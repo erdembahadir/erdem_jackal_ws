@@ -23,7 +23,7 @@ import rclpy
 from geometry_msgs.msg import TwistStamped
 from rcl_interfaces.msg import Parameter as PMsg, ParameterType, ParameterValue
 from rcl_interfaces.srv import SetParameters
-from std_msgs.msg import Bool, Float64
+from std_msgs.msg import Bool, Float64, String
 from std_srvs.srv import Trigger
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 
@@ -56,7 +56,7 @@ class Runner3(Harness):
 
     def __init__(self):
         self.recording = False
-        self.rec = {'cmd': [], 'dbg': [], 'estop': [], 'est': []}
+        self.rec = {'cmd': [], 'dbg': [], 'estop': [], 'est': [], 'event': []}
         super().__init__([ROBOT])
         self.gt = GroundTruth([ROBOT], keep=60000)
         qos = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL, reliability=ReliabilityPolicy.RELIABLE)
@@ -64,6 +64,7 @@ class Runner3(Harness):
         self.create_subscription(ControlDebug, '/treadmill/control_debug', self._on_dbg, 50)
         self.create_subscription(Bool, '/treadmill/estop_request', self._on_estop, qos)
         self.create_subscription(TreadmillEstimate, '/treadmill/estimate', self._on_est, 50)
+        self.create_subscription(String, '/treadmill/supervisor_event', self._on_event, 50)
         self.est_msg = None
         self.set_ctrl = self.create_client(SetController, '/controller_node/set_controller')
         self.ctrl_reset = self.create_client(Trigger, '/controller_node/reset')
@@ -85,7 +86,12 @@ class Runner3(Harness):
 
     def _on_dbg(self, m):
         if self.recording:
-            self.rec['dbg'].append((self.now(), m.sat_v or m.sat_w, m.mode, m.v_b_hat, m.ex, m.ey, m.eyaw))
+            self.rec['dbg'].append((self.now(), m.sat_v or m.sat_w, m.mode, m.v_b_hat, m.ex, m.ey, m.eyaw,
+                                     m.i_x, m.p_x, m.v_cmd, float(m.valid)))
+
+    def _on_event(self, m):
+        if self.recording:
+            self.rec['event'].append((self.now(), m.data))
 
     def _on_estop(self, m):
         if self.recording:
@@ -239,6 +245,11 @@ class Runner3(Harness):
             low = np.array([d[2] == 'low_speed' for d in dbg])
             out['low_speed_frac'] = float(np.mean(low[sel])) if sel.any() else float('nan')
         out['estop_events'] = int(sum(1 for e in self.rec['estop'] if e[1]))
+        ev = [e[1].split(',') for e in self.rec['event']]
+        out['hold_events'] = sum(1 for k, c in ev if k == 'hold')
+        for cause in ('lidar_outage', 'watchdog', 'lateral_limit', 'longitudinal_limit'):
+            out[f'hold_{cause}'] = sum(1 for k, c in ev if k == 'hold' and c == cause)
+            out[f'estop_{cause}'] = sum(1 for k, c in ev if k == 'estop' and c in (cause, 'hold_timeout_' + cause))
         out['left_belt'] = bool(np.any(np.abs(y) > BELT_Y_LIMIT) or np.any(np.abs(x) > BELT_X_LIMIT))
         # estimate error (the controller runs on it)
         est = np.array(self.rec['est']) if self.rec['est'] else np.zeros((0, 6))
@@ -263,6 +274,11 @@ class Runner3(Harness):
                 wr = csv.writer(f)
                 wr.writerow(['t', 'v', 'w'])
                 wr.writerows(np.column_stack([cmd[:, 0] - t_start, cmd[:, 1], cmd[:, 2]]).tolist())
+        if dbg:
+            with open(os.path.join(out_dir, 'csv', tag + '_dbg.csv'), 'w', newline='') as f:
+                wr = csv.writer(f)
+                wr.writerow(['t', 'v_b_hat', 'ex', 'ey', 'eyaw', 'i_x', 'p_x', 'v_cmd', 'valid'])
+                wr.writerows([[d[0] - t_start, d[3], d[4], d[5], d[6], d[7], d[8], d[9], d[10]] for d in dbg])
         with open(os.path.join(out_dir, 'csv', tag + '.json'), 'w') as f:
             json.dump(out, f)
         print('  ' + tag + ': ' + ', '.join(
