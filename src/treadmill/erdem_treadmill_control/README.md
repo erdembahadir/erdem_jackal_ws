@@ -39,8 +39,8 @@ moving toward -x at speed v_b >= 0, v the wheel speed along the heading, w the y
     y'   = v sin(yaw)
     yaw' = w
 
-### FF_ONLY (baseline, Unhelkar-style conveyor tracking)
-v = v_b_hat, w = 0: the wheels cancel the estimated belt speed, no feedback. With v = v_b and yaw = 0 the model gives
+### FF_ONLY (feedforward-only ablation)
+v = v_b_hat, w = 0 (an ablation of the PID+FF controller, not Unhelkar's method, which adds position feedback): the wheels cancel the estimated belt speed, no feedback. With v = v_b and yaw = 0 the model gives
 x' = 0, y' = 0, so any error in v_b_hat, any wheel scale error or any disturbance integrates: x(t) = integral of
 (v_b_hat - v_b) dt (a speed error of 5 mm/s is 5 cm in 10 s), and yaw and y are never corrected.
 

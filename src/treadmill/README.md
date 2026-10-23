@@ -36,7 +36,16 @@ controller and an estimate exist).
   what this project avoids.
 * A. J. Sorensen, "A survey of dynamic positioning control systems", Annual Reviews in Control, 35(1), 2011 - DP
   structure: observer with bias (current) estimation, feed-forward of the estimated bias, position/heading feedback.
-  (Citations written from memory; check the exact bibliographic details before using them in a paper.)
+* K. P. Unhelkar, MIT S.M. thesis, 2015, Sec. 2.1.2.1: compared high-bandwidth position control, adaptive control
+  (the surface speed as an estimated parameter) and reference shaping; the first two were rejected because of the wheel
+  torques when the robot STRADDLES the line between surfaces and the transients when the surface speed jumps. Our case
+  differs: the robot is fully on the belt, one surface speed under all wheels, and the belt-step tests (step, stop)
+  quantify the transient. They chose an off-board encoder because onboard estimation errors "cascade" into the
+  control; our oracle-vs-estimate comparison quantifies exactly that cascade. Their architecture is position
+  feedback (trajectory generator at 20 Hz) plus a per-wheel surface-speed subtraction, so the closest analogue in
+  our controller set is PID+FF. FF_ONLY is a feedforward-only ablation, not their method.
+* J. Englsberger et al., IEEE-RAS Humanoids 2018: walking on moving support surfaces (the legged counterpart).
+  (Citations written from memory / from notes; check the exact bibliographic details before using them in a paper.)
 
 ## Run (sim shell: no zenoh)
 
