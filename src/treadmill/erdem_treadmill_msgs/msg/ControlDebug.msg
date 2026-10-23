@@ -19,3 +19,7 @@ float64 i_y
 bool sat_v
 bool sat_w
 bool valid
+bool freeze                       # integrators frozen (supervisor hold / estop)
+bool reentry                      # bumpless re-entry rate limit active
+string supervisor                 # supervisor state seen by the controller: normal | hold | estop | ''
+uint32 jump_count                 # cumulative estimate-jump detections (jump_position / jump_yaw)

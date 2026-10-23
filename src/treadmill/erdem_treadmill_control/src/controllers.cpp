@@ -109,7 +109,7 @@ public:
     const double u_x_sat = o.v * c - in.v_b;
     // integrators are frozen while the supervisor holds / the estimate is lost; conditional integration:
     // while the command is saturated only the back-calculation term acts, the error term is dropped
-    if (!in.freeze) ix_ += dt * ((o.sat_v ? 0.0 : ki_x * in.ex) + kt_x * (u_x - u_x_sat));
+    if (!in.freeze) ix_ += dt * ((o.sat_v && in.conditional ? 0.0 : ki_x * in.ex) + kt_x * (u_x - u_x_sat));
     o.i_x = ix_;
 
     // --- lateral: y' = v sin(yaw) ~ v yaw, yaw' = w  ->  w = -2 zeta wn yaw - wn^2/v y - I_y
@@ -135,7 +135,7 @@ public:
     wfb_applied_ = w_unsat;
     o.w = clamp(w_unsat, -w_max, w_max);
     o.sat_w = o.w != w_unsat;
-    if (o.mode == "run" && ki_y > 0.0 && !in.freeze) iy_ += dt * ((o.sat_w ? 0.0 : ki_y * in.ey) + kt_y * (w_unsat - o.w));
+    if (o.mode == "run" && ki_y > 0.0 && !in.freeze) iy_ += dt * ((o.sat_w && in.conditional ? 0.0 : ki_y * in.ey) + kt_y * (w_unsat - o.w));
     o.i_y = iy_;
     if (o.mode != last_mode_) {           // mode change: reset the lateral integrator
       iy_ = 0.0;

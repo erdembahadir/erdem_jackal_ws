@@ -40,6 +40,11 @@ public:
     jump_pos_ = declare_parameter("jump_position", 0.020);          // [m]  estimate jump that triggers re-entry
     jump_yaw_ = declare_parameter("jump_yaw", M_PI / 180.0);        // [rad]
     reentry_time_ = declare_parameter("reentry_time", 0.5);         // [s]
+    // hardening features, each on its own switch (ablation, Stage 3c); all true = the Stage 3b controller,
+    // all false = the Stage 3 controller
+    declare_parameter("hardening.freeze", true);                    // integrators frozen while the supervisor holds
+    declare_parameter("hardening.conditional", true);               // no error integration while saturated
+    declare_parameter("hardening.bumpless", true);                  // rate-limited feedback after outage / jump
 
     plugins_["pid"] = "erdem_treadmill_control::PidController";
     plugins_["ff_only"] = "erdem_treadmill_control::FeedforwardController";
@@ -120,6 +125,7 @@ private:
         if (have_est_ && m->valid && est_.valid) {
           const double dyaw = std::remainder(m->yaw - est_.yaw, 2 * M_PI);
           if (std::hypot(m->x - est_.x, m->y - est_.y) > jump_pos_ || std::abs(dyaw) > jump_yaw_) {
+            jump_count_++;
             reentry_until_ = now() + rclcpp::Duration::from_seconds(reentry_time_);
             RCLCPP_INFO(get_logger(), "estimate jump %.1f mm / %.2f deg: rate-limiting feedback for %.1f s",
               1e3 * std::hypot(m->x - est_.x, m->y - est_.y), std::abs(dyaw) * 180.0 / M_PI, reentry_time_);
@@ -149,12 +155,13 @@ private:
     bool have;
     rclcpp::Time t_est, reentry_until;
     std::string sup;
+    uint32_t jumps;
     {
       std::lock_guard<std::mutex> l(mtx_);
       e = est_; have = have_est_; t_est = est_time_;
       active = active_; topic = topic_;
       sx = sp_x_; sy = sp_y_; syaw = sp_yaw_;
-      reentry_until = reentry_until_; sup = sup_state_;
+      reentry_until = reentry_until_; sup = sup_state_; jumps = jump_count_;
     }
     const rclcpp::Time t = now();
     msgs::msg::ControlDebug d;
@@ -166,6 +173,11 @@ private:
     const bool fresh = have && (t - t_est).seconds() < max_age_;
     d.valid = fresh && e.valid;
     const bool holding = sup == "hold" || sup == "estop";
+    const bool h_freeze = get_parameter("hardening.freeze").as_bool();
+    const bool h_cond = get_parameter("hardening.conditional").as_bool();
+    const bool h_bumpless = get_parameter("hardening.bumpless").as_bool();
+    d.supervisor = sup;
+    d.jump_count = jumps;
     if (!d.valid || dt <= 0.0) {
       d.mode = "invalid";
       for (auto & kv : controllers_) kv.second->notify_hold();
@@ -194,8 +206,11 @@ private:
     in.v_b = e.belt_speed;
     in.v_b_var = e.belt_speed_variance;
     in.valid = true;
-    in.freeze = holding;
-    in.reentry = t < reentry_until;
+    in.freeze = holding && h_freeze;
+    in.reentry = h_bumpless && t < reentry_until;
+    in.conditional = h_cond;
+    d.freeze = in.freeze;
+    d.reentry = in.reentry;
     const auto o = controllers_[active]->compute(in, dt);
     geometry_msgs::msg::TwistStamped cmd;
     cmd.header.stamp = t;
@@ -222,6 +237,7 @@ private:
   rclcpp::Time est_time_{0, 0, RCL_ROS_TIME};
   bool have_est_ = false, was_hold_ = false;
   double jump_pos_, jump_yaw_, reentry_time_;
+  uint32_t jump_count_ = 0;
   std::string sup_state_;
   rclcpp::Time reentry_until_{0, 0, RCL_ROS_TIME};
   rclcpp::Subscription<std_msgs::msg::String>::SharedPtr sub_status_;
