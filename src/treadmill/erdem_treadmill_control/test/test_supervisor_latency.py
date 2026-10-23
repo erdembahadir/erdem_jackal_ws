@@ -39,8 +39,9 @@ class Harness:
         c.clock.sec, c.clock.nanosec = int(t), int(round((t % 1) * 1e9))
         self.clock.publish(c)
 
-    def estimate(self):
+    def estimate(self, x=0.0, y=0.0, yaw=0.0):
         e = TreadmillEstimate()
+        e.x, e.y, e.yaw = x, y, yaw
         e.header.stamp.sec, e.header.stamp.nanosec = int(self.t), int((self.t % 1) * 1e9)
         e.valid, e.belt_speed = True, 0.3
         self.est.publish(e)
@@ -98,7 +99,31 @@ def test_command_forwarded_on_arrival(h):
     assert new[0].twist.linear.x < 0.3 - 1e-6, 'output does not reflect the new command (previous one forwarded)'
 
 
-def test_watchdog_hold_then_estop_without_commands(h):
+def test_no_added_latency_when_the_timer_fires_first(h):
+    """Worst phase: every command arrives after the supervisor timer already ran at that sim instant (clock stepped, nodes given time to
+    run their timers, then the command is published).  Each command must come out stamped with the clock value at which it was published."""
+    h.run(h.t + 0.5, v=0.3)
+    sent = []                                              # (clock at publish, v)
+    for i in range(40):
+        h.set_clock(h.t + 0.01)
+        h.estimate()
+        h.spin(0.05)                                       # a timer due at this instant runs now, before the command exists
+        if i % 2 == 1:                                     # commands at 50 Hz sim time
+            v = 0.300 + 0.001 * (i // 2 + 1)
+            n0 = len(h.out)
+            h.command(v)
+            sent.append((h.t, v))
+            h.spin(0.05)
+    h.spin(0.3)
+    lat = []
+    for t, v in sent:
+        m = [o for o in h.out if abs(o.twist.linear.x - v) < 1e-9]
+        assert m, f'command {v} never forwarded'
+        lat.append(m[0].header.stamp.sec + m[0].header.stamp.nanosec * 1e-9 - t)
+    assert max(lat) < 1e-3, f'added latency {[round(1e3 * x, 1) for x in lat]} ms'
+
+
+def test_watchdog_hold_then_estop_without_commands(h):      # last: it ends in estop (latched)
     h.run(h.t + 0.5, v=0.3)
     n0, e0 = len(h.out), len(h.events)
     h.run(h.t + 0.15)                                      # estimates only, no commands: still inside the 0.2 s watchdog

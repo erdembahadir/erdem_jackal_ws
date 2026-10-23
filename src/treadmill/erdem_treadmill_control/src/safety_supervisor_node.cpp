@@ -43,6 +43,8 @@ public:
         raw_w_ = m->twist.angular.z;
         cmd_time_ = now();
         have_cmd_ = true;
+        last_cmd_cycle_ = cmd_time_;
+        have_cmd_cycle_ = true;
         cycle_locked(cmd_time_);          // event-driven: filter and forward the command on arrival
       });
     pub_ = create_publisher<geometry_msgs::msg::TwistStamped>("/" + ns_ + "/cmd_vel", 10);
@@ -157,7 +159,10 @@ private:
   {
     const rclcpp::Time t = now();
     std::lock_guard<std::mutex> l(mtx_);
-    if (published_ && t >= last_pub_ && (t - last_pub_).seconds() < 0.9 * period_) return;   // commands are flowing
+    // commands are flowing: the last command-driven cycle is less than 1.5 periods ago.  (Not 'published within one period': the timer
+    // and the controller are phase-locked, a timer tick just before the command arrives would publish the previous command and
+    // the command's own cycle at the same instant would be skipped for dt = 0.)
+    if (have_cmd_cycle_ && t >= last_cmd_cycle_ && (t - last_cmd_cycle_).seconds() < 1.5 * period_) return;
     cycle_locked(t);
   }
 
@@ -229,8 +234,6 @@ private:
     o.twist.linear.x = out_v_;
     o.twist.angular.z = out_w_;
     pub_->publish(o);
-    last_pub_ = t;
-    published_ = true;
     std_msgs::msg::String s;
     s.data = state_ == State::NORMAL ? "normal" : state_ == State::HOLD ? "hold" : "estop";
     pub_status_->publish(s);
@@ -247,8 +250,8 @@ private:
   std::optional<rclcpp::Time> hold_start_;
   CycleClock cycle_;
   double period_ = 0.02;
-  rclcpp::Time last_pub_{0, 0, RCL_ROS_TIME};
-  bool published_ = false;
+  rclcpp::Time last_cmd_cycle_{0, 0, RCL_ROS_TIME};
+  bool have_cmd_cycle_ = false;
   rclcpp::JumpHandler::SharedPtr jump_handler_;
   std::string hold_cause_;
   rclcpp::Subscription<msgs::msg::TreadmillEstimate>::SharedPtr sub_est_;
