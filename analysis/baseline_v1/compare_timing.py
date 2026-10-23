@@ -1,0 +1,50 @@
+#!/usr/bin/env python3
+"""Timing fixes: PID on the estimate, pid-baseline-v1 (matrix/) vs after the timing fixes (timing_fix/).
+usage: python3 analysis/baseline_v1/compare_timing.py   -> timing_fix_vs_v1.md
+A metric 'matches' when |difference of the means| <= 2 x pooled repeat std (population std over 3 repeats) or below an absolute floor
+(RMS/max x: 1 mm, RMS/max y: 0.3 mm); the floors keep two near-identical sets of repeats with tiny spread from being flagged."""
+import glob
+import json
+import os
+from collections import defaultdict
+
+import numpy as np
+
+here = os.path.dirname(os.path.abspath(__file__))
+ORDER = ['steady_belt0.3_inc0', 'steady_belt0.5_inc0', 'steady_belt0.8_inc0', 'steady_belt0.3_inc6', 'steady_belt0.5_inc6',
+         'steady_belt0.8_inc6', 'step_0.3_to_0.8', 'step_0.8_to_0.3', 'stop_0.8_to_0', 'push_longitudinal_belt0.5', 'push_lateral_belt0.5']
+METRICS = (('rms_x_mm', 1.0), ('max_x_mm', 1.0), ('rms_y_mm', 0.3), ('max_y_mm', 0.3))
+
+
+def load(d, ctrl='pid', src='estimate'):
+    g = defaultdict(list)
+    for f in sorted(glob.glob(os.path.join(here, d, 'csv', f'*_{ctrl}_{src}_r*.json'))):
+        r = json.load(open(f))
+        g[r['scenario']].append(r)
+    return g
+
+
+a, b = load('matrix'), load('timing_fix')
+out = ['| scenario | n | RMS x v1 → new [mm] | max x v1 → new [mm] | RMS y v1 → new [mm] | max y v1 → new [mm] | holds / estops v1 → new | rejected scans new | matches |',
+       '|---|---|---|---|---|---|---|---|---|']
+allok = True
+for s in ORDER:
+    ra, rb = a.get(s, []), b.get(s, [])
+    if not rb:
+        continue
+    cells, ok = [], True
+    for k, floor in METRICS:
+        x, y = np.array([r[k] for r in ra]), np.array([r[k] for r in rb])
+        d = abs(x.mean() - y.mean())
+        pooled = np.sqrt((x.std() ** 2 + y.std() ** 2) / 2)
+        good = d <= max(2 * pooled, floor)
+        ok &= good
+        cells.append(f'{x.mean():.1f} ± {x.std():.1f} → {y.mean():.1f} ± {y.std():.1f}' + ('' if good else ' ✗'))
+    allok &= ok
+    ho = lambda rs: f"{sum(r.get('hold_events', 0) for r in rs)} / {sum(r.get('estop_events', 0) for r in rs)}"
+    rej = sum(r.get('rej_icp_invalid', 0) + r.get('rej_gate_chi2', 0) + r.get('rej_stale_scan', 0) for r in rb)
+    out.append(f'| {s} | {len(rb)} | ' + ' | '.join(cells) + f' | {ho(ra)} → {ho(rb)} | {rej} | {"yes" if ok else "NO"} |')
+out.append('')
+out.append('All scenarios match.' if allok else 'Some scenarios differ (✗) beyond the repeat spread.')
+open(os.path.join(here, 'timing_fix_vs_v1.md'), 'w').write('\n'.join(out) + '\n')
+print('\n'.join(out))
