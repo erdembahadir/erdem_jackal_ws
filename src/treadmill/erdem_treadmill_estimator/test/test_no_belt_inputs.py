@@ -14,7 +14,7 @@ FORBIDDEN = [
 # every /treadmill/<topic> an estimator or controller package may mention (all others are forbidden)
 ALLOWED_TOPICS = {
     'estimate', 'lidar_pose', 'reference_cloud', 'icp_source',            # estimator
-    'cmd_vel_raw', 'control_debug', 'supervisor_status', 'estop_request',  # controller / supervisor
+    'cmd_vel_raw', 'control_debug', 'supervisor_status', 'supervisor_event', 'estop_request',  # controller / supervisor
 }
 EXTENSIONS = ('.cpp', '.hpp', '.h', '.py', '.yaml', '.yml', '.launch', '.xml', '.txt', '.cmake')
 

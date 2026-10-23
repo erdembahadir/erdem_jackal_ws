@@ -19,6 +19,8 @@ def launch_setup(context):
     joint_topic = LaunchConfiguration('joint_states_topic').perform(context)
     if joint_topic:
         ekf['joint_states_topic'] = joint_topic
+    if LaunchConfiguration('scan_reliable').perform(context).lower() == 'true':
+        loc['scan_reliable'] = True
     delay = float(LaunchConfiguration('auto_capture_delay').perform(context))
     if delay >= 0:
         loc['auto_capture_delay'] = delay
@@ -44,6 +46,8 @@ def generate_launch_description():
                               description='override platform/joint_states (sim: platform/joint_states_noisy)'),
         DeclareLaunchArgument('auto_capture_delay', default_value='-1.0',
                               description='capture the reference this many seconds after the first scan; <0 = only via service'),
+        DeclareLaunchArgument('scan_reliable', default_value='false',
+                              description='subscribe to the cloud with reliable QoS (sim bridge); real driver: best-effort'),
         DeclareLaunchArgument('reference_file', default_value=''),
         DeclareLaunchArgument('load_reference', default_value='false'),
         OpaqueFunction(function=launch_setup),

@@ -1,0 +1,33 @@
+== probes/after_60s.json
+RTF (clock): 0.459 over 60 s wall
+gz    n= 277 sim-gap median 0.100 p99 0.100 max 0.10 | >0.15 s: 0.00 % (0) | >0.5 s: 0 | wall-gap median 0.220 max 0.32
+ros   n= 211 sim-gap median 0.100 p99 0.400 max 0.70 | >0.15 s: 18.57 % (39) | >0.5 s: 1 | wall-gap median 0.226 max 1.58
+pose  n= 276 sim-gap median 0.100 p99 0.100 max 0.10 | >0.15 s: 0.00 % (0) | >0.5 s: 0 | wall-gap median 0.219 max 0.38
+localizer processing ms: median 4 p95 5 max 6; receive->publish latency ms: median 9 max 12
+gz CPU cores: mean 1.8 max 1.9; loadavg [6.11767578125, 5.833984375, 5.2060546875]
+== probes/after_reliable_600s.json
+RTF (clock): 0.462 over 600 s wall
+gz    n=2774 sim-gap median 0.100 p99 0.100 max 0.10 | >0.15 s: 0.00 % (0) | >0.5 s: 0 | wall-gap median 0.221 max 0.37
+ros   n=2773 sim-gap median 0.100 p99 0.100 max 0.10 | >0.15 s: 0.00 % (0) | >0.5 s: 0 | wall-gap median 0.221 max 0.36
+pose  n=2773 sim-gap median 0.100 p99 0.100 max 0.10 | >0.15 s: 0.00 % (0) | >0.5 s: 0 | wall-gap median 0.221 max 0.35
+localizer processing ms: median 4 p95 5 max 7; receive->publish latency ms: median 9 max 13
+gz CPU cores: mean 1.8 max 1.9; loadavg [5.62255859375, 5.869140625, 5.55029296875]
+== probes/before_bestEffort_60s_a.json
+RTF (clock): 0.463 over 60 s wall
+gz    n= 279 sim-gap median 0.100 p99 0.100 max 0.10 | >0.15 s: 0.00 % (0) | >0.5 s: 0 | wall-gap median 0.219 max 0.31
+ros   n= 215 sim-gap median 0.100 p99 0.500 max 0.70 | >0.15 s: 17.76 % (38) | >0.5 s: 2 | wall-gap median 0.223 max 1.58
+pose  n= 205 sim-gap median 0.100 p99 0.497 max 0.80 | >0.15 s: 21.08 % (43) | >0.5 s: 1 | wall-gap median 0.224 max 1.69
+gz CPU cores: mean 1.8 max 1.9; loadavg [6.3515625, 3.87890625, 4.4072265625]
+== probes/before_bestEffort_60s_b.json
+RTF (clock): 0.669 over 60 s wall
+gz    n= 403 sim-gap median 0.100 p99 0.100 max 0.10 | >0.15 s: 0.00 % (0) | >0.5 s: 0 | wall-gap median 0.146 max 0.63
+ros   n= 290 sim-gap median 0.100 p99 0.400 max 0.70 | >0.15 s: 25.26 % (73) | >0.5 s: 1 | wall-gap median 0.152 max 2.12
+pose  n= 293 sim-gap median 0.100 p99 0.500 max 0.60 | >0.15 s: 24.66 % (72) | >0.5 s: 1 | wall-gap median 0.151 max 2.12
+localizer processing ms: median 4 p95 5 max 15; receive->publish latency ms: median 9 max 38
+gz CPU cores: mean 2.3 max 2.3; loadavg [10.9921875, 6.4609375, 5.265625]
+== probes/diag_probe_reliable_40s.json
+RTF (clock): 0.462 over 38 s wall
+gz    n= 187 sim-gap median 0.100 p99 0.100 max 0.10 | >0.15 s: 0.00 % (0) | >0.5 s: 0 | wall-gap median 0.220 max 0.30
+ros   n= 181 sim-gap median 0.100 p99 0.100 max 0.10 | >0.15 s: 0.00 % (0) | >0.5 s: 0 | wall-gap median 0.219 max 0.33
+pose  n= 138 sim-gap median 0.100 p99 0.464 max 0.70 | >0.15 s: 17.52 % (24) | >0.5 s: 1 | wall-gap median 0.223 max 1.66
+gz CPU cores: mean 1.8 max 1.9; loadavg [5.15283203125, 4.14892578125, 4.4658203125]

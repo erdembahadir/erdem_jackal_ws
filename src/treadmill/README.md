@@ -145,6 +145,16 @@ frame `base_link_gt` (green ghost box and green path in RViz), the estimate driv
 path). Evaluation: `ros2 run erdem_treadmill_sim eval_stage2` (sim started with `gui:=false rviz:=false
 estimator:=true auto_capture:=false`), then `python3 analysis/stage2_report.py`; results in `analysis/stage2/`.
 
+## Sim lidar delivery (Stage 3b)
+
+The earlier "lidar stalls" were not the renderer: this machine renders the lidar on the Intel iGPU (Mesa,
+`GL_RENDERER = Mesa Intel(R) Graphics (RPL-S)`; the RTX 4070 runs on nouveau and is not used) and Gazebo produced every
+scan 0.100 s apart in sim time. The loss was in delivery: the bridge publishes the 2 MB cloud reliable, the localizer
+subscribed best-effort (`SensorDataQoS`), and fastrtps dropped about a quarter of the clouds. `sim.launch.py` now starts
+the localizer with `scan_reliable:=true`; the default (real robot, best-effort driver topic) is unchanged. The sensor model
+is identical (no sim-only deviation, no reduction of the 2000 columns). Gazebo still runs at RTF about 0.46 headless
+(~2 cores, lidar render + physics); this slows the wall clock, not the sim-time behaviour. Tool: `analysis/stage3b/probe_lidar.py`.
+
 ## Stage 3: control
 
 `erdem_treadmill_control` (README there): `controller_node` with pluginlib controllers (`ff_only`, `pid`) and a

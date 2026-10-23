@@ -75,8 +75,13 @@ public:
     group_srv_ = create_callback_group(rclcpp::CallbackGroupType::Reentrant);
     rclcpp::SubscriptionOptions so;
     so.callback_group = group_scan_;
+    // best-effort matches a real driver; the sim bridge publishes reliable and best-effort loses ~25 % of the
+    // 2 MB clouds over fastrtps, so the sim launch sets scan_reliable:=true (see README, Stage 3b)
+    const bool scan_reliable = declare_parameter("scan_reliable", false);
+    rclcpp::QoS scan_qos = rclcpp::SensorDataQoS().keep_last(2);
+    if (scan_reliable) scan_qos.reliable();
     sub_scan_ = create_subscription<sensor_msgs::msg::PointCloud2>(
-      "/" + robot_ns_ + "/" + scan_topic, rclcpp::SensorDataQoS().keep_last(2),
+      "/" + robot_ns_ + "/" + scan_topic, scan_qos,
       [this](sensor_msgs::msg::PointCloud2::ConstSharedPtr m) {on_scan(m);}, so);
     rclcpp::SubscriptionOptions so2;
     so2.callback_group = group_srv_;

@@ -155,7 +155,7 @@ def launch_setup(context):
                     get_package_share_directory('erdem_treadmill_estimator'), 'launch', 'estimator.launch.py')),
                 launch_arguments=[
                     ('robot_ns', NAMESPACE), ('use_sim_time', 'true'),
-                    ('joint_states_topic', 'platform/joint_states_noisy'),
+                    ('joint_states_topic', 'platform/joint_states_noisy'), ('scan_reliable', 'true'),
                     ('auto_capture_delay', '8.0' if _bool(context, 'auto_capture') else '-1.0')]))
             if _bool(context, 'control'):
                 actions.append(Node(package='erdem_treadmill_sim', executable='oracle_estimate',
