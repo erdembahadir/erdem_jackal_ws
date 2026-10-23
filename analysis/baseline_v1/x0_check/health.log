@@ -1,0 +1,5 @@
+2026-10-23 23:50:42 sim session 1 up (pid 35105, 28 s)
+2026-10-23 23:56:02 DISCARD step_0.3_to_0.8_pid_estimate_r2: exception RuntimeError estimate x = -0.001 m after placing the robot at x0 = 0.030 m: reference taught elsewhere (failure 1); restarting the sim and re-queueing
+2026-10-23 23:56:08 sim session 1 ended (restart requested)
+2026-10-23 23:56:40 sim session 2 up (pid 36338, 32 s)
+2026-10-24 00:01:53 matrix complete after 2 sim session(s)

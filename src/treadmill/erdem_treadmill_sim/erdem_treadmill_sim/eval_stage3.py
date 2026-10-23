@@ -170,6 +170,9 @@ class Runner3(Harness):
         self.call(self.ekf_reset)
         if not self.wait_valid_estimate():
             raise TimeoutError('no valid estimate after EKF reset')
+        t_chk = self.now()
+        while abs(self.est_msg.x - self.x0) > 0.03 and self.now() - t_chk < 3.0:      # a pre-reset estimate may still be the latest message
+            self.wait_sim(0.1)
         if abs(self.est_msg.x - self.x0) > 0.03:
             raise RuntimeError(f'estimate x = {self.est_msg.x:.3f} m after placing the robot at x0 = {self.x0:.3f} m: reference taught elsewhere')
         # release the supervisor only now: a reset before the teleport would re-trigger |x| > limit on the stale pose
