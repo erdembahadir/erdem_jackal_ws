@@ -1,7 +1,7 @@
 """Stage 3c: Runner3 plus full-rate recording of everything the diagnosis needs.
 
 Per run it also writes <tag>_x.npz with
-  lidar  : sim time, scan stamp, valid, fitness, inlier ratio, num inliers, converged, iterations   (/treadmill/lidar_pose)
+  lidar  : sim time, scan stamp, valid, fitness, inlier ratio, num inliers, converged, iterations, Hessian eigenvalues per inlier (3, ascending)   (/treadmill/lidar_pose)
   est    : sim time, stamp, x, y, yaw, belt speed, valid, lidar_age, icp_fitness                     (/treadmill/estimate)
   sup    : sim time, state code 0 normal / 1 hold / 2 estop                                          (/treadmill/supervisor_status)
   dbg    : sim time, ex, ey, eyaw, i_x, p_x, v_cmd, valid, freeze, reentry, jump_count, mode code   (/treadmill/control_debug)
@@ -48,7 +48,7 @@ class Recorder3c(E.Runner3):
     def _on_lidar(self, m):
         if self.recording:
             self.rec['lidar'].append((self.now(), self._stamp(m), float(m.valid), m.fitness, m.inlier_ratio,
-                                      m.num_inliers, float(m.converged), m.iterations))
+                                      m.num_inliers, float(m.converged), m.iterations, *m.eigenvalues))
 
     def _on_rej(self, m):
         if self.recording:

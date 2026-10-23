@@ -253,7 +253,7 @@ class Runner3(Harness):
         for cause in ('lidar_outage', 'watchdog', 'lateral_limit', 'longitudinal_limit'):
             out[f'hold_{cause}'] = sum(1 for k, c in ev if k == 'hold' and c == cause)
             out[f'estop_{cause}'] = sum(1 for k, c in ev if k == 'estop' and c in (cause, 'hold_timeout_' + cause))
-        out['left_belt'] = bool(np.any(np.abs(y) > BELT_Y_LIMIT) or np.any(np.abs(x) > BELT_X_LIMIT))
+        out['left_belt'] = bool(np.any(np.abs(y) > BELT_Y_LIMIT) or np.any(np.abs(x + self.x0) > BELT_X_LIMIT))
         # estimate error (the controller runs on it)
         est = np.array(self.rec['est']) if self.rec['est'] else np.zeros((0, 6))
         if len(est) > 20 and len(t) > 20:
@@ -262,7 +262,7 @@ class Runner3(Harness):
             gy = np.interp(et, t, y)
             sel = et >= t_meas
             if sel.any():
-                out['est_rms_x_mm'] = float(np.sqrt(np.mean((est[sel, 1] - gx[sel]) ** 2)) * 1e3)
+                out['est_rms_x_mm'] = float(np.sqrt(np.mean((est[sel, 1] - self.x0 - gx[sel]) ** 2)) * 1e3)
                 out['est_rms_y_mm'] = float(np.sqrt(np.mean((est[sel, 2] - gy[sel]) ** 2)) * 1e3)
         out['valid_frac_est'] = float(np.mean(est[:, 5])) if len(est) else float('nan')
         # time series
