@@ -154,7 +154,6 @@ class Runner3(Harness):
         name, v0, v1, inc, kind = scen
         tag = f'{name}_{ctrl}_{source}_r{rep}'
         self.recording = False
-        self.call(self.sup_reset)
         self.use_input('/treadmill/estimate' if source == 'estimate' else '/treadmill/oracle_estimate')
         self.call(self.set_ctrl, SetController.Request(name=ctrl))
         self.call(self.ctrl_reset)
@@ -164,6 +163,9 @@ class Runner3(Harness):
         self.call(self.ekf_reset)
         if not self.wait_valid_estimate():
             raise TimeoutError('no valid estimate after EKF reset')
+        # release the supervisor only now: a reset before the teleport would re-trigger |x| > limit on the stale pose
+        self.call(self.sup_reset)
+        self.wait_sim(0.5)
         for k in self.rec:
             self.rec[k].clear()
         t_start = self.now()
