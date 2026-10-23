@@ -87,7 +87,16 @@ def launch_setup(context):
     else:
         gz_args += ' -s --headless-rendering'
 
-    actions = [
+    # lidar rendering on the NVIDIA GPU (PRIME render offload; EGL restricted to the NVIDIA vendor for the headless
+    # server). 'auto' = use it when the driver is installed; 'default' = whatever the system picks (Mesa / iGPU)
+    gpu = LaunchConfiguration('render_gpu').perform(context)
+    nvidia_egl = '/usr/share/glvnd/egl_vendor.d/10_nvidia.json'
+    use_nvidia = gpu == 'nvidia' or (gpu == 'auto' and os.path.exists(nvidia_egl) and os.path.exists('/dev/nvidia0'))
+    gpu_env = [SetEnvironmentVariable('__NV_PRIME_RENDER_OFFLOAD', '1'),
+               SetEnvironmentVariable('__GLX_VENDOR_LIBRARY_NAME', 'nvidia'),
+               SetEnvironmentVariable('__EGL_VENDOR_LIBRARY_FILENAMES', nvidia_egl)] if use_nvidia else []
+
+    actions = gpu_env + [
         SetEnvironmentVariable('GZ_SIM_RESOURCE_PATH', resource_path),
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(os.path.join(ros_gz_sim, 'launch', 'gz_sim.launch.py')),
@@ -186,6 +195,9 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('gui', default_value='true', choices=['true', 'false'],
                               description='Gazebo GUI; false = headless server'),
+        DeclareLaunchArgument('render_gpu', default_value='auto', choices=['auto', 'nvidia', 'default'],
+                              description='GPU that renders the lidar: nvidia (PRIME offload), default (system '
+                                          'choice, Mesa/iGPU) or auto (nvidia when the driver is installed)'),
         DeclareLaunchArgument('robot', default_value='true', choices=['true', 'false'],
                               description='Spawn the Jackal on the belt'),
         DeclareLaunchArgument('rviz', default_value='true', choices=['true', 'false'],

@@ -1,0 +1,7 @@
+== analysis/stage3c/probes/nvidia_default_launch_600s.json
+RTF (clock): 0.829 over 600 s wall
+gz    n=4976 sim-gap median 0.100 p99 0.100 max 0.10 | >0.15 s: 0.00 % (0) | >0.5 s: 0 | wall-gap median 0.121 max 0.17
+ros   n=4974 sim-gap median 0.100 p99 0.100 max 0.10 | >0.15 s: 0.00 % (0) | >0.5 s: 0 | wall-gap median 0.120 max 0.25
+pose  n=4974 sim-gap median 0.100 p99 0.100 max 0.10 | >0.15 s: 0.00 % (0) | >0.5 s: 0 | wall-gap median 0.121 max 0.25
+localizer processing ms: median 2 p95 3 max 20; receive->publish latency ms: median 5 max 24
+gz CPU cores: mean 2.0 max 2.2; loadavg [4.08642578125, 5.1748046875, 4.595703125]

@@ -155,6 +155,22 @@ the localizer with `scan_reliable:=true`; the default (real robot, best-effort d
 is identical (no sim-only deviation, no reduction of the 2000 columns). Gazebo still runs at RTF about 0.46 headless
 (~2 cores, lidar render + physics); this slows the wall clock, not the sim-time behaviour. Tool: `analysis/stage3b/probe_lidar.py`.
 
+### Lidar rendering on the NVIDIA GPU (Stage 3c)
+
+With the NVIDIA driver installed (595.99, RTX 4070, prime-select on-demand) `sim.launch.py` now renders the lidar on the
+dGPU by default (`render_gpu:=auto`; `default` restores the system choice = Intel iGPU/Mesa, `nvidia` forces it). It sets
+`__NV_PRIME_RENDER_OFFLOAD=1`, `__GLX_VENDOR_LIBRARY_NAME=nvidia` and `__EGL_VENDOR_LIBRARY_FILENAMES` to the NVIDIA EGL
+vendor file; `nvidia-smi` then lists `gz sim ... --headless-rendering` (186 MiB). Headless only was tested.
+
+| 10 min headless, estimator + control | iGPU (Stage 3b) | RTX 4070 |
+|---|---|---|
+| real-time factor | 0.46 | 0.83 |
+| gz CPU load [cores] mean / max | 1.8 / 1.9 | 2.0 / 2.2 |
+| scan gaps > 0.15 s (gz, bridge, localizer) | 0 | 0 |
+| localizer processing median / p95 [ms] | 4 / 5 | 2 / 3 |
+
+Probe data: `analysis/stage3c/probes/`.
+
 ## Stage 3: control
 
 `erdem_treadmill_control` (README there): `controller_node` with pluginlib controllers (`ff_only`, `pid`) and a
