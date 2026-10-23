@@ -13,6 +13,12 @@ import sys
 
 import rclpy
 
+# same isolation as the sim_mode alias and sim.launch.py; the runner must not talk to the real robot's zenoh / domain 0
+os.environ['ROS_AUTOMATIC_DISCOVERY_RANGE'] = 'LOCALHOST'
+os.environ['ROS_DOMAIN_ID'] = '42'
+if 'zenoh' in os.environ.get('RMW_IMPLEMENTATION', ''):
+    sys.exit('run_matrix.py: RMW_IMPLEMENTATION is zenoh (real-robot env); run sim_mode first')
+
 here = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(here), 'stage3c'))
 from recorder import Recorder3c  # noqa: E402

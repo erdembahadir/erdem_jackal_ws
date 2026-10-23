@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""PID baseline v1 reports.  usage: python3 analysis/baseline_v1/report.py [step1|full]
+"""PID baseline v1 reports.  usage: python3 analysis/baseline_v1/report.py [step1|full|v1.1]
 
 step1: PID on the estimate after the EKF validity change vs the Stage 3c fixed numbers -> step1_vs_3c.md
 full : whole matrix (FF_ONLY / PID x estimate / oracle) -> runs.csv, baseline_table.md, estimation_cost.md, baseline_plots.pdf
+v1.1: same as full on the node-clock build (timing_fix/csv) -> runs_v1.1.csv, baseline_table_v1.1.md, estimation_cost_v1.1.md, baseline_plots_v1.1.pdf
 Cells: mean +- std (population) over the repeats; json = per-run metrics in matrix/csv, full-rate data in ~/erdem_jackal_data/baseline_v1.
 """
 import csv
@@ -19,7 +20,8 @@ import numpy as np  # noqa: E402
 
 here = os.path.dirname(os.path.abspath(__file__))
 mode = sys.argv[1] if len(sys.argv) > 1 else 'full'
-runs = [json.load(open(f)) for f in sorted(glob.glob(os.path.join(here, 'matrix', 'csv', '*.json')))]
+sub, sfx = ('timing_fix', '_v1.1') if mode == 'v1.1' else ('matrix', '')
+runs = [json.load(open(f)) for f in sorted(glob.glob(os.path.join(here, sub, 'csv', '*.json')))]
 ORDER = ['steady_belt0.3_inc0', 'steady_belt0.5_inc0', 'steady_belt0.8_inc0', 'steady_belt0.3_inc6', 'steady_belt0.5_inc6',
          'steady_belt0.8_inc6', 'step_0.3_to_0.8', 'step_0.8_to_0.3', 'stop_0.8_to_0', 'push_longitudinal_belt0.5', 'push_lateral_belt0.5']
 
@@ -62,7 +64,7 @@ if mode == 'step1':
     sys.exit()
 
 keys = sorted({k for r in runs for k in r if k != 'reject_log'})
-with open(os.path.join(here, 'runs.csv'), 'w', newline='') as f:
+with open(os.path.join(here, f'runs{sfx}.csv'), 'w', newline='') as f:
     w = csv.DictWriter(f, fieldnames=keys)
     w.writeheader()
     w.writerows([{k: r.get(k) for k in keys} for r in runs])
@@ -79,7 +81,7 @@ for s in ORDER:
             out.append(f'| {s} | {c} | {src} | {len(rs)} | {ms(rs, "rms_x_mm")} | {ms(rs, "max_x_mm", "{:.0f}")} | {ms(rs, "rms_y_mm", "{:.2f}")} | '
                        f'{ms(rs, "max_y_mm", "{:.2f}")} | {ms(rs, "rms_yaw_deg", "{:.3f}")} | {ms(rs, "settle_s")} | {ms(rs, "peak_after_event_mm", "{:.0f}")} | '
                        f'{ms(rs, "effort_dv_rms", "{:.3f}")} | {100 * sat.mean() if len(sat) else 0:.1f} | {tot(rs, "hold_events")} | {tot(rs, "estop_events")} | {tot(rs, "left_belt")} |')
-open(os.path.join(here, 'baseline_table.md'), 'w').write('\n'.join(out) + '\n')
+open(os.path.join(here, f'baseline_table{sfx}.md'), 'w').write('\n'.join(out) + '\n')
 cost = ['| scenario | ctrl | RMS x est / oracle / cost [mm] | max x est / oracle / cost [mm] | RMS y est / oracle / cost [mm] | max y est / oracle / cost [mm] | estimator RMS error x / y [mm] |',
         '|---|---|---|---|---|---|---|']
 
@@ -99,7 +101,7 @@ for s in ORDER:
             a, b = m(e, k), m(o, k)
             cells.append((f + ' / ' + f + ' / ' + ('+' if a - b >= 0 else '') + f).format(a, b, a - b))
         cost.append(f'| {s} | {c} | ' + ' | '.join(cells) + f' | {m(e, "est_rms_x_mm"):.1f} / {m(e, "est_rms_y_mm"):.1f} |')
-open(os.path.join(here, 'estimation_cost.md'), 'w').write('\n'.join(cost) + '\n')
+open(os.path.join(here, f'estimation_cost{sfx}.md'), 'w').write('\n'.join(cost) + '\n')
 print('\n'.join(out)); print(); print('\n'.join(cost))
 
 # plot: RMS x and max x per scenario, four bars (ctrl x input)
@@ -113,5 +115,5 @@ for ai, (k, lab) in enumerate((('rms_x_mm', 'RMS x [mm]'), ('max_x_mm', 'max |x|
     ax[ai].set_ylabel(lab); ax[ai].set_yscale('symlog', linthresh=10)
 ax[0].legend(ncol=4)
 ax[1].set_xticks(xs); ax[1].set_xticklabels(ORDER, rotation=35, ha='right')
-fig.suptitle('PID baseline v1: FF_ONLY and PID, estimate vs oracle (mean ± std of 3 repeats)')
-fig.tight_layout(); fig.savefig(os.path.join(here, 'baseline_plots.pdf'))
+fig.suptitle(f'PID baseline {"v1.1" if sfx else "v1"}: FF_ONLY and PID, estimate vs oracle (mean ± std of 3 repeats)')
+fig.tight_layout(); fig.savefig(os.path.join(here, f'baseline_plots{sfx}.pdf'))

@@ -96,7 +96,11 @@ def launch_setup(context):
                SetEnvironmentVariable('__GLX_VENDOR_LIBRARY_NAME', 'nvidia'),
                SetEnvironmentVariable('__EGL_VENDOR_LIBRARY_FILENAMES', nvidia_egl)] if use_nvidia else []
 
-    actions = gpu_env + [
+    # the sim is isolated from the network (and from the real robot's domain 0 / zenoh setup); same values as the sim_mode alias
+    sim_env = [SetEnvironmentVariable('ROS_AUTOMATIC_DISCOVERY_RANGE', 'LOCALHOST'),
+               SetEnvironmentVariable('ROS_DOMAIN_ID', '42')]
+
+    actions = sim_env + gpu_env + [
         SetEnvironmentVariable('GZ_SIM_RESOURCE_PATH', resource_path),
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(os.path.join(ros_gz_sim, 'launch', 'gz_sim.launch.py')),
