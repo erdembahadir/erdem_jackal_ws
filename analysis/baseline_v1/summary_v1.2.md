@@ -27,7 +27,7 @@ ICP at x0 vs x = 0 (`geometry/icp_at_pose.md`): fitness 22 mm, inliers >= 1100, 
 * PID oracle: within the spread of v1 in 11 of 11 scenarios. FF_ONLY oracle: 6 of 11 vs v1 (x within 1.5 mm elsewhere), 0 of 11 vs v1.1.
 * PID estimate at x0: RMS x 11.5 / 12.9 / 14.6 mm flat steady (v1 7.8 / 9.1 / 11.2, v1.1 7.8 / 10.4 / 13.6), step 0.3 -> 0.8 27.7 (v1 19.1, v1.1 25.4), step 0.8 -> 0.3 26.8, stop 35.1 mm; matches v1 in 0 of 11 scenarios
   (flat rows +3.5 mm; steps / stop within a few mm), v1.1 in 0 of 11. RMS y on the 6 % incline 0.5-0.6 mm (v1 2.5-4.8). Estimator RMS error x unchanged 8.7-9.2 mm. PID estimation cost: +10.8 to +14.3 mm RMS x steady, +22 to +29 mm steps / stop.
-  The flat-row increase is not explained here (the estimator error is the same at x = 0 and x0, quick check `x0_check/` vs `x0_zero_ref/`); the v1.2 quick check at x = 0 had the same y and step 0.3 -> 0.8 deviations.
+  The flat-row increase is not explained here (the estimator error is the same at x = 0 and x0, quick check `x0_check/` vs `x0_zero_ref/`). The elevated y RMS of the earlier quick check at x = 0 (`ev_fix/`, 0.6-2.4 mm) did not recur in this matrix (0.4-1.3 mm flat, 0.5 mm steps); its step 0.3 -> 0.8 x deviation (27.7 mm) did.
 
 ## Runner health in this matrix
 44 sim sessions, 43 discards in `v1.2/health.log`: 31 x0 guard (estimate more than 3 cm from x0 after placing + EKF reset; 28 of them FF_ONLY on the estimate, cause not found, each retried successfully after a restart),
