@@ -10,6 +10,7 @@
 #include <rclcpp/rclcpp.hpp>
 
 #include "erdem_treadmill_control/controller_base.hpp"
+#include "erdem_treadmill_control/cycle_clock.hpp"
 #include "erdem_treadmill_msgs/msg/control_debug.hpp"
 #include "erdem_treadmill_msgs/msg/treadmill_estimate.hpp"
 #include "erdem_treadmill_msgs/srv/set_controller.hpp"
@@ -18,6 +19,7 @@
 
 using erdem_treadmill_control::ControlInput;
 using erdem_treadmill_control::ControllerBase;
+using erdem_treadmill_control::CycleClock;
 namespace msgs = erdem_treadmill_msgs;
 
 class ControllerNode : public rclcpp::Node
@@ -106,7 +108,14 @@ public:
         return r;
       });
     select(initial);
-    timer_ = create_wall_timer(std::chrono::duration<double>(1.0 / rate), [this]() {step();});
+    // node clock (sim time / bag replay / system time), not the wall clock
+    timer_ = create_timer(std::chrono::duration<double>(1.0 / rate), [this]() {step();});
+    rcl_jump_threshold_t th;
+    th.on_clock_change = true;
+    th.min_forward.nanoseconds = 500000000;       // +0.5 s
+    th.min_backward.nanoseconds = -500000000;     // -0.5 s
+    jump_handler_ = get_clock()->create_jump_callback(
+      nullptr, [this](const rcl_time_jump_t & j) {on_clock_jump(j);}, th);
     RCLCPP_INFO(get_logger(), "controller_node: %s, input %s, setpoint (%.3f, %.3f, %.3f)", active_.c_str(),
       topic_.c_str(), sp_x_, sp_y_, sp_yaw_);
   }
@@ -147,6 +156,31 @@ private:
     return true;
   }
 
+  // Clock jump (runs on the clock thread).  Backward: every stamp we hold is in the future, so drop the estimate, the
+  // re-entry window and the integrators and start over.  Forward: the held estimate is stale by its age anyway; treat the
+  // gap as an outage (integrators frozen, bumpless re-entry on the next valid estimate).
+  void on_clock_jump(const rcl_time_jump_t & j)
+  {
+    const double delta = 1e-9 * static_cast<double>(j.delta.nanoseconds);
+    if (j.clock_change != RCL_ROS_TIME_NO_CHANGE) {      // time source switched (sim time activated / deactivated)
+      std::lock_guard<std::mutex> l(mtx_);
+      cycle_.reset();
+      return;
+    }
+    std::lock_guard<std::mutex> l(mtx_);
+    cycle_.reset();
+    if (delta < 0.0) {
+      RCLCPP_WARN(get_logger(), "clock jumped back by %.3f s: controllers reset, waiting for a fresh estimate", -delta);
+      for (auto & kv : controllers_) kv.second->reset();
+      have_est_ = false;
+      reentry_until_ = rclcpp::Time(0, 0, RCL_ROS_TIME);
+    } else {
+      RCLCPP_WARN(get_logger(), "clock jumped forward by %.3f s: treated as an estimate outage", delta);
+      for (auto & kv : controllers_) kv.second->notify_hold();
+    }
+    was_hold_ = true;
+  }
+
   void step()
   {
     msgs::msg::TreadmillEstimate e;
@@ -168,11 +202,14 @@ private:
     d.header.stamp = t;
     d.controller = active;
     d.input = topic;
-    // the wall timer can fire twice within one sim clock tick (RTF < 1): a cycle without elapsed sim time is skipped,
-    // it is not an outage (it used to count as 'invalid' and re-armed the bumpless re-entry, Stage 3c)
-    if (last_t_ && (t - *last_t_).seconds() <= 1e-4) return;
-    const double dt = last_t_ ? std::min((t - *last_t_).seconds(), 0.2) : 0.02;
-    last_t_ = t;
+    double dt;
+    bool run;
+    {
+      std::lock_guard<std::mutex> l(mtx_);
+      run = cycle_.tick(t.seconds(), dt);
+    }
+    // dt <= 0 (same clock instant, or the clock stepped back): skip the cycle; the last time is updated by tick()
+    if (!run) return;
     const bool fresh = have && (t - t_est).seconds() < max_age_;
     d.valid = fresh && e.valid;
     const bool holding = sup == "hold" || sup == "estop";
@@ -244,7 +281,8 @@ private:
   std::string sup_state_;
   rclcpp::Time reentry_until_{0, 0, RCL_ROS_TIME};
   rclcpp::Subscription<std_msgs::msg::String>::SharedPtr sub_status_;
-  std::optional<rclcpp::Time> last_t_;
+  CycleClock cycle_;
+  rclcpp::JumpHandler::SharedPtr jump_handler_;
   rclcpp::Subscription<msgs::msg::TreadmillEstimate>::SharedPtr sub_;
   rclcpp::Publisher<geometry_msgs::msg::TwistStamped>::SharedPtr pub_cmd_;
   rclcpp::Publisher<msgs::msg::ControlDebug>::SharedPtr pub_dbg_;

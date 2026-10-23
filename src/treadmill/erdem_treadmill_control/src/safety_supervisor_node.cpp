@@ -11,9 +11,12 @@
 #include <std_msgs/msg/string.hpp>
 #include <std_srvs/srv/trigger.hpp>
 
+#include "erdem_treadmill_control/cycle_clock.hpp"
 #include "erdem_treadmill_msgs/msg/treadmill_estimate.hpp"
 
 namespace msgs = erdem_treadmill_msgs;
+using erdem_treadmill_control::CycleClock;
+using erdem_treadmill_control::limit_accel;
 
 class Supervisor : public rclcpp::Node
 {
@@ -67,7 +70,15 @@ public:
         r.successful = true;
         return r;
       });
-    timer_ = create_wall_timer(std::chrono::duration<double>(1.0 / rate), [this]() {step();});
+    // node clock (sim time / bag replay / system time), not the wall clock.  No steady-time watchdog: a frozen clock stops
+    // this loop, the robot's own command timeout (platform velocity controller) is the backstop.
+    timer_ = create_timer(std::chrono::duration<double>(1.0 / rate), [this]() {step();});
+    rcl_jump_threshold_t th;
+    th.on_clock_change = true;
+    th.min_forward.nanoseconds = 500000000;       // +0.5 s
+    th.min_backward.nanoseconds = -500000000;     // -0.5 s
+    jump_handler_ = get_clock()->create_jump_callback(
+      nullptr, [this](const rcl_time_jump_t & j) {on_clock_jump(j);}, th);
   }
 
 private:
@@ -119,12 +130,31 @@ private:
     pub_estop_->publish(b);
   }
 
+  // Clock jump (runs on the clock thread).  Backward: the stamps of the held estimate / command and of a running hold are
+  // in the future; drop them, so the supervisor holds (last feed-forward) until fresh data on the new time line arrives and
+  // restarts the hold timer.  Forward: the held data is stale by its age; the hold / estop logic takes over by itself.
+  void on_clock_jump(const rcl_time_jump_t & j)
+  {
+    const double delta = 1e-9 * static_cast<double>(j.delta.nanoseconds);
+    std::lock_guard<std::mutex> l(mtx_);
+    cycle_.reset();
+    if (j.clock_change != RCL_ROS_TIME_NO_CHANGE) return;      // time source switched
+    if (delta < 0.0) {
+      RCLCPP_WARN(get_logger(), "clock jumped back by %.3f s: estimate / command / hold timer dropped", -delta);
+      have_est_ = false;
+      have_cmd_ = false;
+      if (hold_start_) hold_start_ = now();
+    } else {
+      RCLCPP_WARN(get_logger(), "clock jumped forward by %.3f s: held data is stale", delta);
+    }
+  }
+
   void step()
   {
     const rclcpp::Time t = now();
-    const double dt = last_t_ ? std::min((t - *last_t_).seconds(), 0.2) : 0.02;
-    last_t_ = t;
     std::lock_guard<std::mutex> l(mtx_);
+    double dt;
+    if (!cycle_.tick(t.seconds(), dt)) return;     // dt <= 0: same instant or the clock stepped back; last time is updated
     const bool est_ok = have_est_ && est_.valid && (t - est_time_).seconds() < 0.3;
     const bool cmd_ok = have_cmd_ && (t - cmd_time_).seconds() < watchdog_;
     double v = 0.0, w = 0.0;
@@ -180,8 +210,7 @@ private:
     }
     v = std::min(std::max(v, v_min_), v_max_);
     w = std::min(std::max(w, -w_max_), w_max_);
-    const double dv = std::min(std::max(v - out_v_, -a_max_ * dt), a_max_ * dt);   // acceleration limit
-    out_v_ += dv;
+    out_v_ = limit_accel(out_v_, v, a_max_, dt);   // acceleration limit (no movement when dt <= 0)
     out_w_ = w;
     geometry_msgs::msg::TwistStamped o;
     o.header.stamp = t;
@@ -202,7 +231,9 @@ private:
   rclcpp::Time est_time_{0, 0, RCL_ROS_TIME}, cmd_time_{0, 0, RCL_ROS_TIME};
   bool have_est_ = false, have_cmd_ = false;
   double raw_v_ = 0, raw_w_ = 0, last_ff_ = 0, out_v_ = 0, out_w_ = 0;
-  std::optional<rclcpp::Time> hold_start_, last_t_;
+  std::optional<rclcpp::Time> hold_start_;
+  CycleClock cycle_;
+  rclcpp::JumpHandler::SharedPtr jump_handler_;
   std::string hold_cause_;
   rclcpp::Subscription<msgs::msg::TreadmillEstimate>::SharedPtr sub_est_;
   rclcpp::Subscription<geometry_msgs::msg::TwistStamped>::SharedPtr sub_cmd_;
