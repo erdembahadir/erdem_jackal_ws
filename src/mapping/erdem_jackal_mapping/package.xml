@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>erdem_jackal_mapping</name>
+  <version>0.1.0</version>
+  <description>Lidar-inertial mapping of the lab with the Jackal (Hesai XT32 + ZED IMU) using FAST-LIO2: preprocessing, offline and live launch files, light products for the PC.</description>
+  <maintainer email="erdembahadirr@gmail.com">Erdem</maintainer>
+  <license>Apache-2.0</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <depend>rclcpp</depend>
+  <depend>sensor_msgs</depend>
+  <depend>nav_msgs</depend>
+  <depend>geometry_msgs</depend>
+  <depend>fast_lio</depend>             <!-- third-party, robot only: src/third_party/FAST_LIO (scripts/setup_third_party.sh) -->
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+  <exec_depend>ros2bag</exec_depend>
+  <exec_depend>rosbag2_storage_mcap</exec_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

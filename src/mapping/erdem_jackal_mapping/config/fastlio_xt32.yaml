@@ -1,0 +1,51 @@
+# FAST-LIO2 (hku-mars, ROS 2 branch a4743b0) for the Hesai XT32 + ZED IMU on the Jackal, indoor lab.
+# The lidar topic is the converted cloud of xt32_to_fastlio (x y z intensity, time [s, relative], ring).
+/**:
+    ros__parameters:
+        feature_extract_enable: false     # point-to-plane on all downsampled points, no corner/surface feature split
+        point_filter_num: 3               # keep every 3rd of the 128000 points per scan: ~43k points, plenty indoors
+        max_iteration: 4                  # EKF iterations (default 3); indoor geometry is nearly degenerate along corridors
+        filter_size_surf: 0.2             # [m] voxel of the points used for matching; 0.5 is the outdoor default
+        filter_size_map: 0.2              # [m] ikd-tree map resolution (equal to the scan voxel)
+        cube_side_length: 1000.0          # map is never cropped in a lab
+        runtime_pos_log_enable: false
+        map_file_path: ""
+
+        common:
+            lid_topic:  "/erdem/lidar_fastlio"
+            imu_topic:  "/j100_0948/sensors/camera_0/imu/data"      # ZED IMU, ~200 Hz; Jackal imu_0/data_raw is 50 Hz
+            time_sync_en: false           # lidar and ZED stamps share one host clock (checked: first-point stamp = header stamp)
+            time_offset_lidar_to_imu: 0.0
+
+        preprocess:
+            lidar_type: 2                 # Velodyne-style handler: fields time (relative) and ring are read
+            scan_line: 32
+            scan_rate: 10
+            timestamp_unit: 0             # 0 = seconds: the converter writes seconds relative to the scan start
+            blind: 0.5                    # [m] ignore returns closer than this (robot body; 2.0 is the outdoor default)
+
+        mapping:
+            acc_cov: 0.1
+            gyr_cov: 0.1
+            b_acc_cov: 0.0001
+            b_gyr_cov: 0.0001
+            fov_degree: 360.0
+            det_range: 60.0
+            extrinsic_est_en: true        # the IMU frame is not in tf (see scripts/extrinsics_from_tf.py): let FAST-LIO refine it
+            # lidar in the IMU frame, from scripts/extrinsics_from_tf.py (tf rotation turned by the gravity check, 4.2 deg pitch)
+            extrinsic_T: [-0.12437, 0.0, 0.08439]
+            extrinsic_R: [0.000063, -0.999743, 0.022686,
+                          0.999991, 0.000157, 0.004157,
+                          -0.004160, 0.022686, 0.999734]
+
+        publish:
+            path_en: false                # light_products thins the path
+            effect_map_en: false
+            map_en: false
+            scan_publish_en: true
+            dense_publish_en: true        # light_products maps the dense registered scan
+            scan_bodyframe_pub_en: false
+
+        pcd_save:
+            pcd_save_en: false            # FAST-LIO would keep every dense scan in RAM (~3 MB each); light_products writes the maps
+            interval: -1
