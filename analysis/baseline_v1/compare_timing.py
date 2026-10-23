@@ -6,11 +6,14 @@ A metric 'matches' when |difference of the means| <= 2 x pooled repeat std (popu
 import glob
 import json
 import os
+import sys
 from collections import defaultdict
 
 import numpy as np
 
 here = os.path.dirname(os.path.abspath(__file__))
+# usage: compare_timing.py [OLD_DIR NEW_DIR OUT.md]   default: matrix (v1) vs timing_fix (v1.1) -> timing_fix_vs_v1.md
+OLD, NEW, OUTF = (sys.argv[1:4] if len(sys.argv) >= 4 else ('matrix', 'timing_fix', 'timing_fix_vs_v1.md'))
 ORDER = ['steady_belt0.3_inc0', 'steady_belt0.5_inc0', 'steady_belt0.8_inc0', 'steady_belt0.3_inc6', 'steady_belt0.5_inc6',
          'steady_belt0.8_inc6', 'step_0.3_to_0.8', 'step_0.8_to_0.3', 'stop_0.8_to_0', 'push_longitudinal_belt0.5', 'push_lateral_belt0.5']
 METRICS = (('rms_x_mm', 1.0), ('max_x_mm', 1.0), ('rms_y_mm', 0.3), ('max_y_mm', 0.3))
@@ -26,9 +29,9 @@ def load(d, ctrl='pid', src='estimate'):
 
 out, allok = [], True
 for ctrl, src in (('pid', 'estimate'), ('pid', 'oracle'), ('ff_only', 'estimate'), ('ff_only', 'oracle')):
-    a, b = load('matrix', ctrl, src), load('timing_fix', ctrl, src)
+    a, b = load(OLD, ctrl, src), load(NEW, ctrl, src)
     out += [f'### {ctrl} / {src}', '',
-            '| scenario | n | RMS x v1 → new [mm] | max x v1 → new [mm] | RMS y v1 → new [mm] | max y v1 → new [mm] | holds / estops v1 → new | rejected scans new | matches |',
+            '| scenario | n | RMS x old → new [mm] | max x old → new [mm] | RMS y old → new [mm] | max y old → new [mm] | holds / estops old → new | rejected scans new | matches |',
             '|---|---|---|---|---|---|---|---|---|']
     for s in ORDER:
         ra, rb = a.get(s, []), b.get(s, [])
@@ -48,5 +51,5 @@ for ctrl, src in (('pid', 'estimate'), ('pid', 'oracle'), ('ff_only', 'estimate'
         out.append(f'| {s} | {len(rb)} | ' + ' | '.join(cells) + f' | {ho(ra)} → {ho(rb)} | {rej} | {"yes" if ok else "NO"} |')
     out.append('')
 out.append('All rows match.' if allok else 'Some rows differ (✗) beyond the repeat spread.')
-open(os.path.join(here, 'timing_fix_vs_v1.md'), 'w').write('\n'.join(out) + '\n')
+open(os.path.join(here, OUTF), 'w').write('\n'.join(out) + '\n')
 print('\n'.join(out))

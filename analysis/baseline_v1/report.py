@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""PID baseline v1 reports.  usage: python3 analysis/baseline_v1/report.py [step1|full|v1.1]
+"""PID baseline v1 reports.  usage: python3 analysis/baseline_v1/report.py [step1|full|v1.1|v1.2]
 
 step1: PID on the estimate after the EKF validity change vs the Stage 3c fixed numbers -> step1_vs_3c.md
 full : whole matrix (FF_ONLY / PID x estimate / oracle) -> runs.csv, baseline_table.md, estimation_cost.md, baseline_plots.pdf
-v1.1: same as full on the node-clock build (timing_fix/csv) -> runs_v1.1.csv, baseline_table_v1.1.md, estimation_cost_v1.1.md, baseline_plots_v1.1.pdf
+v1.1 / v1.2: same as full on the node-clock build (timing_fix/csv) / the final build (v1.2/csv) -> runs_<v>.csv, baseline_table_<v>.md, estimation_cost_<v>.md, baseline_plots_<v>.pdf
 Cells: mean +- std (population) over the repeats; json = per-run metrics in matrix/csv, full-rate data in ~/erdem_jackal_data/baseline_v1.
 """
 import csv
@@ -20,7 +20,7 @@ import numpy as np  # noqa: E402
 
 here = os.path.dirname(os.path.abspath(__file__))
 mode = sys.argv[1] if len(sys.argv) > 1 else 'full'
-sub, sfx = ('timing_fix', '_v1.1') if mode == 'v1.1' else ('matrix', '')
+sub, sfx = {'v1.1': ('timing_fix', '_v1.1'), 'v1.2': ('v1.2', '_v1.2')}.get(mode, ('matrix', ''))
 runs = [json.load(open(f)) for f in sorted(glob.glob(os.path.join(here, sub, 'csv', '*.json')))]
 ORDER = ['steady_belt0.3_inc0', 'steady_belt0.5_inc0', 'steady_belt0.8_inc0', 'steady_belt0.3_inc6', 'steady_belt0.5_inc6',
          'steady_belt0.8_inc6', 'step_0.3_to_0.8', 'step_0.8_to_0.3', 'stop_0.8_to_0', 'push_longitudinal_belt0.5', 'push_lateral_belt0.5']
@@ -115,5 +115,5 @@ for ai, (k, lab) in enumerate((('rms_x_mm', 'RMS x [mm]'), ('max_x_mm', 'max |x|
     ax[ai].set_ylabel(lab); ax[ai].set_yscale('symlog', linthresh=10)
 ax[0].legend(ncol=4)
 ax[1].set_xticks(xs); ax[1].set_xticklabels(ORDER, rotation=35, ha='right')
-fig.suptitle(f'PID baseline {"v1.1" if sfx else "v1"}: FF_ONLY and PID, estimate vs oracle (mean ± std of 3 repeats)')
+fig.suptitle(f'PID baseline {sfx[1:] if sfx else "v1"}: FF_ONLY and PID, estimate vs oracle (mean ± std of 3 repeats)')
 fig.tight_layout(); fig.savefig(os.path.join(here, f'baseline_plots{sfx}.pdf'))

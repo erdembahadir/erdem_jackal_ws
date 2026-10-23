@@ -1,0 +1,136 @@
+2026-10-24 00:09:18 sim session 1 up (pid 40599, 28 s)
+2026-10-24 00:11:43 DISCARD steady_belt0.5_inc0_ff_only_estimate_r1: exception RuntimeError estimate x = 0.112 m after placing the robot at x0 = 0.030 m: reference taught elsewhere (failure 1); restarting the sim and re-queueing
+2026-10-24 00:11:51 sim session 1 ended (restart requested)
+2026-10-24 00:12:16 sim session 2 up (pid 41689, 24 s)
+2026-10-24 00:15:06 DISCARD steady_belt0.8_inc0_ff_only_estimate_r1: exception RuntimeError estimate x = 0.084 m after placing the robot at x0 = 0.030 m: reference taught elsewhere (failure 1); restarting the sim and re-queueing
+2026-10-24 00:15:12 sim session 2 ended (restart requested)
+2026-10-24 00:15:49 sim session 3 up (pid 43155, 37 s)
+2026-10-24 00:16:49 DISCARD steady_belt0.8_inc0_pid_estimate_r1: exception RuntimeError estimate x = 0.082 m after placing the robot at x0 = 0.030 m: reference taught elsewhere (failure 1); restarting the sim and re-queueing
+2026-10-24 00:16:54 sim session 3 ended (restart requested)
+2026-10-24 00:17:27 sim session 4 up (pid 44140, 33 s)
+2026-10-24 00:19:49 DISCARD step_0.3_to_0.8_ff_only_estimate_r1: exception RuntimeError estimate x = 0.166 m after placing the robot at x0 = 0.030 m: reference taught elsewhere (failure 1); restarting the sim and re-queueing
+2026-10-24 00:19:54 sim session 4 ended (restart requested)
+2026-10-24 00:20:15 sim session 5 up (pid 45149, 20 s)
+2026-10-24 00:21:17 DISCARD step_0.3_to_0.8_pid_estimate_r1: exception RuntimeError estimate x = 0.421 m after placing the robot at x0 = 0.030 m: reference taught elsewhere (failure 1); restarting the sim and re-queueing
+2026-10-24 00:21:22 sim session 5 ended (restart requested)
+2026-10-24 00:21:43 sim session 6 up (pid 45976, 21 s)
+2026-10-24 00:24:07 DISCARD step_0.8_to_0.3_ff_only_estimate_r1: exception RuntimeError estimate x = 0.157 m after placing the robot at x0 = 0.030 m: reference taught elsewhere (failure 1); restarting the sim and re-queueing
+2026-10-24 00:24:12 sim session 6 ended (restart requested)
+2026-10-24 00:24:32 sim session 7 up (pid 46922, 20 s)
+2026-10-24 00:27:32 DISCARD stop_0.8_to_0_ff_only_estimate_r1: exception RuntimeError estimate x = 0.124 m after placing the robot at x0 = 0.030 m: reference taught elsewhere (failure 1); restarting the sim and re-queueing
+2026-10-24 00:27:37 sim session 7 ended (restart requested)
+2026-10-24 00:28:01 sim session 8 up (pid 47873, 24 s)
+2026-10-24 00:33:44 DISCARD push_longitudinal_belt0.5_ff_only_estimate_r1: exception RuntimeError estimate x = 0.093 m after placing the robot at x0 = 0.030 m: reference taught elsewhere (failure 1); restarting the sim and re-queueing
+2026-10-24 00:33:50 sim session 8 ended (restart requested)
+2026-10-24 00:34:18 sim session 9 up (pid 49073, 29 s)
+2026-10-24 00:37:26 DISCARD steady_belt0.3_inc0_ff_only_estimate_r2: exception RuntimeError estimate x = 0.149 m after placing the robot at x0 = 0.030 m: reference taught elsewhere (failure 1); restarting the sim and re-queueing
+2026-10-24 00:37:31 sim session 9 ended (restart requested)
+2026-10-24 00:38:00 sim session 10 up (pid 50075, 28 s)
+2026-10-24 00:41:04 DISCARD steady_belt0.5_inc0_ff_only_estimate_r2: exception RuntimeError estimate x = 0.116 m after placing the robot at x0 = 0.030 m: reference taught elsewhere (failure 1); restarting the sim and re-queueing
+2026-10-24 00:41:09 sim session 10 ended (restart requested)
+2026-10-24 00:41:42 sim session 11 up (pid 51089, 33 s)
+2026-10-24 00:44:53 DISCARD steady_belt0.8_inc0_ff_only_estimate_r2: exception RuntimeError estimate x = 0.100 m after placing the robot at x0 = 0.030 m: reference taught elsewhere (failure 1); restarting the sim and re-queueing
+2026-10-24 00:44:59 sim session 11 ended (restart requested)
+2026-10-24 00:45:19 sim session 12 up (pid 52132, 20 s)
+2026-10-24 00:48:19 DISCARD step_0.3_to_0.8_ff_only_estimate_r2: exception RuntimeError estimate x = 0.152 m after placing the robot at x0 = 0.030 m: reference taught elsewhere (failure 1); restarting the sim and re-queueing
+2026-10-24 00:48:24 sim session 12 ended (restart requested)
+2026-10-24 00:48:48 sim session 13 up (pid 53458, 24 s)
+2026-10-24 00:51:51 DISCARD step_0.8_to_0.3_ff_only_estimate_r2: exception RuntimeError estimate x = 0.168 m after placing the robot at x0 = 0.030 m: reference taught elsewhere (failure 1); restarting the sim and re-queueing
+2026-10-24 00:51:56 sim session 13 ended (restart requested)
+2026-10-24 00:52:21 sim session 14 up (pid 54505, 24 s)
+2026-10-24 00:55:15 DISCARD stop_0.8_to_0_ff_only_estimate_r2: exception RuntimeError estimate x = 0.099 m after placing the robot at x0 = 0.030 m: reference taught elsewhere (failure 1); restarting the sim and re-queueing
+2026-10-24 00:55:20 sim session 14 ended (restart requested)
+2026-10-24 00:55:49 sim session 15 up (pid 55508, 28 s)
+2026-10-24 01:00:31 DISCARD push_longitudinal_belt0.5_ff_only_estimate_r2: exception RuntimeError estimate x = 0.092 m after placing the robot at x0 = 0.030 m: reference taught elsewhere (failure 1); restarting the sim and re-queueing
+2026-10-24 01:00:37 sim session 15 ended (restart requested)
+2026-10-24 01:00:56 sim session 16 up (pid 56666, 20 s)
+2026-10-24 01:03:26 DISCARD steady_belt0.3_inc0_ff_only_estimate_r3: exception RuntimeError estimate x = 0.092 m after placing the robot at x0 = 0.030 m: reference taught elsewhere (failure 1); restarting the sim and re-queueing
+2026-10-24 01:03:32 sim session 16 ended (restart requested)
+2026-10-24 01:04:01 sim session 17 up (pid 57614, 28 s)
+2026-10-24 01:06:30 DISCARD steady_belt0.5_inc0_ff_only_estimate_r3: exception RuntimeError estimate x = 0.113 m after placing the robot at x0 = 0.030 m: reference taught elsewhere (failure 1); restarting the sim and re-queueing
+2026-10-24 01:06:35 sim session 17 ended (restart requested)
+2026-10-24 01:07:03 sim session 18 up (pid 58689, 28 s)
+2026-10-24 01:09:34 DISCARD steady_belt0.8_inc0_ff_only_estimate_r3: exception RuntimeError estimate x = 0.114 m after placing the robot at x0 = 0.030 m: reference taught elsewhere (failure 1); restarting the sim and re-queueing
+2026-10-24 01:09:39 sim session 18 ended (restart requested)
+2026-10-24 01:10:16 sim session 19 up (pid 59688, 36 s)
+2026-10-24 01:11:05 DISCARD steady_belt0.8_inc0_pid_estimate_r3: exception RuntimeError estimate x = 0.097 m after placing the robot at x0 = 0.030 m: reference taught elsewhere (failure 1); restarting the sim and re-queueing
+2026-10-24 01:11:11 sim session 19 ended (restart requested)
+2026-10-24 01:11:31 sim session 20 up (pid 60579, 20 s)
+2026-10-24 01:13:31 DISCARD step_0.3_to_0.8_ff_only_estimate_r3: exception RuntimeError estimate x = 0.145 m after placing the robot at x0 = 0.030 m: reference taught elsewhere (failure 1); restarting the sim and re-queueing
+2026-10-24 01:13:37 sim session 20 ended (restart requested)
+2026-10-24 01:14:05 sim session 21 up (pid 61504, 28 s)
+2026-10-24 01:16:49 DISCARD step_0.8_to_0.3_ff_only_estimate_r3: exception RuntimeError estimate x = 0.146 m after placing the robot at x0 = 0.030 m: reference taught elsewhere (failure 1); restarting the sim and re-queueing
+2026-10-24 01:16:55 sim session 21 ended (restart requested)
+2026-10-24 01:17:19 sim session 22 up (pid 62891, 24 s)
+2026-10-24 01:19:51 DISCARD stop_0.8_to_0_ff_only_estimate_r3: exception RuntimeError estimate x = 0.106 m after placing the robot at x0 = 0.030 m: reference taught elsewhere (failure 1); restarting the sim and re-queueing
+2026-10-24 01:19:56 sim session 22 ended (restart requested)
+2026-10-24 01:20:20 sim session 23 up (pid 63883, 24 s)
+2026-10-24 01:25:06 DISCARD push_longitudinal_belt0.5_ff_only_estimate_r3: exception RuntimeError estimate x = 0.103 m after placing the robot at x0 = 0.030 m: reference taught elsewhere (failure 1); restarting the sim and re-queueing
+2026-10-24 01:25:12 sim session 23 ended (restart requested)
+2026-10-24 01:25:40 sim session 24 up (pid 65107, 28 s)
+2026-10-24 01:31:02 DISCARD steady_belt0.3_inc6_pid_oracle_r1: real-time factor 0.56 < 0.6 (failure 1); restarting the sim and re-queueing
+2026-10-24 01:31:08 sim session 24 ended (restart requested)
+2026-10-24 01:31:47 sim session 25 up (pid 66451, 40 s)
+2026-10-24 01:32:59 DISCARD steady_belt0.3_inc6_pid_oracle_r1: real-time factor 0.56 < 0.6 (failure 2); restarting the sim and re-queueing
+2026-10-24 01:33:05 sim session 25 ended (restart requested)
+2026-10-24 01:33:30 sim session 26 up (pid 67340, 26 s)
+2026-10-24 01:34:37 KEEP steady_belt0.3_inc6_pid_oracle_r1 after 3 failures: ['real-time factor 0.57 < 0.6']
+2026-10-24 01:34:47 DISCARD steady_belt0.5_inc6_ff_only_estimate_r1: exception RuntimeError estimate x = 0.126 m after placing the robot at x0 = 0.030 m: reference taught elsewhere (failure 1); restarting the sim and re-queueing
+2026-10-24 01:34:53 sim session 26 ended (restart requested)
+2026-10-24 01:35:14 sim session 27 up (pid 68227, 21 s)
+2026-10-24 01:36:27 DISCARD steady_belt0.5_inc6_ff_only_estimate_r1: real-time factor 0.55 < 0.6 (failure 2); restarting the sim and re-queueing
+2026-10-24 01:36:33 sim session 27 ended (restart requested)
+2026-10-24 01:37:09 sim session 28 up (pid 69071, 36 s)
+2026-10-24 01:38:19 KEEP steady_belt0.5_inc6_ff_only_estimate_r1 after 3 failures: ['real-time factor 0.56 < 0.6']
+2026-10-24 01:39:07 DISCARD steady_belt0.5_inc6_pid_estimate_r1: real-time factor 0.56 < 0.6 (failure 1); restarting the sim and re-queueing
+2026-10-24 01:39:12 sim session 28 ended (restart requested)
+2026-10-24 01:39:48 sim session 29 up (pid 70027, 35 s)
+2026-10-24 01:41:40 DISCARD steady_belt0.5_inc6_ff_only_oracle_r1: real-time factor 0.55 < 0.6 (failure 1); restarting the sim and re-queueing
+2026-10-24 01:41:46 sim session 29 ended (restart requested)
+2026-10-24 01:42:07 sim session 30 up (pid 70970, 21 s)
+2026-10-24 01:43:21 DISCARD steady_belt0.5_inc6_ff_only_oracle_r1: real-time factor 0.55 < 0.6 (failure 2); restarting the sim and re-queueing
+2026-10-24 01:43:27 sim session 30 ended (restart requested)
+2026-10-24 01:43:48 sim session 31 up (pid 71824, 21 s)
+2026-10-24 01:45:00 KEEP steady_belt0.5_inc6_ff_only_oracle_r1 after 3 failures: ['real-time factor 0.54 < 0.6']
+2026-10-24 01:45:50 DISCARD steady_belt0.5_inc6_pid_oracle_r1: real-time factor 0.54 < 0.6 (failure 1); restarting the sim and re-queueing
+2026-10-24 01:45:55 sim session 31 ended (restart requested)
+2026-10-24 01:46:26 sim session 32 up (pid 72727, 31 s)
+2026-10-24 01:47:37 DISCARD steady_belt0.5_inc6_pid_oracle_r1: real-time factor 0.55 < 0.6 (failure 2); restarting the sim and re-queueing
+2026-10-24 01:47:42 sim session 32 ended (restart requested)
+2026-10-24 01:48:04 sim session 33 up (pid 73611, 21 s)
+2026-10-24 01:49:16 KEEP steady_belt0.5_inc6_pid_oracle_r1 after 3 failures: ['real-time factor 0.54 < 0.6']
+2026-10-24 01:49:28 DISCARD steady_belt0.8_inc6_ff_only_estimate_r1: exception RuntimeError estimate x = 0.136 m after placing the robot at x0 = 0.030 m: reference taught elsewhere (failure 1); restarting the sim and re-queueing
+2026-10-24 01:49:33 sim session 33 ended (restart requested)
+2026-10-24 01:50:18 sim session 34 up (pid 74491, 45 s)
+2026-10-24 01:51:32 DISCARD steady_belt0.8_inc6_ff_only_estimate_r1: real-time factor 0.54 < 0.6 (failure 2); restarting the sim and re-queueing
+2026-10-24 01:51:37 sim session 34 ended (restart requested)
+2026-10-24 01:51:58 sim session 35 up (pid 75411, 21 s)
+2026-10-24 01:55:20 DISCARD steady_belt0.3_inc6_ff_only_estimate_r2: exception RuntimeError estimate x = 0.166 m after placing the robot at x0 = 0.030 m: reference taught elsewhere (failure 1); restarting the sim and re-queueing
+2026-10-24 01:55:27 sim session 35 ended (restart requested)
+2026-10-24 01:55:48 sim session 36 up (pid 76419, 21 s)
+2026-10-24 01:57:01 DISCARD steady_belt0.3_inc6_ff_only_estimate_r2: real-time factor 0.55 < 0.6 (failure 2); restarting the sim and re-queueing
+2026-10-24 01:57:06 sim session 36 ended (restart requested)
+2026-10-24 01:57:27 sim session 37 up (pid 77243, 21 s)
+2026-10-24 01:59:54 DISCARD steady_belt0.3_inc6_ff_only_oracle_r2: real-time factor 0.57 < 0.6 (failure 1); restarting the sim and re-queueing
+2026-10-24 02:00:00 sim session 37 ended (restart requested)
+2026-10-24 02:00:22 sim session 38 up (pid 78192, 21 s)
+2026-10-24 02:01:34 DISCARD steady_belt0.3_inc6_ff_only_oracle_r2: real-time factor 0.54 < 0.6 (failure 2); restarting the sim and re-queueing
+2026-10-24 02:01:40 sim session 38 ended (restart requested)
+2026-10-24 02:02:03 sim session 39 up (pid 79008, 23 s)
+2026-10-24 02:03:12 KEEP steady_belt0.3_inc6_ff_only_oracle_r2 after 3 failures: ['real-time factor 0.58 < 0.6']
+2026-10-24 02:03:58 DISCARD steady_belt0.5_inc6_ff_only_estimate_r2: exception RuntimeError estimate x = 0.097 m after placing the robot at x0 = 0.030 m: reference taught elsewhere (failure 1); restarting the sim and re-queueing
+2026-10-24 02:04:04 sim session 39 ended (restart requested)
+2026-10-24 02:04:37 sim session 40 up (pid 79935, 33 s)
+2026-10-24 02:07:29 DISCARD steady_belt0.8_inc6_ff_only_estimate_r2: exception RuntimeError estimate x = 0.147 m after placing the robot at x0 = 0.030 m: reference taught elsewhere (failure 1); restarting the sim and re-queueing
+2026-10-24 02:07:34 sim session 40 ended (restart requested)
+2026-10-24 02:07:55 sim session 41 up (pid 80928, 20 s)
+2026-10-24 02:10:43 DISCARD steady_belt0.3_inc6_ff_only_estimate_r3: exception RuntimeError estimate x = 0.157 m after placing the robot at x0 = 0.030 m: reference taught elsewhere (failure 1); restarting the sim and re-queueing
+2026-10-24 02:10:49 sim session 41 ended (restart requested)
+2026-10-24 02:11:18 sim session 42 up (pid 81895, 28 s)
+2026-10-24 02:14:04 DISCARD steady_belt0.5_inc6_ff_only_estimate_r3: exception RuntimeError estimate x = 0.110 m after placing the robot at x0 = 0.030 m: reference taught elsewhere (failure 1); restarting the sim and re-queueing
+2026-10-24 02:14:10 sim session 42 ended (restart requested)
+2026-10-24 02:14:38 sim session 43 up (pid 82890, 29 s)
+2026-10-24 02:17:22 DISCARD steady_belt0.8_inc6_ff_only_estimate_r3: exception RuntimeError estimate x = 0.143 m after placing the robot at x0 = 0.030 m: reference taught elsewhere (failure 1); restarting the sim and re-queueing
+2026-10-24 02:17:27 sim session 43 ended (restart requested)
+2026-10-24 02:17:55 sim session 44 up (pid 83876, 28 s)
+2026-10-24 02:20:48 matrix complete after 44 sim session(s)
