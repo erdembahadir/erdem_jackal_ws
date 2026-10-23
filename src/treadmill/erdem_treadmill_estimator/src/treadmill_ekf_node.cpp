@@ -112,8 +112,14 @@ public:
         res->success = true;
         res->message = "EKF reset; re-initialises from the next valid lidar pose";
       });
-    timer_ = create_wall_timer(
-      std::chrono::duration<double>(1.0 / rate_), [this]() {step();});
+    // node clock (sim time / bag replay / system time), not the wall clock
+    timer_ = create_timer(std::chrono::duration<double>(1.0 / rate_), [this]() {step();});
+    rcl_jump_threshold_t th;
+    th.on_clock_change = true;
+    th.min_forward.nanoseconds = 500000000;       // +0.5 s
+    th.min_backward.nanoseconds = -500000000;     // -0.5 s
+    jump_handler_ = get_clock()->create_jump_callback(
+      nullptr, [this](const rcl_time_jump_t & j) {on_clock_jump(j);}, th);
     RCLCPP_INFO(get_logger(), "treadmill_ekf: wheels %s, imu %s, r=%.3f k=%.3f",
       sub_joint_->get_topic_name(), sub_imu_->get_topic_name(), wheel_radius_, wheel_scale_);
   }
@@ -178,6 +184,22 @@ private:
     P = F * P * F.transpose() + Q;
   }
 
+  // Clock jump of 0.5 s or more (runs on the clock thread).  Backward: every stamp in the history is in the future, so the
+  // filter starts over from the next valid lidar pose.  Forward: lidar_age exceeds the timeout by itself (estimate invalid),
+  // the next propagation step counts at most 0.2 s.
+  void on_clock_jump(const rcl_time_jump_t & j)
+  {
+    const double delta = 1e-9 * static_cast<double>(j.delta.nanoseconds);
+    if (j.clock_change != RCL_ROS_TIME_NO_CHANGE) return;      // time source switched
+    std::lock_guard<std::mutex> l(mtx_);
+    if (delta < 0) {
+      RCLCPP_WARN(get_logger(), "clock jumped back by %.3f s: filter reset", -delta);
+      reset_locked();
+    } else {
+      RCLCPP_WARN(get_logger(), "clock jumped forward by %.3f s: estimate invalid until the next lidar update", delta);
+    }
+  }
+
   void step()
   {
     const double t = now().seconds();
@@ -195,8 +217,9 @@ private:
         propagate(e.x, e.P, e.v, e.w, e.dt, *this);
         hist_.push_back(e);
         while (hist_.back().t - hist_.front().t > history_s_) hist_.pop_front();
-      } else if (dt < -1.0) {       // sim clock reset
-        reset_locked();
+      } else if (dt < 0) {          // clock stepped back by less than the jump threshold: re-stamp, no propagation
+        hist_.back().t = t;         // (dt == 0: same instant, nothing to do).  The last time is always brought up to date
+        last_accept_ = std::min(last_accept_, t);
       }
     }
     publish_locked(t);
@@ -383,6 +406,7 @@ private:
   rclcpp::Subscription<erdem_treadmill_msgs::msg::LidarPose>::SharedPtr sub_lidar_;
   rclcpp::Publisher<erdem_treadmill_msgs::msg::TreadmillEstimate>::SharedPtr pub_;
   rclcpp::Publisher<std_msgs::msg::String>::SharedPtr pub_rej_;
+  rclcpp::JumpHandler::SharedPtr jump_handler_;
   rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr srv_reset_;
   rclcpp::TimerBase::SharedPtr timer_;
   rclcpp::node_interfaces::OnSetParametersCallbackHandle::SharedPtr param_cb_;
