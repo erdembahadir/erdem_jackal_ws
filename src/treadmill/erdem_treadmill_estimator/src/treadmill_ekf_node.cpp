@@ -6,6 +6,8 @@
 // the update is applied at the measurement time and the later steps are re-propagated.
 // Clearpath's platform/odom* are NOT used: they assume a fixed floor.
 #include <atomic>
+#include <cmath>
+#include <cstdio>
 #include <chrono>
 #include <deque>
 #include <mutex>
@@ -15,6 +17,7 @@
 #include <rclcpp/rclcpp.hpp>
 #include <sensor_msgs/msg/imu.hpp>
 #include <sensor_msgs/msg/joint_state.hpp>
+#include <std_msgs/msg/string.hpp>
 #include <std_srvs/srv/trigger.hpp>
 #include <tf2/LinearMath/Quaternion.h>
 #include <tf2/LinearMath/Transform.h>
@@ -98,6 +101,7 @@ public:
       "/treadmill/lidar_pose", 10,
       [this](erdem_treadmill_msgs::msg::LidarPose::ConstSharedPtr m) {on_lidar(*m);});
     pub_ = create_publisher<erdem_treadmill_msgs::msg::TreadmillEstimate>("/treadmill/estimate", 10);
+    pub_rej_ = create_publisher<std_msgs::msg::String>("/treadmill/lidar_rejects", 50);
     tf_pub_ = std::make_unique<tf2_ros::TransformBroadcaster>(this);
     srv_reset_ = create_service<std_srvs::srv::Trigger>(
       "~/reset", [this](
@@ -203,8 +207,15 @@ private:
     std::lock_guard<std::mutex> l(mtx_);
     last_fitness_ = m.fitness;
     last_eig_ = {m.eigenvalues[0], m.eigenvalues[1], m.eigenvalues[2]};
-    last_lidar_valid_ = m.valid;
-    if (!m.valid) return;
+    // a lidar pose that the localizer marks invalid (ICP not converged / poor fit) is a rejected measurement: no
+    // update, and estimate.valid is NOT touched; it only goes false when no update is accepted for lidar_timeout
+    if (!m.valid) {
+      char buf[160];
+      std::snprintf(buf, sizeof buf, "icp_invalid,%s,converged=%d fitness=%.4f inlier_ratio=%.2f inliers=%u",
+        m.converged ? "poor_fit" : "not_converged", int(m.converged), m.fitness, m.inlier_ratio, m.num_inliers);
+      reject(buf);
+      return;
+    }
     const double ts = rclcpp::Time(m.header.stamp).seconds();
     Eigen::Matrix3d R;
     for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) R(i, j) = m.covariance[3 * i + j];
@@ -229,7 +240,10 @@ private:
       RCLCPP_INFO(get_logger(), "initialised at (%.3f, %.3f, %.3f)", m.x, m.y, m.yaw);
       return;
     }
-    if (ts < hist_.front().t) return;               // older than the history
+    if (ts < hist_.front().t) {                     // older than the history
+      reject("stale_scan,older_than_history");
+      return;
+    }
     size_t i = 0;
     double best = 1e9;
     for (size_t k = 0; k < hist_.size(); k++) {
@@ -243,7 +257,11 @@ private:
     y(2) = wrap_angle(y(2));
     Eigen::Matrix3d S = H * e.P * H.transpose() + R;
     const double d2 = y.dot(S.ldlt().solve(y));
-    if (d2 > gate_chi2_) {
+    if (d2 > gate_chi2_) {                          // Mahalanobis gate on the innovation (chi2, 3 dof)
+      char buf[160];
+      std::snprintf(buf, sizeof buf, "gate_chi2,d2=%.1f>%.1f,innov_xy=%.1fmm innov_yaw=%.2fdeg consecutive=%d",
+        d2, gate_chi2_, 1e3 * std::hypot(y(0), y(1)), y(2) * 180.0 / M_PI, rejects_ + 1);
+      reject(buf);
       if (++rejects_ < max_rejects_) return;
       S = H * e.P * H.transpose() + 10.0 * R;       // re-acquire: accept with inflated noise
       R = 10.0 * R;
@@ -263,6 +281,15 @@ private:
     have_lidar_ = true;
   }
 
+  // one line per rejected lidar measurement on /treadmill/lidar_rejects: "<kind>,<detail>[,<numbers>]"
+  void reject(const std::string & what)
+  {
+    std_msgs::msg::String m;
+    m.data = what;
+    pub_rej_->publish(m);
+    RCLCPP_DEBUG(get_logger(), "lidar measurement rejected: %s", what.c_str());
+  }
+
   void publish_locked(double t)
   {
     erdem_treadmill_msgs::msg::TreadmillEstimate o;
@@ -270,7 +297,7 @@ private:
     o.header.frame_id = frame_;
     const double age = have_lidar_ ? t - last_accept_ : 1e9;
     o.lidar_age = std::min(age, 1e6);
-    o.valid = init_ && age < lidar_timeout_ && last_lidar_valid_;
+    o.valid = init_ && age < lidar_timeout_;
     o.v_wheel = v_wheel_;
     o.gyro_bias = gyro_bias_;
     o.icp_fitness = last_fitness_;
@@ -344,7 +371,7 @@ private:
   bool publish_tf_;
   std::mutex mtx_;
   std::deque<Entry> hist_;
-  bool init_ = false, bias_done_ = false, have_imu_ = false, have_lidar_ = false, last_lidar_valid_ = false;
+  bool init_ = false, bias_done_ = false, have_imu_ = false, have_lidar_ = false;
   double v_wheel_ = 0, gyro_raw_ = 0, bias_sum_ = 0, bias_t0_ = -1, last_accept_ = 0, last_fitness_ = 1e9;
   int bias_n_ = 0, rejects_ = 0;
   std::array<double, 3> last_eig_{0, 0, 0};
@@ -355,6 +382,7 @@ private:
   rclcpp::Subscription<sensor_msgs::msg::Imu>::SharedPtr sub_imu_;
   rclcpp::Subscription<erdem_treadmill_msgs::msg::LidarPose>::SharedPtr sub_lidar_;
   rclcpp::Publisher<erdem_treadmill_msgs::msg::TreadmillEstimate>::SharedPtr pub_;
+  rclcpp::Publisher<std_msgs::msg::String>::SharedPtr pub_rej_;
   rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr srv_reset_;
   rclcpp::TimerBase::SharedPtr timer_;
   rclcpp::node_interfaces::OnSetParametersCallbackHandle::SharedPtr param_cb_;
