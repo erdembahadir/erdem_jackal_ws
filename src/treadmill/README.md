@@ -180,6 +180,23 @@ vendor file; `nvidia-smi` then lists `gz sim ... --headless-rendering` (186 MiB)
 
 Probe data: `analysis/stage3c/probes/`.
 
+## Stage 3c: why PID got worse in Stage 3b, and the fix
+
+The Stage 3b regression (PID RMS x 8 -> 31..175 mm on the estimate, with fewer estops) was not the lidar and not the
+hardening idea but one bug in how the controller node counted cycles: the 50 Hz wall timer sometimes fires twice
+within one sim clock tick (RTF < 1), `dt` is then 0, and the node treated that cycle as an estimate outage
+(`notify_hold()`, `was_hold_ = true`), which armed the 0.5 s bumpless re-entry (feedback rate-limited to 0.1 m/s^2).
+About 4 % of all cycles were such cycles, so the re-entry was active 55-65 % of every run. Evidence in `analysis/stage3c/`:
+`diag/` (full-rate recording of three runs, `hold_causes.md`, `diag_plots.pdf`), `ablation/` (A none, B freeze, C
+conditional integration, D bumpless, E all; D and E are the bad ones, A/B/C are equal within noise), `jump_stats.md`,
+`fixed/` (PID estimate rows after the fix, `comparison_pid.md`). Fix: a cycle without elapsed sim time is skipped.
+
+The remaining holds (about one per run) are a single ICP scan that did not converge (1 of 240 scans): the EKF sets
+`estimate.valid = false` as soon as the latest lidar pose is invalid (not only after `lidar_timeout`), the supervisor holds
+for 0.06-0.09 s and resumes. They are harmless now; the jump detector (20 mm / 1 deg) never fires in steady belt
+motion with the unmodified controller (0 of 14.7k messages) and a few times at start-up and in belt-step windows.
+Hardening switches: `controller_node` parameters `hardening.freeze`, `hardening.conditional`, `hardening.bumpless`.
+
 ## Stage 3: control
 
 `erdem_treadmill_control` (README there): `controller_node` with pluginlib controllers (`ff_only`, `pid`) and a
