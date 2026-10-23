@@ -94,7 +94,7 @@ public:
         std::lock_guard<std::mutex> l(mtx_);
         est_ = Pose2{m->x, m->y, m->yaw};
         est_valid_ = m->valid;
-        est_wall_ = Clock::now();
+        est_stamp_ = rclcpp::Time(m->header.stamp, get_clock()->get_clock_type());
       }, so2);
     pub_pose_ = create_publisher<erdem_treadmill_msgs::msg::LidarPose>("/treadmill/lidar_pose", 10);
     pub_ref_ = create_publisher<sensor_msgs::msg::PointCloud2>(
@@ -114,8 +114,14 @@ public:
         res->success = load_reference(reference_file_);
         res->message = res->success ? "loaded " + reference_file_ : "failed to load " + reference_file_;
       }, rmw_qos_profile_services_default, group_srv_);
-    timer_ = create_wall_timer(
-      std::chrono::milliseconds(500), [this]() {auto_capture_tick();}, group_srv_);
+    // node clock (sim time / bag replay / system time); the auto-capture delay is measured on the same clock
+    timer_ = create_timer(std::chrono::milliseconds(500), [this]() {auto_capture_tick();}, group_srv_);
+    rcl_jump_threshold_t th;
+    th.on_clock_change = true;
+    th.min_forward.nanoseconds = 500000000;       // +0.5 s
+    th.min_backward.nanoseconds = -500000000;     // -0.5 s
+    jump_handler_ = get_clock()->create_jump_callback(
+      nullptr, [this](const rcl_time_jump_t & j) {on_clock_jump(j);}, th);
     if (load_at_start) load_reference(reference_file_);
     RCLCPP_INFO(get_logger(), "lidar_localizer: scan %s, reference file %s",
       sub_scan_->get_topic_name(), reference_file_.c_str());
@@ -236,9 +242,9 @@ private:
   {
     {
       std::lock_guard<std::mutex> l(mtx_);
-      if (use_est_guess_ && est_valid_ &&
-        std::chrono::duration<double>(Clock::now() - est_wall_).count() < 0.5)
-        return est_;
+      // message stamp vs node clock (same time base; wall time is only used for the processing-time statistics)
+      const double age = (now() - est_stamp_).seconds();
+      if (use_est_guess_ && est_valid_ && age >= 0.0 && age < 0.5) return est_;
     }
     return have_last_ ? last_pose_ : target_;
   }
@@ -341,6 +347,19 @@ private:
     res.message = "reference captured, saved to " + reference_file_;
   }
 
+  // Clock jump: a held estimate stamp is meaningless afterwards.  Backward: also restart the auto-capture delay.
+  void on_clock_jump(const rcl_time_jump_t & j)
+  {
+    const double delta = 1e-9 * static_cast<double>(j.delta.nanoseconds);
+    if (j.clock_change != RCL_ROS_TIME_NO_CHANGE) return;      // time source switched
+    {
+      std::lock_guard<std::mutex> l(mtx_);
+      est_valid_ = false;
+    }
+    if (delta < 0.0 && !auto_done_) first_scan_.reset();
+    RCLCPP_WARN(get_logger(), "clock jumped %s by %.3f s: estimate guess dropped", delta < 0 ? "back" : "forward", std::abs(delta));
+  }
+
   void auto_capture_tick()
   {
     if (auto_capture_delay_ < 0 || auto_done_ || capturing_ || !first_scan_) return;
@@ -395,7 +414,8 @@ private:
   erdem::IcpParams icp_;
   Pose2 target_, last_pose_, est_;
   bool have_last_ = false, est_valid_ = false, have_g_ = false;
-  Clock::time_point est_wall_;
+  rclcpp::Time est_stamp_{0, 0, RCL_ROS_TIME};
+  rclcpp::JumpHandler::SharedPtr jump_handler_;
   Vec3 g_ = Vec3(0, 0, 9.81);
   double g_t_ = 0;
   std::mutex mtx_, cv_mtx_;
