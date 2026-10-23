@@ -2,6 +2,7 @@
 // silent controller, lateral / longitudinal position limits. Publishes /treadmill/estop_request.
 // It reads the estimate (pose, validity, feed-forward belt speed estimate) and the controller output only.
 #include <chrono>
+#include <cmath>
 #include <mutex>
 #include <optional>
 
@@ -31,9 +32,17 @@ public:
     a_max_ = declare_parameter("limits.a_max", 1.0);
     hold_time_ = declare_parameter("hold_time", 0.5);
     watchdog_ = declare_parameter("watchdog", 0.2);
-    y_warn_ = declare_parameter("y_warn", 0.030);
-    y_estop_ = declare_parameter("y_estop", 0.040);
-    x_estop_ = declare_parameter("x_estop", 0.35);
+    // geometry in the treadmill frame (origin under the belt centre, +x toward the console): the robot footprint must stay on the belt
+    // and clear of the motor hood.  Limits are margins between the (yaw-rotated) footprint and these edges.
+    rear_edge_x_ = declare_parameter("geometry.rear_edge_x", -0.70);          // [m] rear belt end
+    front_x_ = declare_parameter("geometry.front_obstacle_x", 0.70);          // [m] first obstacle in front: the motor hood
+    side_y_ = declare_parameter("geometry.side_edge_y", 0.26);                // [m] belt side edges at +-y
+    half_l_ = 0.5 * declare_parameter("geometry.robot_length", 0.508);        // [m] incl. fenders
+    half_w_ = 0.5 * declare_parameter("geometry.robot_width", 0.43);
+    x_warn_ = declare_parameter("margins.x_warn", 0.10);                      // [m] footprint to belt end / hood
+    x_estop_ = declare_parameter("margins.x_estop", 0.05);
+    y_warn_ = declare_parameter("margins.y_warn", 0.015);                     // [m] footprint to belt side edge (4.5 cm nominal per side)
+    y_estop_ = declare_parameter("margins.y_estop", 0.005);
     const double rate = declare_parameter("rate", 50.0);
     subscribe(topic);
     sub_cmd_ = create_subscription<geometry_msgs::msg::TwistStamped>(
@@ -186,10 +195,22 @@ private:
       }
     }
     if (state_ != State::ESTOP && est_ok) {
-      if (std::abs(est_.y) > y_estop_) estop_locked("lateral_limit", "|y| = " + std::to_string(est_.y) + " m > limit");
-      else if (std::abs(est_.x) > x_estop_) estop_locked("longitudinal_limit", "|x| = " + std::to_string(est_.x) + " m > limit");
-      else if (std::abs(est_.y) > y_warn_) {
-        RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 1000, "lateral error %.3f m above warning level", est_.y);
+      // footprint extent of the rotated rectangle along x and y, margins to the belt edges / hood
+      const double c = std::abs(std::cos(est_.yaw)), sn = std::abs(std::sin(est_.yaw));
+      const double ex = half_l_ * c + half_w_ * sn, ey = half_l_ * sn + half_w_ * c;
+      const double m_side = side_y_ - (std::abs(est_.y) + ey);
+      const double m_front = front_x_ - (est_.x + ex);
+      const double m_rear = (est_.x - ex) - rear_edge_x_;
+      const std::string why = " (x " + std::to_string(est_.x) + ", y " + std::to_string(est_.y) + ", yaw " + std::to_string(est_.yaw) + ")";
+      if (m_side < y_estop_) estop_locked("lateral_limit", "margin to the belt side edge " + std::to_string(m_side) + " m" + why);
+      else if (m_front < x_estop_) estop_locked("longitudinal_limit", "margin to the hood " + std::to_string(m_front) + " m" + why);
+      else if (m_rear < x_estop_) estop_locked("longitudinal_limit", "margin to the rear belt end " + std::to_string(m_rear) + " m" + why);
+      else if (m_side < y_warn_) {
+        RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 1000, "margin to the belt side edge %.3f m below warning level", m_side);
+      } else if (m_front < x_warn_) {
+        RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 1000, "margin to the hood %.3f m below warning level", m_front);
+      } else if (m_rear < x_warn_) {
+        RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 1000, "margin to the rear belt end %.3f m below warning level", m_rear);
       }
     }
     if (state_ != State::ESTOP) {
@@ -240,7 +261,8 @@ private:
   }
 
   std::string ns_;
-  double v_min_, v_max_, w_max_, a_max_, hold_time_, watchdog_, y_warn_, y_estop_, x_estop_;
+  double v_min_, v_max_, w_max_, a_max_, hold_time_, watchdog_, y_warn_, y_estop_, x_warn_, x_estop_;
+  double rear_edge_x_, front_x_, side_y_, half_l_, half_w_;
   std::mutex mtx_;
   State state_ = State::WAITING;
   msgs::msg::TreadmillEstimate est_;

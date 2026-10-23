@@ -22,7 +22,11 @@ which also checks this package).
   |dv/dt| <= 1 m/s^2. If the estimate is invalid or the controller silent (> 0.2 s): hold v = the last
   feed-forward belt speed estimate, w = 0 for `hold_time` = 0.5 s (zero wheel speed on a moving belt would carry the
   robot off), then `estop_request = true` and zero command (latched until `~/reset_estop`). Position limits on the
-  estimate: |y| > 0.03 m warning, |y| > 0.04 m or |x| > 0.35 m estop. It publishes nothing until the loop is closed
+  estimate are geometric (`geometry.*`, `margins.*` in `config/control.yaml`): margin between the yaw-rotated robot
+  footprint (0.508 x 0.43 m with fenders) and the rear belt end (x = -0.70), the motor hood (x = +0.70, first obstacle in
+  front) and the belt side edges (y = +-0.26): warning below 10 cm (x) / 15 mm (y), estop below 5 cm (x) / 5 mm (y).
+  Commands are filtered and forwarded **on arrival** (event-driven, no added latency); the 50 Hz timer is only the
+  watchdog (no command for 0.2 s -> hold, then estop). It publishes nothing until the loop is closed
   (valid estimate + first controller command). It publishes `/treadmill/estop_request` and reads no belt-speed
   source; the sim's `treadmill_interface` stops the belt with its normal ramp when the request arrives.
 * Launch: `ros2 launch erdem_treadmill_control control.launch.py` (parameters in `config/control.yaml`), or in
