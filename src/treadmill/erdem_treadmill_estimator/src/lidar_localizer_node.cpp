@@ -7,6 +7,7 @@
 #include <fstream>
 #include <mutex>
 #include <optional>
+#include <random>
 #include <sstream>
 
 #include <Eigen/Dense>
@@ -46,6 +47,8 @@ public:
     roi_min_ = vec3("roi_min", {-2.0, -4.0, -1.0});
     roi_max_ = vec3("roi_max", {4.0, 4.0, 4.0});
     source_voxel_ = declare_parameter("source_voxel", 0.08);
+    dither_ = declare_parameter("source_dither", false);              // random voxel-grid offset per scan (anti-aliasing), fixed seed
+    rng_.seed(static_cast<uint32_t>(declare_parameter("source_dither_seed", 1)));
     ref_voxel_ = declare_parameter("reference_voxel", 0.05);
     knn_ref_ = declare_parameter("reference_knn", 20);
     knn_src_ = declare_parameter("source_knn", 10);
@@ -228,7 +231,12 @@ private:
       const Vec3 q = to_tm(guess, p);
       if ((q.array() > roi_min_.array()).all() && (q.array() < roi_max_.array()).all()) roi.push_back(p);
     }
-    auto src = erdem::make_source(roi, source_voxel_, knn_src_);
+    Vec3 off = Vec3::Zero();
+    if (dither_) {
+      std::uniform_real_distribution<double> u(0.0, source_voxel_);
+      off = Vec3(u(rng_), u(rng_), u(rng_));
+    }
+    auto src = erdem::make_source(roi, source_voxel_, knn_src_, off);
     const auto t1 = Clock::now();
     auto res = erdem::register_3dof(*src, ref_, guess, icp_);
     const auto t2 = Clock::now();
@@ -410,7 +418,8 @@ private:
   double laser_yaw_, min_range_, max_range_, z_min_, z_max_, source_voxel_, ref_voxel_, persist_;
   double cov_scale_, s_floor_, min_eig_, min_inlier_ratio_, max_fitness_, imu_tau_, auto_capture_delay_;
   int knn_ref_, knn_src_, capture_scans_, min_inliers_;
-  bool use_est_guess_;
+  bool use_est_guess_, dither_ = false;
+  std::mt19937 rng_;
   erdem::IcpParams icp_;
   Pose2 target_, last_pose_, est_;
   bool have_last_ = false, est_valid_ = false, have_g_ = false;

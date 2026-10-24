@@ -84,12 +84,17 @@ inline Reference make_reference(const std::vector<Eigen::Vector3d> & pts, int kn
 }
 
 // Voxel-downsampled source cloud with covariances (points are in the roll/pitch-levelled base frame).
-inline std::shared_ptr<Cloud> make_source(const std::vector<Eigen::Vector3d> & pts, double leaf, int knn)
+// `dither` shifts the voxel grid (points are shifted before the sampling and the centroids shifted back): a random grid offset per scan turns the
+// position-dependent aliasing bias of the voxel grid into zero-mean noise.
+inline std::shared_ptr<Cloud> make_source(
+  const std::vector<Eigen::Vector3d> & pts, double leaf, int knn, const Eigen::Vector3d & dither = Eigen::Vector3d::Zero())
 {
   Cloud raw;
   raw.resize(pts.size());
-  for (size_t i = 0; i < pts.size(); i++) raw.point(i) << pts[i], 1.0;
+  for (size_t i = 0; i < pts.size(); i++) raw.point(i) << pts[i] + dither, 1.0;
   auto ds = small_gicp::voxelgrid_sampling(raw, leaf);
+  if (!dither.isZero())
+    for (size_t i = 0; i < ds->size(); i++) ds->point(i).head<3>() -= dither;
   if (ds->size() > 10) add_covariances(*ds, knn);
   return ds;
 }
