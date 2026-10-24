@@ -1,0 +1,12 @@
+2026-10-24 03:12:29 sim session 1 up (pid 102059, 20 s)
+2026-10-24 03:15:11 KEEP steady_belt0.8_inc0_ff_only_estimate_r1 after 1 failures: ['exception RuntimeError estimate x = 0.093 m (ground truth 0.085 m, lidar age 0.10 s, icp fitness 0.022) after placing the robot at x0 = 0.030 m: reference taught elsewhere']
+2026-10-24 03:17:09 KEEP step_0.3_to_0.8_ff_only_estimate_r1 after 1 failures: ['exception RuntimeError estimate x = 0.159 m (ground truth 0.150 m, lidar age 0.05 s, icp fitness 0.025) after placing the robot at x0 = 0.030 m: reference taught elsewhere']
+2026-10-24 03:19:09 KEEP step_0.8_to_0.3_ff_only_estimate_r1 after 1 failures: ['exception RuntimeError estimate x = 0.152 m (ground truth 0.144 m, lidar age 0.05 s, icp fitness 0.025) after placing the robot at x0 = 0.030 m: reference taught elsewhere']
+2026-10-24 03:21:04 KEEP steady_belt0.5_inc0_ff_only_estimate_r2 after 1 failures: ['exception RuntimeError estimate x = 0.100 m (ground truth 0.101 m, lidar age 0.10 s, icp fitness 0.023) after placing the robot at x0 = 0.030 m: reference taught elsewhere']
+2026-10-24 03:23:00 KEEP steady_belt0.8_inc0_ff_only_estimate_r2 after 1 failures: ['exception RuntimeError estimate x = 0.106 m (ground truth 0.113 m, lidar age 0.01 s, icp fitness 0.023) after placing the robot at x0 = 0.030 m: reference taught elsewhere']
+2026-10-24 03:24:58 KEEP step_0.3_to_0.8_ff_only_estimate_r2 after 1 failures: ['exception RuntimeError estimate x = 0.163 m (ground truth 0.154 m, lidar age 0.04 s, icp fitness 0.025) after placing the robot at x0 = 0.030 m: reference taught elsewhere']
+2026-10-24 03:26:57 KEEP step_0.8_to_0.3_ff_only_estimate_r2 after 1 failures: ['exception RuntimeError estimate x = 0.152 m (ground truth 0.144 m, lidar age 0.07 s, icp fitness 0.026) after placing the robot at x0 = 0.030 m: reference taught elsewhere']
+2026-10-24 03:27:31 RESTART requested: 30 runs in this sim session
+2026-10-24 03:27:41 sim session 1 ended (restart requested)
+2026-10-24 03:28:01 sim session 2 up (pid 103654, 20 s)
+2026-10-24 03:33:50 matrix complete after 2 sim session(s)

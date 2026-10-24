@@ -36,9 +36,11 @@ ap.add_argument('--sources', nargs='*', default=['estimate', 'oracle'])
 ap.add_argument('--only', nargs='*')
 ap.add_argument('--repeats', type=int, default=3)
 ap.add_argument('--max-runs', type=int, default=0, help='exit with code 3 (= restart the sim) after this many runs in this process; 0 = no limit')
-ap.add_argument('--no-health', action='store_true', help='skip the per-run health check (scans, real-time factor, holds)')
+ap.add_argument('--no-health', action='store_true', help='skip the per-run health check (scans, real-time factor relative to the session median, holds)')
 ap.add_argument('--scans', type=int, default=240, help='expected lidar scans per run (24 s at 10 Hz)')
-ap.add_argument('--min-rtf', type=float, default=0.6)
+ap.add_argument('--min-rtf', type=float, default=0.3, help='absolute floor of the real-time factor (used until --rtf-min-runs runs are in the history)')
+ap.add_argument('--rtf-frac', type=float, default=0.8, help='a run is unhealthy when its real-time factor is below this fraction of the median of the previous runs at the same incline in this sim session')
+ap.add_argument('--rtf-min-runs', type=int, default=3)
 ap.add_argument('--max-retries', type=int, default=2, help='a run failing the health check this often is kept (flagged) instead of re-queued')
 ap.add_argument('--x0', type=float, help='setpoint / taught pose x [m]; default: setpoint.x of controller_node in the installed control.yaml')
 a = ap.parse_args()
@@ -73,13 +75,22 @@ def tag_of(s, c, src, k):
     return f'{s[0]}_{c}_{src}_r{k}'
 
 
+rtf_hist = {}                                              # incline -> real-time factors of the healthy runs of this sim session
+
+
+def rtf_limit(incline):
+    h = rtf_hist.get(incline, [])
+    return a.rtf_frac * float(sorted(h)[len(h) // 2]) if len(h) >= a.rtf_min_runs else a.min_rtf
+
+
 def health(m, rtf):
     """Infrastructure check of one finished run; returns the list of failures (empty = healthy)."""
     bad = []
     if abs(m['lidar_msgs'] - a.scans) > 2:
         bad.append(f"scans {m['lidar_msgs']} (expected {a.scans})")
-    if rtf < a.min_rtf:
-        bad.append(f'real-time factor {rtf:.2f} < {a.min_rtf}')
+    lim = rtf_limit(m['incline'])
+    if rtf < lim:
+        bad.append(f'real-time factor {rtf:.2f} < {lim:.2f} ({a.rtf_frac} x median of {len(rtf_hist.get(m["incline"], []))} previous runs at {m["incline"]} %)' if lim > a.min_rtf else f'real-time factor {rtf:.2f} < {lim:.2f}')
     if m.get('hold_lidar_outage', 0) or m.get('hold_watchdog', 0):
         bad.append(f"holds: lidar_outage {m.get('hold_lidar_outage', 0)}, watchdog {m.get('hold_watchdog', 0)}")
     return bad
@@ -150,6 +161,8 @@ for inc in (0.0, 6.0):
                 m['rtf'] = rtf
                 bad = health(m, rtf)
                 json.dump(m, open(jf, 'w'))
+            if not bad:
+                rtf_hist.setdefault(m['incline'], []).append(rtf)
             if bad:
                 n = retries_inc(tag)
                 if n > a.max_retries:

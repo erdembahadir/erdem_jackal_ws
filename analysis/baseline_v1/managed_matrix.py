@@ -65,6 +65,17 @@ def stop_sim(p):
             except ProcessLookupError:
                 pass
     time.sleep(5)
+    # a SIGKILLed Fast DDS participant leaves its shared-memory segments in /dev/shm; they pile up (172 after ~45 sessions) and made
+    # discovery flaky.  Remove the ones no process uses.
+    shm = '/dev/shm'
+    for name in os.listdir(shm):
+        path = os.path.join(shm, name)
+        if (len(name) in range(12, 17) and all(c in '0123456789abcdef' for c in name)) or 'fastrtps' in name:
+            if subprocess.run(['fuser', '-s', path], capture_output=True).returncode != 0:
+                try:
+                    os.remove(path)
+                except OSError:
+                    pass
 
 
 session = 0
