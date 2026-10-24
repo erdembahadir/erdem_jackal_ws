@@ -16,7 +16,7 @@ from launch.actions import DeclareLaunchArgument, GroupAction, IncludeLaunchDesc
 from launch.actions import SetEnvironmentVariable
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import LaunchConfiguration
+from launch.substitutions import EnvironmentVariable, LaunchConfiguration
 from launch_ros.actions import Node, PushRosNamespace
 
 from erdem_treadmill_description.treadmill_model import write_model
@@ -98,7 +98,7 @@ def launch_setup(context):
 
     # the sim is isolated from the network (and from the real robot's domain 0 / zenoh setup); same values as the sim_mode alias
     sim_env = [SetEnvironmentVariable('ROS_AUTOMATIC_DISCOVERY_RANGE', 'LOCALHOST'),
-               SetEnvironmentVariable('ROS_DOMAIN_ID', '42')]
+               SetEnvironmentVariable('ROS_DOMAIN_ID', EnvironmentVariable('ERDEM_SIM_DOMAIN', default_value='42'))]   # always 42 unless a parallel runner instance sets ERDEM_SIM_DOMAIN
 
     actions = sim_env + gpu_env + [
         SetEnvironmentVariable('GZ_SIM_RESOURCE_PATH', resource_path),

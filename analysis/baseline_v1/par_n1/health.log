@@ -1,0 +1,4 @@
+2026-10-24 11:50:21 matrix manager: 1 instance(s), domains 50..50, restart every 30 runs, out /home/erdem/erdem_jackal_ws/analysis/baseline_v1/par_n1
+2026-10-24 11:50:46 [inst0] sim session 1 up (domain 50, pid 135065, 24 s)
+2026-10-24 11:55:28 [inst0] complete after 1 sim session(s)
+2026-10-24 11:55:28 finished in 306 s wall, 6 run files, complete
