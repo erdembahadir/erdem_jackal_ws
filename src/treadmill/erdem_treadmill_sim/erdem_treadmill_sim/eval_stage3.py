@@ -161,7 +161,10 @@ class Runner3(Harness):
         name, v0, v1, inc, kind = scen
         tag = f'{name}_{ctrl}_{source}_r{rep}'
         self.recording = False
-        self.use_input('/treadmill/estimate' if source == 'estimate' else '/treadmill/oracle_estimate')
+        # setup (belt ramp-down, teleport, wait, EKF reset) runs on the oracle input: with FF_ONLY on the estimate the stale belt-speed estimate of
+        # the previous run kept driving the robot forward (+56-67 mm at the start of v1 / v1.1 FF_ONLY estimate runs).  The run's own input is
+        # selected only once the robot stands at x0 and the estimate is valid.
+        self.use_input('/treadmill/oracle_estimate')
         self.call(self.set_ctrl, SetController.Request(name=ctrl))
         self.call(self.ctrl_reset)
         self.set_speed(0.0)
@@ -174,7 +177,14 @@ class Runner3(Harness):
         while abs(self.est_msg.x - self.x0) > 0.03 and self.now() - t_chk < 3.0:      # a pre-reset estimate may still be the latest message
             self.wait_sim(0.1)
         if abs(self.est_msg.x - self.x0) > 0.03:
-            raise RuntimeError(f'estimate x = {self.est_msg.x:.3f} m after placing the robot at x0 = {self.x0:.3f} m: reference taught elsewhere')
+            g = self.gt.latest(ROBOT)
+            raise RuntimeError(f'estimate x = {self.est_msg.x:.3f} m (ground truth {g[1][0]:.3f} m, lidar age {self.est_msg.lidar_age:.2f} s, icp fitness '
+                               f'{self.est_msg.icp_fitness:.3f}) after placing the robot at x0 = {self.x0:.3f} m: reference taught elsewhere')
+        g = self.gt.latest(ROBOT)
+        if abs(g[1][0] - self.x0) > 0.03:
+            raise RuntimeError(f'robot at x = {g[1][0]:.3f} m after setup, x0 = {self.x0:.3f} m')
+        self.use_input('/treadmill/estimate' if source == 'estimate' else '/treadmill/oracle_estimate')
+        self.call(self.ctrl_reset)
         # release the supervisor only now: a reset before the teleport would re-trigger |x| > limit on the stale pose
         self.call(self.sup_reset)
         self.wait_sim(0.5)
