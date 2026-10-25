@@ -1,0 +1,20 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>erdem_treadmill_tools</name>
+  <version>0.1.0</version>
+  <description>Operator tools for the treadmill (keyboard belt control). Not an input of the estimator or controller.</description>
+  <maintainer email="erdembahadirr@gmail.com">erdem</maintainer>
+  <license>Apache-2.0</license>
+
+  <buildtool_depend>ament_python</buildtool_depend>
+
+  <exec_depend>erdem_treadmill_msgs</exec_depend>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+
+  <test_depend>python3-pytest</test_depend>
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>
