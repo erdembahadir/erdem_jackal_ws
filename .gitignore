@@ -12,3 +12,4 @@ analysis/stage3b/probes/
 # full-rate recordings stay out of git (Stage 3c on): they live in ~/erdem_jackal_data/<stage>/; per-run json, tables and plots are committed
 *.npz
 analysis/baseline_v1/**/csv/*.csv
+.venv_ftms/

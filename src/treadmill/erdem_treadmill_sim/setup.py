@@ -31,6 +31,7 @@ setup(
             'treadmill_tf = erdem_treadmill_sim.treadmill_tf:main',
             'treadmill_viz = erdem_treadmill_sim.treadmill_viz:main',
             'belt_stripes = erdem_treadmill_sim.belt_stripes:main',
+            'sim_kill = erdem_treadmill_sim.sim_processes:main',
             'gz_lidar_points = erdem_treadmill_sim.gz_lidar_points:main',
             'sim_wheel_noise = erdem_treadmill_sim.sim_wheel_noise:main',
             'eval_stage2 = erdem_treadmill_sim.eval_stage2:main',

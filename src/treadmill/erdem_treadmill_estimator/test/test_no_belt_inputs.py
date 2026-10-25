@@ -10,12 +10,14 @@ PACKAGE_GLOBS = ('erdem_treadmill_estimator', 'erdem_treadmill_control')   # est
 FORBIDDEN = [
     r'/treadmill/state', r'/treadmill/cmd_speed', r'/treadmill/cmd_incline', r'/treadmill/gz/',
     r'\bTreadmillState\b', r'treadmill_state', r'ftms', r'FTMS',
+    r'/treadmill/cmd_(?!vel_raw\b)',                # any belt command topic, also future ones (cmd_vel_raw is the controller output)
+    r'(?i)fitness_?machine', r'(?i)2ACD', r'(?i)2AD[3-9A-F](?![0-9A-F])', r'\bbleak\b',   # FTMS (BLE treadmill) in any form
 ]
 # every /treadmill/<topic> an estimator or controller package may mention (all others are forbidden)
 ALLOWED_TOPICS = {
     'estimate', 'lidar_pose', 'reference_cloud', 'icp_source',            # estimator
     'cmd_vel_raw', 'control_debug', 'supervisor_status', 'supervisor_event', 'estop_request',  # controller / supervisor
-    'controller',                                                                         # controller engage service / mode
+    'controller/engage', 'controller/status',                                             # controller engage service / mode
     'lidar_rejects',                                                                     # EKF reject log
 }
 EXTENSIONS = ('.cpp', '.hpp', '.h', '.py', '.yaml', '.yml', '.launch', '.xml', '.txt', '.cmake')
@@ -48,7 +50,7 @@ def test_no_external_belt_speed_input(path):
 @pytest.mark.parametrize('path', list(package_files()))
 def test_only_allowed_treadmill_topics(path):
     text = open(path, encoding='utf-8', errors='ignore').read()
-    for name in re.findall(r'/treadmill/([A-Za-z_]+)', text):
+    for name in re.findall(r'/treadmill/([A-Za-z_]+(?:/[A-Za-z_]+)*)', text):
         assert name in ALLOWED_TOPICS, f'{path} uses /treadmill/{name}, which is not an allowed topic'
 
 

@@ -69,7 +69,14 @@ public:
     target_.yaw = declare_parameter("target_yaw", 0.0);
     capture_scans_ = declare_parameter("capture_scans", 20);
     display_z_ = declare_parameter("base_height", 0.0);   // [m] only shifts the published clouds (RViz) to the treadmill frame on the belt surface
-    min_ref_points_ = declare_parameter("min_reference_points", 500);   // fewer = the scans do not agree (robot or belt moving)
+    min_ref_points_ = declare_parameter("min_reference_points", 500);
+    // the reference is only taught while the robot stands still relative to the LAB, decided from onboard signals only:
+    // scan-to-scan registration of the capture scans against the first one (a belt carries a robot whose wheels are
+    // still: wheel odometry cannot tell) plus a quiet IMU.  No treadmill / belt data is used.
+    still_trans_ = declare_parameter("still_max_translation", 0.02);    // [m]   scan i vs first capture scan (sim noise ~3 mm; a running belt: >= 0.28 m/s)
+    still_yaw_ = declare_parameter("still_max_yaw", 0.01);              // [rad]
+    still_gyro_ = declare_parameter("still_max_gyro", 0.05);            // [rad/s] |angular velocity|
+    still_acc_ = declare_parameter("still_max_accel_dev", 0.3);         // [m/s^2] | |a| - mean |a| |   // fewer = the scans do not agree (robot or belt moving)
     reference_file_ = expand(declare_parameter<std::string>("reference_file", "~/.ros/treadmill_reference.pcd"));
     auto_capture_delay_ = declare_parameter("auto_capture_delay", -1.0);
     use_est_guess_ = declare_parameter("use_estimate_guess", true);
@@ -155,6 +162,11 @@ private:
     if (a.norm() < 1.0) return;
     const double t = rclcpp::Time(m.header.stamp).seconds();
     std::lock_guard<std::mutex> l(mtx_);
+    if (capturing_) {
+      const Vec3 w(m.angular_velocity.x, m.angular_velocity.y, m.angular_velocity.z);
+      imu_max_gyro_ = std::max(imu_max_gyro_, w.norm());
+      imu_acc_.push_back(a.norm());
+    }
     if (!have_g_) {
       g_ = a;
       have_g_ = true;
@@ -221,6 +233,7 @@ private:
           (q.head<2>().array() < roi_max_.head<2>().array()).all())
           tm.push_back(q);
       }
+      check_still(pts);
       builder_->add_scan(tm);
       if (builder_->scans() >= capture_scans_) finish_capture();
       return;
@@ -317,8 +330,81 @@ private:
   }
 
   // ---- reference capture / storage
+  // Motion during the capture from consecutive scans (scan-to-scan registration in the base_link-levelled frame); the
+  // scan-to-scan motions are chained, so still_max_* is the largest displacement from the first capture scan.
+  void check_still(const std::vector<Vec3> & pts)
+  {
+    auto src = erdem::make_source(pts, 0.05, knn_src_, Vec3::Zero());
+    if (still_ref_.ready()) {
+      const auto r = erdem::register_3dof(*src, still_ref_, erdem::Pose2{}, icp_);
+      if (!r.converged) {
+        still_failed_++;
+      } else {
+        const double c = std::cos(still_cum_.yaw), s = std::sin(still_cum_.yaw);
+        still_cum_.x += c * r.pose.x - s * r.pose.y;
+        still_cum_.y += s * r.pose.x + c * r.pose.y;
+        still_cum_.yaw = erdem::wrap_angle(still_cum_.yaw + r.pose.yaw);
+        still_max_t_ = std::max(still_max_t_, std::hypot(still_cum_.x, still_cum_.y));
+        still_max_yaw_ = std::max(still_max_yaw_, std::abs(still_cum_.yaw));
+      }
+    }
+    still_ref_.cloud = src;
+    still_ref_.tree = std::make_shared<erdem::Tree>(src);
+  }
+
+  // empty = the robot stood still during the capture, otherwise why not
+  std::string still_violation()
+  {
+    char buf[200];
+    if (still_failed_ > capture_scans_ / 4) {
+      std::snprintf(buf, sizeof buf, "scan-to-scan registration failed on %d capture scans (robot moving relative to "
+        "the lab?; motion seen on the others: %.0f mm)", still_failed_, 1e3 * still_max_t_);
+      return buf;
+    }
+    if (still_max_t_ > still_trans_ || still_max_yaw_ > still_yaw_) {
+      std::snprintf(buf, sizeof buf, "robot moved relative to the lab during the capture (lidar: %.1f mm, %.2f deg; "
+        "limits %.1f mm, %.2f deg)", 1e3 * still_max_t_, still_max_yaw_ * 180.0 / M_PI, 1e3 * still_trans_,
+        still_yaw_ * 180.0 / M_PI);
+      return buf;
+    }
+    std::lock_guard<std::mutex> l(mtx_);
+    double mean = 0.0, dev = 0.0;
+    for (double v : imu_acc_) mean += v;
+    if (!imu_acc_.empty()) mean /= imu_acc_.size();
+    for (double v : imu_acc_) dev = std::max(dev, std::abs(v - mean));
+    if (imu_max_gyro_ > still_gyro_ || dev > still_acc_) {
+      std::snprintf(buf, sizeof buf, "IMU not quiet during the capture (gyro %.3f rad/s, accel deviation %.2f m/s^2)",
+        imu_max_gyro_, dev);
+      return buf;
+    }
+    return "";
+  }
+
+  void reject_capture(const std::string & why)
+  {
+    RCLCPP_ERROR(get_logger(), "reference rejected: %s. Previous reference kept.", why.c_str());
+    capturing_ = false;
+    auto_done_ = false;          // an automatic capture tries again
+    {
+      std::lock_guard<std::mutex> l(cv_mtx_);
+      capture_ok_ = false;
+      capture_msg_ = "reference rejected: " + why + "; previous reference kept";
+      done_ = true;
+    }
+    cv_.notify_all();
+  }
+
   void start_capture()
   {
+    still_ref_ = erdem::Reference();
+    still_max_t_ = still_max_yaw_ = 0.0;
+    still_cum_ = erdem::Pose2{};
+    still_failed_ = 0;
+    {
+      std::lock_guard<std::mutex> l(mtx_);
+      imu_max_gyro_ = 0.0;
+      imu_acc_.clear();
+    }
     builder_ = std::make_unique<erdem::ReferenceBuilder>(ref_voxel_);
     done_ = false;
     capturing_ = true;
@@ -329,18 +415,15 @@ private:
   void finish_capture()
   {
     auto pts = builder_->build(persist_);
+    const std::string still = still_violation();
+    if (!still.empty()) {
+      reject_capture(still);
+      return;
+    }
     if (static_cast<int>(pts.size()) < min_ref_points_) {
       // scans of a moving robot do not agree: keep the previous reference
-      RCLCPP_ERROR(get_logger(), "reference rejected: only %zu points (minimum %d); the scans do not agree "
-        "(robot or belt moving during the capture?). Previous reference kept.", pts.size(), min_ref_points_);
-      capturing_ = false;
-      auto_done_ = false;          // an automatic capture tries again
-      {
-        std::lock_guard<std::mutex> l(cv_mtx_);
-        capture_ok_ = false;
-        done_ = true;
-      }
-      cv_.notify_all();
+      reject_capture("only " + std::to_string(pts.size()) + " points (minimum " + std::to_string(min_ref_points_) +
+        "): the capture scans do not agree");
       return;
     }
     ref_ = erdem::make_reference(pts, knn_ref_);
@@ -348,8 +431,10 @@ private:
     pub_ref_->publish(cloud_msg(pts, now()));
     have_last_ = false;
     capturing_ = false;
-    RCLCPP_INFO(get_logger(), "reference captured: %zu points (voxel %.2f m, kept voxels seen in >= %.0f%% of %d scans)",
-      pts.size(), ref_voxel_, 100 * persist_, builder_->scans());
+    RCLCPP_INFO(get_logger(), "reference captured: %zu points (voxel %.2f m, kept voxels seen in >= %.0f%% of %d scans; "
+      "still: lidar %.1f mm / %.2f deg, gyro max %.3f rad/s)",
+      pts.size(), ref_voxel_, 100 * persist_, builder_->scans(), 1e3 * still_max_t_, still_max_yaw_ * 180.0 / M_PI,
+      imu_max_gyro_);
     {
       std::lock_guard<std::mutex> l(cv_mtx_);
       capture_ok_ = true;
@@ -369,8 +454,7 @@ private:
       return;
     }
     res.success = capture_ok_;
-    res.message = capture_ok_ ? "reference captured, saved to " + reference_file_ :
-      "reference rejected: the capture scans do not agree (robot or belt moving?), previous reference kept";
+    res.message = capture_ok_ ? "reference captured, saved to " + reference_file_ : capture_msg_;
   }
 
   // Clock jump: a held estimate stamp is meaningless afterwards.  Backward: also restart the auto-capture delay.
@@ -450,6 +534,13 @@ private:
   bool done_ = false, auto_done_ = false, capture_ok_ = false;
   int min_ref_points_ = 500;
   double display_z_ = 0.0;
+  double still_trans_, still_yaw_, still_gyro_, still_acc_;
+  erdem::Reference still_ref_;
+  erdem::Pose2 still_cum_;
+  double still_max_t_ = 0.0, still_max_yaw_ = 0.0, imu_max_gyro_ = 0.0;
+  int still_failed_ = 0;
+  std::vector<double> imu_acc_;
+  std::string capture_msg_;
   std::atomic<bool> capturing_{false};
   std::optional<rclcpp::Time> first_scan_;
   std::unique_ptr<erdem::ReferenceBuilder> builder_;

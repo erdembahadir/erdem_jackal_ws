@@ -9,6 +9,8 @@ Clearpath Jackal on the belt. No real robot involved.
 | `erdem_treadmill_msgs` | `TreadmillState`, `LidarPose`, `TreadmillEstimate` messages |
 | `erdem_treadmill_control` | Stage 3: controllers (pluginlib: FF_ONLY, PID) and safety supervisor, see its README |
 | `erdem_treadmill_estimator` | Stage 2: lidar teach-and-hold localizer + EKF (C++), pose in the treadmill frame and belt speed |
+| `erdem_treadmill_tools` | operator tools: keyboard belt, station keeping console, sysid, bag2csv, Recording B (see its README) |
+| `erdem_treadmill_ftms` | read-only FTMS logger of the real treadmill (Bluetooth), belt acceleration helper |
 | `erdem_treadmill_sim` | `treadmill_interface` node, `worlds/lab_treadmill.sdf`, launch file, Jackal config, verification tool |
 
 ## Project framing
@@ -23,8 +25,11 @@ external belt-speed source (treadmill FTMS/Bluetooth, the console, or Gazebo's c
 used **only as evaluation ground truth** and must never be an input to the estimator or to any controller.
 Enforced in code: `erdem_treadmill_estimator/test/test_no_belt_inputs.py` fails if an estimator or controller
 package (`erdem_treadmill_estimator*`, `erdem_treadmill_control*`) mentions `/treadmill/state`, `/treadmill/cmd_speed`,
-`/treadmill/cmd_incline`, `/treadmill/gz/` or `TreadmillState`. Run it with `colcon test --packages-select
-erdem_treadmill_estimator` (or `pytest` on the file). The evaluation tools in `erdem_treadmill_sim` may read them.
+`/treadmill/cmd_incline`, any other `/treadmill/cmd_*`, `/treadmill/gz/`, `TreadmillState` or FTMS (names, UUIDs 0x2ACD / 0x2AD3-0x2ADF, bleak).
+Run it with `colcon test --packages-select erdem_treadmill_estimator` (or `pytest` on the file). A runtime check
+(`erdem_treadmill_control/test/test_no_belt_subscriptions.py`) starts the localizer, EKF, controller and supervisor with their configuration and
+fails if any of them subscribes to such a topic or type. The evaluation tools in `erdem_treadmill_sim`, the operator tools in
+`erdem_treadmill_tools` and the FTMS logger (`erdem_treadmill_ftms`, publishes `/treadmill/state` from the real treadmill) may use them.
 
 **Experiment protocol.** Capture the lidar reference with the belt stopped and the robot at rest on the target
 pose (the scene does not depend on the belt, and a robot cannot hold a position on the moving belt before a

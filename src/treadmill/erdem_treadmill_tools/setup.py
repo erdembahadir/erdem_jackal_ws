@@ -21,6 +21,9 @@ setup(
         'console_scripts': [
             'keyboard_belt = erdem_treadmill_tools.keyboard_belt:main',
             'station_keeping_console = erdem_treadmill_tools.station_keeping_console:main',
+            'sysid = erdem_treadmill_tools.sysid:main',
+            'bag2csv = erdem_treadmill_tools.bag2csv:main',
+            'record_b = erdem_treadmill_tools.record_b:main',
         ],
     },
 )

@@ -38,8 +38,10 @@ source ~/erdem_jackal_ws/install/setup.bash && sim_mode && ros2 run teleop_twist
 Workflow:
 1. With the belt stopped the robot stands at x0 (`x:=0.03`). Drive it with the teleop terminal if you want to move it (teleop_twist_keyboard
    keeps repeating the last command: press `k` to stop). Put it back at x0 (y = 0, facing the console), then close the teleop terminal.
-2. Console: `r` captures the lidar reference and resets the estimator (about 3 s). It is refused while the belt runs, the robot moves or the
-   controller is engaged. The status line says why the estimate is invalid until then.
+2. Console: `r` captures the lidar reference and resets the estimator (about 3 s). Two independent checks: the console (an operator tool) refuses
+   while `/treadmill/state` shows the belt running, the wheel odometry shows the robot moving or the controller is engaged; the localizer itself
+   rejects a capture during which the robot moved relative to the lab, from onboard signals only (consecutive scans registered to each other:
+   > 20 mm or > 0.57 deg; IMU not quiet), because a belt carries a robot whose wheels are still. The status line says why the estimate is invalid.
 3. Console: `e` engages (refused with the reason unless the estimate is valid and the robot is within 0.15 m in x, 0.08 m in y and 0.35 rad in yaw
    of x0). Bumpless start: integrators reset, the output starts from the current wheel speed and the feedback is rate limited for 0.5 s.
 4. Belt terminal: `3` (0.5 m/s), PgUp, Up, Up (0.8), `1` (0.3), space (0).
@@ -79,6 +81,59 @@ active; a reference built from inconsistent scans is rejected). The stripes are 
 
 **Frames.** The treadmill frame lies on the belt surface (0 % incline), +x toward the console; the robot (`base_link`) is 0.0635 m above it
 (`base_height` in `estimator.yaml`, applied to the TF only: the estimate and the controller stay 3-DoF).
+
+## Simulator hygiene
+
+`ros2 run erdem_treadmill_sim sim_kill` stops our simulator and all its ROS nodes (every ROS / Gazebo process with `ROS_DOMAIN_ID=42`, plus a
+`gz sim` server of our world), removes Fast DDS shared-memory segments that no process uses and prints what is left (`--list` only lists,
+`--domain N` for another domain). Shells and terminals are never touched. `sim.launch.py` refuses to start when another of our sims is already
+running in the same ROS domain (it names the pids and points to `sim_kill`).
+
+## System identification (robot and simulator): `sysid`
+
+Real J100 topics (namespace `j100_0948`; the sim uses `j100_0000` with the same names):
+
+| what | topic | type |
+|---|---|---|
+| velocity command, lowest twist_mux priority (1) | `/<ns>/cmd_vel` | `geometry_msgs/TwistStamped` |
+| teleop inputs (override the above) | `/<ns>/joy_teleop/cmd_vel` (10), `/<ns>/twist_marker_server/cmd_vel` (8), `/<ns>/rc_teleop/cmd_vel` (12) | `TwistStamped` |
+| twist_mux output to the platform | `/<ns>/platform/cmd_vel` | `TwistStamped` |
+| wheel states | `/<ns>/platform/joint_states` (front/rear left/right wheel joints) | `sensor_msgs/JointState` |
+| IMU (Jackal, 50 Hz) / ZED IMU | `/<ns>/sensors/imu_0/data` / `/<ns>/sensors/camera_0/imu/data` | `sensor_msgs/Imu` |
+| odometry (wheels / wheels + IMU EKF) | `/<ns>/platform/odom` / `/<ns>/platform/odom/filtered` | `nav_msgs/Odometry` |
+| battery (BMS) | `/<ns>/platform/bms/state` (Clearpath standard name; not simulated; check with `ros2 topic list \| grep bms` on the robot) | `sensor_msgs/BatteryState` |
+
+Profiles (`-p profile:=...`, all start and end at zero):
+
+| profile | content | duration | expected travel |
+|---|---|---|---|
+| `linear_steps` | 0 -> +v -> 0 -> -v -> 0 for v = 0.1, 0.2, 0.3, 0.5 m/s, 2 s each | 33 s | max 1.0 m from the start, returns |
+| `angular_steps` | +0.3, -0.3, +0.6, -0.6 rad/s for 1.5 s, 2 s rest between | 15 s | in place, heading 0 .. +52 deg, returns |
+| `sine_sweep` | log chirp 0.1 -> 3 Hz, amplitude 0.05 around 0.2 m/s (`sweep_mean`, `sweep_amp`, `sweep_duration` 20 s) | 26 s | **4.5 m straight ahead** (10 s: 2.5 m) |
+| `yaw_osc` | heading +-10 deg at 0.5 Hz (faded in and out), no full turns | 12 s | in place |
+
+    ros2 run erdem_treadmill_tools sysid --ros-args -p profile:=linear_steps -p dry_run:=true    # print profile + expected travel
+    ros2 run erdem_treadmill_tools sysid --ros-args -p profile:=linear_steps                      # robot, j100_0948
+    ros2 run erdem_treadmill_tools sysid --ros-args -p namespace:=j100_0000 -p profile:=yaw_osc -p battery_override:=true   # sim
+
+Safety: hard caps |v| <= 0.5 m/s and |w| <= 0.8 rad/s (`max_v` / `max_w` can only lower them; a profile that needs more is refused, never
+clipped); dry run; 5 s countdown; any key (in a terminal) or Ctrl-C / SIGTERM aborts and sends zero twists; dead-man: the command is streamed
+at 50 Hz on the lowest twist_mux input, if the tool dies the mux input times out after 0.5 s and the platform brakes; any teleop overrides it.
+Battery from the BMS at start, refused below `min_battery` (0.5) or when unknown, unless `battery_override:=true`.
+Bag: `~/erdem_jackal_data/bags/sysid_<profile>_<timestamp>/` with the command, mux output, teleop input, joint states, both IMUs, both
+odometries, BMS, tf, tf_static and `sysid/info` (profile parameters, battery).
+
+Analysis: `ros2 run erdem_treadmill_tools bag2csv <bag>` -> `<bag>/csv/*.csv` and `sysid.csv` (50 Hz: t, v_cmd, w_cmd, v_wheel, w_wheel, w_imu,
+v_odom, w_odom; one clock: the bag receive time). Then in MATLAB `~/treadmill_matlab/sysid/fit_actuator.m` (first order + dead time per
+channel: tau_m, T, DC gain, fit %).
+
+## Recording B (robot, stopped belt): `record_b`
+
+    ros2 run erdem_treadmill_tools record_b                 # robot; sim: --ros-args -p namespace:=j100_0000 -p scale:=0.1
+
+Five holds, the operator moves the robot by hand in between and presses Enter: static at the tape mark 60 s, +2 cm lateral 30 s, back at the
+mark 20 s, +5 cm longitudinal 30 s, back 20 s. Events on `/<ns>/recording_b/event` in the same bag; lidar, both IMUs, joint states, odometry,
+tf and `/treadmill/state` (if the FTMS logger runs; evaluation only). ~5.3 GB; it refuses to start without 1.5x that free.
 
 ## Keyboard belt control (simulation)
 

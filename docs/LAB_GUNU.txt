@@ -1,0 +1,177 @@
+LAB GÜNÜ KONTROL LİSTESİ (Jackal j100_0948 + koşu bandı)
+=========================================================
+İngilizce aslı: docs/LAB_DAY.md (aynı adımlar, aynı komutlar).
+
+ROBOT KURALLARI (tüm adımlar)
+- Robotta yalnızca ~/erdem_jackal_ws, ~/erdem_jackal_data ve ~/CHANGES_BY_ERDEM.md değiştirilir.
+  apt / pip yok; /etc/clearpath, robot.yaml, ~/colcon_ws, ~/jackal_*, ~/maps, ~/bags'e dokunma.
+- Kayıtlar ~/erdem_jackal_data/bags/ altına, ROS logları ~/erdem_jackal_data/ros_log altına.
+- Robottaki her değişikliği ~/CHANGES_BY_ERDEM.md dosyasına not et.
+- Bant verisi kuralı: /treadmill/state (FTMS) sadece değerlendirme içindir; robotun kestiricisi ve
+  kontrolcüsü onu ASLA okumaz (guard testleri).
+
+GÜVENLİK (tüm adımlar)
+- Robotun yanındaki kişinin elinin altında donanım e-stop'u, her zaman.
+- Robot veya bant hareket ederken bant üzerinde kimse yok.
+- Koşu bandı sadece kendi konsolundan kullanılır (FTMS logger banda hiçbir şey yazmaz).
+- Wi-Fi'de robot son komutu 0.5 s'ye kadar uygular (twist_mux zaman aşımı): sadece düşük hızlar.
+
+---------------------------------------------------------
+0. ORTAM
+---------------------------------------------------------
+PC terminali (robotun zenoh router'ı; bugünkü ağın adresini seç):
+
+    export ROBOT_IP=192.168.1.4        # lab Wi-Fi; robotun kendi AP'si: 192.168.131.1; telefon hotspot: 172.20.10.6
+    source /opt/ros/jazzy/setup.bash && source ~/erdem_jackal_ws/install/setup.bash
+    export RMW_IMPLEMENTATION=rmw_zenoh_cpp ROS_DOMAIN_ID=0
+    export ZENOH_CONFIG_OVERRIDE="mode=\"client\";connect/endpoints=[\"tcp/$ROBOT_IP:7447\"]"
+
+Robot terminalleri: tek tmux oturumu, her araç için bir pencere (Wi-Fi koparsa hiçbir şey ölmez):
+
+    ssh robot@$ROBOT_IP
+    tmux new -s erdem                  # sonra: tmux attach -t erdem ; yeni pencere: Ctrl-b c ; geçiş: Ctrl-b n / Ctrl-b <numara>
+    # her robot penceresinde:
+    source /etc/clearpath/setup.bash && source ~/erdem_jackal_ws/install/setup.bash && export ROS_LOG_DIR=~/erdem_jackal_data/ros_log
+
+Bugün PC'de simülasyon yok. Kontrol: "ros2 run erdem_treadmill_sim sim_kill --list" hiçbir şey yazmamalı.
+
+---------------------------------------------------------
+PAKETLERİ ROBOTA SENKRONLA VE DERLE (1. adımdan önce, ~10 dk)
+---------------------------------------------------------
+PC'den; önce deneme (-n), sonra gerçek. Asla --delete yok, asla src/third_party'ye yazma (FAST-LIO sadece robotta):
+
+    cd ~/erdem_jackal_ws
+    rsync -avn --exclude=build/ --exclude=install/ --exclude=log/ --exclude=src/third_party/ --exclude=.venv_ftms/ --exclude=.git/ \
+          --exclude=__pycache__/ ./ robot@$ROBOT_IP:erdem_jackal_ws/          # listeye bak, sonra -n olmadan tekrarla
+    # small_gicp (kestirici için gerekli) sadece robotta yoksa:
+    ssh robot@$ROBOT_IP 'ls ~/erdem_jackal_ws/src/third_party/small_gicp >/dev/null && echo present' || \
+      rsync -av src/third_party/small_gicp/ robot@$ROBOT_IP:erdem_jackal_ws/src/third_party/small_gicp/
+
+Robotta (tmux penceresi "build"):
+
+    cd ~/erdem_jackal_ws && source /etc/clearpath/setup.bash && export ROS_LOG_DIR=~/erdem_jackal_data/ros_log
+    nice -n 19 colcon build --packages-select erdem_treadmill_msgs erdem_treadmill_estimator erdem_treadmill_tools --parallel-workers 2
+    echo "$(date): synced + built erdem_treadmill_msgs/estimator/tools in ~/erdem_jackal_ws" >> ~/CHANGES_BY_ERDEM.md
+
+Kontrol: "ros2 pkg executables erdem_treadmill_tools" içinde sysid, record_b, bag2csv olmalı.
+
+---------------------------------------------------------
+1. ŞARJ, AĞ, SENSÖRLER (~30 dk, şarj daha uzun)
+---------------------------------------------------------
+- Batarya: her şeyden önce şarj et. Sysid için >= %50 gerekli (araç altında reddeder).
+- Ağ: ping -c 5 $ROBOT_IP   (genelde < 20 ms; Wi-Fi'de > 200 ms sıçramalar olur).
+- Sensörler (PC, yukarıdaki zenoh ortamı), parantezdeki hızlar beklenir:
+
+      ros2 topic hz /j100_0948/sensors/lidar3d_0/points      # ~10 Hz
+      ros2 topic hz /j100_0948/sensors/imu_0/data             # ~50 Hz
+      ros2 topic hz /j100_0948/sensors/camera_0/imu/data      # ZED IMU (FAST-LIO girişi)
+      ros2 topic hz /j100_0948/platform/joint_states          # tekerlek durumları
+      ros2 topic list | grep -i bms                           # BMS topic adı (beklenen platform/bms/state)
+      ros2 topic echo --once /j100_0948/platform/bms/state | grep -E "percentage|voltage"
+
+  BMS topic adı farklıysa: sysid --ros-args -r /j100_0948/platform/bms/state:=<gerçek ad> ve not et.
+- Robotta disk: df -h ~/erdem_jackal_data  (lidar kayıtları ~2 GB/dk; 3. ve 6. adım için ~25 GB boş yer).
+
+---------------------------------------------------------
+2. x0'I BANDIN YAN RAYINA BANTLA İŞARETLE (~10 dk)
+---------------------------------------------------------
+x0 = bant merkezinden konsola doğru +0.03 m (control.yaml setpoint.x = estimator.yaml target_x).
+Bant merkezinden ölç (1.40 m bandın yarısı: arka bant ucundan 0.70 m), konsola doğru 3 cm ekle ve yan raya o noktaya bant yapıştır.
+Robotun merkez çizgisini de işaretle (robotun yanına, base_link x hizasına bant). Teach-and-hold referansı yalnızca bu
+yerleştirme kadar doğrudur: 1 cm yerleştirme hatası = 1 cm setpoint hatası. Arka uçta y = 0'ı (bant merkez çizgisi) da işaretle.
+
+---------------------------------------------------------
+3. FAST-LIO2 İLE TÜM LAB TARAMASI (~30-40 dk)
+---------------------------------------------------------
+Robot (tmux penceresi "map"), ham kaydı alır ve haritaları yazar (ayrıntı: src/mapping/erdem_jackal_mapping/README.md):
+
+    ros2 launch erdem_jackal_mapping mapping.launch.py mode:=live 2>&1 | tee ~/erdem_jackal_data/logs/live_$(date +%H%M%S).log
+
+PC: görüntüle (sabit çerçeve camera_init) ve klavye teleop ile yavaş sür (oklar, boşluk = dur, q = çık):
+
+    rviz2 -d ~/erdem_jackal_ws/src/mapping/erdem_jackal_mapping/rviz/mapping_live.rviz
+    ros2 run erdem_jackal_teleop keyboard_teleop --ros-args -p max_linear:=0.2 -p max_angular:=0.4
+
+Tüm lab'ı <= 0.2 m/s ile dolaş, başlangıç noktasında döngüyü kapat, koşu bandını ve ön duvarı birkaç taraftan gör.
+"map" penceresinde Ctrl-C ile durdur (haritalar çıkışta yazılır). Kontrol: ~/erdem_jackal_data/lab_map/<zaman>/map_3cm.pcd var;
+kalite notu (quality_note.py ... --loop) küçük bir döngü kapanma hatası gösteriyor.
+
+---------------------------------------------------------
+4. ZEMİNDE SYSID (~30 dk)
+---------------------------------------------------------
+Boş zemin: adımlar / yaw için robotun etrafında 2 m, sinüs taraması için 5 m DÜZ ŞERİT (veya -p sweep_duration:=10.0: 2.5 m).
+Robot (tmux penceresi "sysid"; gerçek terminal, herhangi bir tuş iptal eder):
+
+    ros2 run erdem_treadmill_tools sysid --ros-args -p profile:=linear_steps -p dry_run:=true     # beklenen yolu oku
+    ros2 run erdem_treadmill_tools sysid --ros-args -p profile:=linear_steps
+    ros2 run erdem_treadmill_tools sysid --ros-args -p profile:=angular_steps
+    ros2 run erdem_treadmill_tools sysid --ros-args -p profile:=yaw_osc
+    ros2 run erdem_treadmill_tools sysid --ros-args -p profile:=sine_sweep            # robotu şerit başına koyduktan sonra
+
+Her koşu: batarya yazılır (%50 altında reddedilir), 5 s geri sayım, herhangi bir tuş / Ctrl-C sıfır hız göndererek iptal eder.
+Joystick veya PC klavye teleop her an üstün gelir (twist_mux önceliği daha yüksek). Koşular arasında robotu başa geri getir (teleop).
+Her koşudan sonra kontrol: araç "profile done" ve bir bag yolu yazdı; "ros2 bag info <bag>" içinde cmd_vel, platform/cmd_vel,
+platform/joint_states, sensors/imu_0/data, odometri ve BMS mesajları var. Sonda linear_steps'i bir kez tekrarla (tekrarlanabilirlik).
+
+---------------------------------------------------------
+5. FTMS LOGGER, BANT ÇALIŞIYOR, ÜZERİNDE HİÇBİR ŞEY YOK (~15 dk)
+---------------------------------------------------------
+PC (Bluetooth açık; bantta kimse ve hiçbir şey yok). Sadece CSV (robot gerekmez):
+
+    $(ros2 pkg prefix erdem_treadmill_ftms)/lib/erdem_treadmill_ftms/ftms_logger.sh --no-ros
+
+Beklenen: "connected", hız ve eğim aralıkları, "subscribed", sonra her 10 s'de bildirim hızı (not al) ve son hız.
+Koşu bandı konsolunda: bandı başlat, hızı birkaç kez değiştir ve her birinde bekle (ör. 2 -> 5 -> 8 -> 3 -> 1 km/h, her biri ~15 s),
+sonra durdur. Logger'ı Ctrl-C ile kapat. Sonra:
+
+    ros2 run erdem_treadmill_ftms belt_accel ~/erdem_jackal_data/ftms/ftms_<zaman>.csv
+
+Medyan ivmelenme / yavaşlamayı not et (simülasyondaki rampa 0.5 m/s^2). "coarse" yazarsa o rampa için bildirim hızı düşük.
+6. adımda /treadmill/state'i robotun grafiğine de yayınlamak için: ftms_logger.sh --zenoh tcp/$ROBOT_IP:7447
+
+---------------------------------------------------------
+6. KAYIT B, BANT DURUK, ROBOT BANT İŞARETİNDE (~20 dk)
+---------------------------------------------------------
+Bant DURUK (konsol kapalı veya 0). Robotu bant üzerinde işarete koy (base_link işareti x0 bandında, merkez çizgisinde, yüzü konsola).
+Robot (tmux penceresi "recb"):
+
+    ros2 run erdem_treadmill_tools record_b
+
+Yönergeleri izle: duruk 60 s; 2 cm sola, 30 s; işarete geri, 20 s; konsola doğru 5 cm, 30 s; geri, 20 s.
+Robotu elle oynat, uzaklaş, sonra Enter. Bekleme sırasında robota ve banda kimse dokunmaz. ~5.3 GB.
+Kontrol: bag'de sensors/lidar3d_0/points (~10 Hz), sensors/imu_0/data, platform/joint_states ve 10 adet recording_b/event mesajı var.
+
+---------------------------------------------------------
+7. KAYIT B ÜZERİNDE robot_timing.sh (~15-30 dk, gözetimsiz)
+---------------------------------------------------------
+Robot (tmux penceresi "timing"); source_voxel 0.02 mi 0.03 mü kararını verir:
+
+    cd ~/erdem_jackal_ws && analysis/estimator_eval/robot_timing.sh ~/erdem_jackal_data/bags/recording_b_<zaman>
+
+Çıktı: analysis/estimator_eval/results/<bag>_robot.md (+ sysinfo, CPU logu). Karar (analysis/estimator_eval/results/summary.md):
+diğer robot süreçleri çalışırken robotta 0.02'nin gecikme p95'i < 50 ms ise 0.02 kalsın (100 ms tarama periyodunun yarısı);
+değilse 0.03 kullan (1.2 mm daha fazla bias, ~%45 daha az süre).
+
+---------------------------------------------------------
+8. VERİYİ PC'YE GERİ KOPYALA (~20 dk)
+---------------------------------------------------------
+PC:
+
+    rsync -av --progress robot@$ROBOT_IP:erdem_jackal_data/bags/ ~/erdem_jackal_data/bags/
+    rsync -av robot@$ROBOT_IP:erdem_jackal_data/lab_map/ ~/erdem_jackal_data/lab_map/
+    rsync -av robot@$ROBOT_IP:erdem_jackal_data/estimator_eval/ ~/erdem_jackal_data/estimator_eval/
+    rsync -av robot@$ROBOT_IP:erdem_jackal_ws/analysis/estimator_eval/results/ ~/erdem_jackal_ws/analysis/estimator_eval/results/
+
+Sonra PC'de sysid analizi:
+
+    for b in ~/erdem_jackal_data/bags/sysid_*; do ros2 run erdem_treadmill_tools bag2csv $b; done
+    cd ~/treadmill_matlab/sysid && matlab -batch "R = fit_actuator()"
+
+Kontrol: her sysid bag'i bir sysid.csv veriyor; uyum raporu her koşu için tau_m, T, K ve fit % listeliyor
+(simülasyon referansı: doğrusal tau_m 0.08 s, K 0.99).
+
+---------------------------------------------------------
+GÜN SONU
+---------------------------------------------------------
+Robot: her tmux penceresini Ctrl-C ile durdur, tmux kill-session -t erdem. Robot şarja.
+PC: ros2 run erdem_treadmill_sim sim_kill

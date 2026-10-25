@@ -21,6 +21,7 @@ from launch_ros.actions import Node, PushRosNamespace
 
 from erdem_treadmill_description.treadmill_model import write_model
 from erdem_treadmill_sim import clearpath_setup
+from erdem_treadmill_sim.sim_processes import running_sim, SIM_DOMAIN
 
 WORLD_NAME = 'lab_treadmill'
 NAMESPACE = 'j100_0000'
@@ -51,6 +52,12 @@ def _bool(context, name):
 
 
 def launch_setup(context):
+    # one sim per ROS domain: a second one would mix topics, TF and the gz world with the first
+    other = running_sim(SIM_DOMAIN)
+    if other:
+        raise RuntimeError(
+            f'another erdem_treadmill sim is already running in ROS domain {SIM_DOMAIN} '
+            f'(pid {", ".join(str(p) for p, _ in other[:5])}). Stop it first: ros2 run erdem_treadmill_sim sim_kill')
     sim = get_package_share_directory('erdem_treadmill_sim')
     desc = get_package_share_directory('erdem_treadmill_description')
     clearpath_gz = get_package_share_directory('clearpath_gz')
@@ -98,7 +105,7 @@ def launch_setup(context):
 
     # the sim is isolated from the network (and from the real robot's domain 0 / zenoh setup); same values as the sim_mode alias
     sim_env = [SetEnvironmentVariable('ROS_AUTOMATIC_DISCOVERY_RANGE', 'LOCALHOST'),
-               SetEnvironmentVariable('ROS_DOMAIN_ID', '42')]
+               SetEnvironmentVariable('ROS_DOMAIN_ID', SIM_DOMAIN)]
 
     actions = sim_env + gpu_env + [
         SetEnvironmentVariable('GZ_SIM_RESOURCE_PATH', resource_path),
