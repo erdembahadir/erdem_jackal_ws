@@ -68,6 +68,7 @@ public:
     target_.y = declare_parameter("target_y", 0.0);
     target_.yaw = declare_parameter("target_yaw", 0.0);
     capture_scans_ = declare_parameter("capture_scans", 20);
+    min_ref_points_ = declare_parameter("min_reference_points", 500);   // fewer = the scans do not agree (robot or belt moving)
     reference_file_ = expand(declare_parameter<std::string>("reference_file", "~/.ros/treadmill_reference.pcd"));
     auto_capture_delay_ = declare_parameter("auto_capture_delay", -1.0);
     use_est_guess_ = declare_parameter("use_estimate_guess", true);
@@ -327,6 +328,20 @@ private:
   void finish_capture()
   {
     auto pts = builder_->build(persist_);
+    if (static_cast<int>(pts.size()) < min_ref_points_) {
+      // scans of a moving robot do not agree: keep the previous reference
+      RCLCPP_ERROR(get_logger(), "reference rejected: only %zu points (minimum %d); the scans do not agree "
+        "(robot or belt moving during the capture?). Previous reference kept.", pts.size(), min_ref_points_);
+      capturing_ = false;
+      auto_done_ = false;          // an automatic capture tries again
+      {
+        std::lock_guard<std::mutex> l(cv_mtx_);
+        capture_ok_ = false;
+        done_ = true;
+      }
+      cv_.notify_all();
+      return;
+    }
     ref_ = erdem::make_reference(pts, knn_ref_);
     save_reference(pts);
     pub_ref_->publish(cloud_msg(pts, now()));
@@ -336,6 +351,7 @@ private:
       pts.size(), ref_voxel_, 100 * persist_, builder_->scans());
     {
       std::lock_guard<std::mutex> l(cv_mtx_);
+      capture_ok_ = true;
       done_ = true;
     }
     cv_.notify_all();
@@ -351,8 +367,9 @@ private:
       res.message = "timeout: no scans received";
       return;
     }
-    res.success = true;
-    res.message = "reference captured, saved to " + reference_file_;
+    res.success = capture_ok_;
+    res.message = capture_ok_ ? "reference captured, saved to " + reference_file_ :
+      "reference rejected: the capture scans do not agree (robot or belt moving?), previous reference kept";
   }
 
   // Clock jump: a held estimate stamp is meaningless afterwards.  Backward: also restart the auto-capture delay.
@@ -429,7 +446,8 @@ private:
   double g_t_ = 0;
   std::mutex mtx_, cv_mtx_;
   std::condition_variable cv_;
-  bool done_ = false, auto_done_ = false;
+  bool done_ = false, auto_done_ = false, capture_ok_ = false;
+  int min_ref_points_ = 500;
   std::atomic<bool> capturing_{false};
   std::optional<rclcpp::Time> first_scan_;
   std::unique_ptr<erdem::ReferenceBuilder> builder_;

@@ -20,6 +20,7 @@ setup(
     entry_points={
         'console_scripts': [
             'keyboard_belt = erdem_treadmill_tools.keyboard_belt:main',
+            'station_keeping_console = erdem_treadmill_tools.station_keeping_console:main',
         ],
     },
 )

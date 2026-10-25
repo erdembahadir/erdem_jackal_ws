@@ -29,6 +29,15 @@ which also checks this package).
   watchdog (no command for 0.2 s -> hold, then estop). It publishes nothing until the loop is closed
   (valid estimate + first controller command). It publishes `/treadmill/estop_request` and reads no belt-speed
   source; the sim's `treadmill_interface` stops the belt with its normal ramp when the request arrives.
+* **Engage / disengage.** The controller starts disengaged (no command; the supervisor only watches the position limits and
+  reports `monitor` on `/treadmill/supervisor_status`, an estop request still stops the belt and commands zero at the lowest
+  twist_mux priority). `/treadmill/controller/engage` (`std_srvs/SetBool`) engages: refused unless the estimate is valid, the
+  supervisor is not in hold/estop and the robot is within `engage.max_ex/max_ey/max_eyaw` (0.15 m, 0.08 m, 0.35 rad) of the
+  setpoint. Engage resets the integrators, uses the bumpless re-entry (rate-limited feedback) and the supervisor starts from the
+  current wheel speed. Mode on `/treadmill/controller/status` (`engaged` | `disengaged,<reason>`, latched, 2 Hz). Any message on
+  the teleop inputs of the robot's twist_mux (`<ns>/joy_teleop|twist_marker_server|rc_teleop/cmd_vel`, all above the controller's
+  priority 1) disengages. `engage_on_start:=true` (launch argument / parameter; `sim.launch.py control:=true` sets it) is the
+  one-step path of the experiment runner. Console: `erdem_treadmill_tools station_keeping_console`.
 * Launch: `ros2 launch erdem_treadmill_control control.launch.py` (parameters in `config/control.yaml`), or in
   the sim `sim.launch.py estimator:=true control:=true [controller:=pid|ff_only]`.
 * Test-only: the estimate source of both nodes can be switched at runtime with the parameter `estimate_topic`; the

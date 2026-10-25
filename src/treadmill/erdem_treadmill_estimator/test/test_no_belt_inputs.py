@@ -15,6 +15,7 @@ FORBIDDEN = [
 ALLOWED_TOPICS = {
     'estimate', 'lidar_pose', 'reference_cloud', 'icp_source',            # estimator
     'cmd_vel_raw', 'control_debug', 'supervisor_status', 'supervisor_event', 'estop_request',  # controller / supervisor
+    'controller',                                                                         # controller engage service / mode
     'lidar_rejects',                                                                     # EKF reject log
 }
 EXTENSIONS = ('.cpp', '.hpp', '.h', '.py', '.yaml', '.yml', '.launch', '.xml', '.txt', '.cmake')

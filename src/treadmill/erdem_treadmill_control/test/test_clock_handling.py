@@ -72,7 +72,7 @@ def harness():
     procs = []
     for exe in ('controller_node', 'safety_supervisor'):
         procs.append(subprocess.Popen(
-            [os.path.join(PREFIX, exe), '--ros-args', '-p', 'use_sim_time:=true'],
+            [os.path.join(PREFIX, exe), '--ros-args', '-p', 'use_sim_time:=true', '-p', 'engage_on_start:=true'],
             stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT))
     h.procs = procs
     time.sleep(1.5)

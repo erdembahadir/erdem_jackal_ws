@@ -177,7 +177,8 @@ def launch_setup(context):
                     PythonLaunchDescriptionSource(os.path.join(
                         get_package_share_directory('erdem_treadmill_control'), 'launch', 'control.launch.py')),
                     launch_arguments=[('robot_ns', NAMESPACE), ('use_sim_time', 'true'),
-                                      ('controller', LaunchConfiguration('controller'))]))
+                                      ('controller', LaunchConfiguration('controller')),
+                                      ('engage_on_start', 'true')]))
 
     # RViz: treadmill markers + deck TF, and RViz itself inside the robot namespace like
     # erdem_jackal_bringup/view_robot.launch.py (relative topics resolve to /<ns>/...)

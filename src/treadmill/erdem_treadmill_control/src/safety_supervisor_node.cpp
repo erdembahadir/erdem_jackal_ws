@@ -56,6 +56,22 @@ public:
         have_cmd_cycle_ = true;
         cycle_locked(cmd_time_);          // event-driven: filter and forward the command on arrival
       });
+    // controller mode: while it is disengaged the supervisor only monitors the position limits (estop request) and
+    // publishes no velocity; unknown (no message yet) is treated as engaged
+    sub_mode_ = create_subscription<std_msgs::msg::String>(
+      "/treadmill/controller/status", rclcpp::QoS(1).transient_local(),
+      [this](std_msgs::msg::String::ConstSharedPtr m) {
+        std::lock_guard<std::mutex> l(mtx_);
+        const bool engaged = m->data == "engaged";
+        if (engaged == engaged_) return;
+        engaged_ = engaged;
+        if (state_ != State::ESTOP) {
+          state_ = State::WAITING;           // (re)start: nothing is published until estimate and command are there
+          hold_start_.reset();
+          have_cmd_ = false;
+        }
+        if (engaged) from_monitor_ = true;   // first output starts from the current wheel speed
+      });
     pub_ = create_publisher<geometry_msgs::msg::TwistStamped>("/" + ns_ + "/cmd_vel", 10);
     pub_estop_ = create_publisher<std_msgs::msg::Bool>("/treadmill/estop_request", rclcpp::QoS(1).transient_local());
     pub_status_ = create_publisher<std_msgs::msg::String>("/treadmill/supervisor_status", 10);
@@ -175,26 +191,10 @@ private:
     cycle_locked(t);
   }
 
-  // One supervisor cycle at time t (mtx_ held): limits, state machine, acceleration limit, publish.
-  void cycle_locked(const rclcpp::Time & t)
+  // position limits (mtx_ held): margins of the rotated footprint to the belt edges / hood -> warning or estop request
+  void check_limits_locked()
   {
-    double dt;
-    if (!cycle_.tick(t.seconds(), dt)) return;     // dt <= 0: same instant or the clock stepped back; last time is updated
-    const bool est_ok = have_est_ && est_.valid && (t - est_time_).seconds() < 0.3;
-    const bool cmd_ok = have_cmd_ && (t - cmd_time_).seconds() < watchdog_;
-    double v = 0.0, w = 0.0;
-    if (state_ == State::WAITING) {
-      if (est_ok && cmd_ok) {
-        state_ = State::NORMAL;
-        std_msgs::msg::Bool b;
-        b.data = false;
-        pub_estop_->publish(b);
-        RCLCPP_INFO(get_logger(), "supervisor active");
-      } else {
-        return;                           // nothing published before the loop is closed
-      }
-    }
-    if (state_ != State::ESTOP && est_ok) {
+    {
       // footprint extent of the rotated rectangle along x and y, margins to the belt edges / hood
       const double c = std::abs(std::cos(est_.yaw)), sn = std::abs(std::sin(est_.yaw));
       const double ex = half_l_ * c + half_w_ * sn, ey = half_l_ * sn + half_w_ * c;
@@ -213,6 +213,44 @@ private:
         RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 1000, "margin to the rear belt end %.3f m below warning level", m_rear);
       }
     }
+  }
+
+  // One supervisor cycle at time t (mtx_ held): limits, state machine, acceleration limit, publish.
+  void cycle_locked(const rclcpp::Time & t)
+  {
+    double dt;
+    if (!cycle_.tick(t.seconds(), dt)) return;     // dt <= 0: same instant or the clock stepped back; last time is updated
+    const bool est_ok = have_est_ && est_.valid && (t - est_time_).seconds() < 0.3;
+    const bool cmd_ok = have_cmd_ && (t - cmd_time_).seconds() < watchdog_;
+    double v = 0.0, w = 0.0;
+    if (!engaged_) {                        // monitor only
+      if (state_ != State::ESTOP && est_ok) check_limits_locked();
+      std_msgs::msg::String s;
+      s.data = state_ == State::ESTOP ? "estop" : "monitor";
+      pub_status_->publish(s);
+      if (state_ != State::ESTOP) return;
+      geometry_msgs::msg::TwistStamped z;   // estop: zero command at the lowest twist_mux priority (teleop still wins)
+      z.header.stamp = t;
+      z.header.frame_id = "base_link";
+      pub_->publish(z);
+      return;
+    }
+    if (state_ == State::WAITING) {
+      if (est_ok && cmd_ok) {
+        if (from_monitor_) {
+          from_monitor_ = false;
+          out_v_ = std::min(std::max(est_.v_wheel, v_min_), v_max_);   // bumpless: start from the current speed
+        }
+        state_ = State::NORMAL;
+        std_msgs::msg::Bool b;
+        b.data = false;
+        pub_estop_->publish(b);
+        RCLCPP_INFO(get_logger(), "supervisor active");
+      } else {
+        return;                           // nothing published before the loop is closed
+      }
+    }
+    if (state_ != State::ESTOP && est_ok) check_limits_locked();
     if (state_ != State::ESTOP) {
       if (est_ok && cmd_ok) {
         state_ = State::NORMAL;
@@ -267,7 +305,7 @@ private:
   State state_ = State::WAITING;
   msgs::msg::TreadmillEstimate est_;
   rclcpp::Time est_time_{0, 0, RCL_ROS_TIME}, cmd_time_{0, 0, RCL_ROS_TIME};
-  bool have_est_ = false, have_cmd_ = false;
+  bool have_est_ = false, have_cmd_ = false, engaged_ = true, from_monitor_ = false;
   double raw_v_ = 0, raw_w_ = 0, last_ff_ = 0, out_v_ = 0, out_w_ = 0;
   std::optional<rclcpp::Time> hold_start_;
   CycleClock cycle_;
@@ -278,6 +316,7 @@ private:
   std::string hold_cause_;
   rclcpp::Subscription<msgs::msg::TreadmillEstimate>::SharedPtr sub_est_;
   rclcpp::Subscription<geometry_msgs::msg::TwistStamped>::SharedPtr sub_cmd_;
+  rclcpp::Subscription<std_msgs::msg::String>::SharedPtr sub_mode_;
   rclcpp::Publisher<geometry_msgs::msg::TwistStamped>::SharedPtr pub_;
   rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr pub_estop_;
   rclcpp::Publisher<std_msgs::msg::String>::SharedPtr pub_status_, pub_event_;

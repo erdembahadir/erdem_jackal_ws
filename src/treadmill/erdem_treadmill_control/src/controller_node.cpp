@@ -11,15 +11,19 @@
 
 #include "erdem_treadmill_control/controller_base.hpp"
 #include "erdem_treadmill_control/cycle_clock.hpp"
+#include "erdem_treadmill_control/engage_logic.hpp"
 #include "erdem_treadmill_msgs/msg/control_debug.hpp"
 #include "erdem_treadmill_msgs/msg/treadmill_estimate.hpp"
 #include "erdem_treadmill_msgs/srv/set_controller.hpp"
 #include "erdem_treadmill_msgs/srv/set_setpoint.hpp"
+#include "std_srvs/srv/set_bool.hpp"
 #include "std_srvs/srv/trigger.hpp"
 
 using erdem_treadmill_control::ControlInput;
 using erdem_treadmill_control::ControllerBase;
 using erdem_treadmill_control::CycleClock;
+using erdem_treadmill_control::EngageInput;
+using erdem_treadmill_control::EngageLimits;
 namespace msgs = erdem_treadmill_msgs;
 
 class ControllerNode : public rclcpp::Node
@@ -48,6 +52,13 @@ public:
     declare_parameter("hardening.conditional", true);               // no error integration while saturated
     declare_parameter("hardening.bumpless", true);                  // rate-limited feedback after outage / jump
 
+    // engage / disengage: the controller starts disengaged (publishes no command) unless engage_on_start
+    engage_lim_.max_ex = declare_parameter("engage.max_ex", 0.15);
+    engage_lim_.max_ey = declare_parameter("engage.max_ey", 0.08);
+    engage_lim_.max_eyaw = declare_parameter("engage.max_eyaw", 0.35);
+    const bool engage_on_start = declare_parameter("engage_on_start", false);
+    const auto teleop_topics = declare_parameter<std::vector<std::string>>("teleop_topics", std::vector<std::string>{});
+
     plugins_["pid"] = "erdem_treadmill_control::PidController";
     plugins_["ff_only"] = "erdem_treadmill_control::FeedforwardController";
     for (const auto & kv : plugins_) {
@@ -62,6 +73,56 @@ public:
         sup_state_ = m->data;
       });
     pub_cmd_ = create_publisher<geometry_msgs::msg::TwistStamped>("/treadmill/cmd_vel_raw", 10);
+    pub_mode_ = create_publisher<std_msgs::msg::String>("/treadmill/controller/status", rclcpp::QoS(1).transient_local());
+    srv_engage_ = create_service<std_srvs::srv::SetBool>(
+      "/treadmill/controller/engage",
+      [this](
+        const std::shared_ptr<std_srvs::srv::SetBool::Request> req,
+        std::shared_ptr<std_srvs::srv::SetBool::Response> res) {
+        std::lock_guard<std::mutex> l(mtx_);
+        if (!req->data) {
+          set_engaged_locked(false, "user");
+          res->success = true;
+          res->message = "disengaged";
+          return;
+        }
+        if (engaged_) {
+          res->success = true;
+          res->message = "already engaged";
+          return;
+        }
+        const std::string why = refusal_locked();
+        if (!why.empty()) {
+          refusal_ = "engage refused: " + why;
+          publish_mode_locked();
+          RCLCPP_WARN(get_logger(), "engage refused: %s", why.c_str());
+          res->success = false;
+          res->message = "engage refused: " + why;
+          return;
+        }
+        set_engaged_locked(true, "");
+        res->success = true;
+        res->message = "engaged";
+      });
+    // any teleop command disengages (the twist_mux already lets teleop win; without this the controller would take
+    // over again as soon as the teleop input times out)
+    for (const auto & tp : teleop_topics) {
+      teleop_subs_.push_back(create_subscription<geometry_msgs::msg::TwistStamped>(
+        tp, 10, [this](geometry_msgs::msg::TwistStamped::ConstSharedPtr) {
+          std::lock_guard<std::mutex> l(mtx_);
+          if (engaged_) set_engaged_locked(false, "teleop");
+        }));
+    }
+    mode_timer_ = create_timer(std::chrono::milliseconds(500), [this]() {
+        std::lock_guard<std::mutex> l(mtx_);
+        publish_mode_locked();
+      });
+    {
+      std::lock_guard<std::mutex> l(mtx_);
+      engaged_ = engage_on_start;
+      refusal_ = engage_on_start ? "" : "startup";
+      publish_mode_locked();
+    }
     pub_dbg_ = create_publisher<msgs::msg::ControlDebug>("/treadmill/control_debug", 10);
     srv_set_ = create_service<msgs::srv::SetController>(
       "~/set_controller",
@@ -146,6 +207,42 @@ private:
       });
   }
 
+  // mtx_ held
+  std::string refusal_locked()
+  {
+    const bool fresh = have_est_ && (now() - est_time_).seconds() < max_age_;
+    EngageInput in;
+    in.estimate_valid = fresh && est_.valid;
+    in.ex = est_.x - sp_x_;
+    in.ey = est_.y - sp_y_;
+    in.eyaw = std::remainder(est_.yaw - sp_yaw_, 2 * M_PI);
+    in.supervisor = sup_state_;
+    return erdem_treadmill_control::engage_refusal(in, engage_lim_);
+  }
+
+  // mtx_ held.  Engage: integrators reset and the first cycles go through the bumpless re-entry (rate-limited feedback).
+  void set_engaged_locked(bool on, const std::string & reason)
+  {
+    if (on == engaged_) return;
+    engaged_ = on;
+    refusal_ = on ? "" : reason;
+    if (on) {
+      for (auto & kv : controllers_) kv.second->reset();
+      was_hold_ = true;
+      RCLCPP_INFO(get_logger(), "engaged");
+    } else {
+      RCLCPP_WARN(get_logger(), "disengaged (%s)", reason.c_str());
+    }
+    publish_mode_locked();
+  }
+
+  void publish_mode_locked()
+  {
+    std_msgs::msg::String s;
+    s.data = engaged_ ? "engaged" : "disengaged," + refusal_;
+    pub_mode_->publish(s);
+  }
+
   bool select(const std::string & name)
   {
     auto it = controllers_.find(name);
@@ -210,6 +307,17 @@ private:
     }
     // dt <= 0 (same clock instant, or the clock stepped back): skip the cycle; the last time is updated by tick()
     if (!run) return;
+    bool engaged;
+    {
+      std::lock_guard<std::mutex> l(mtx_);
+      engaged = engaged_;
+    }
+    if (!engaged) {
+      d.mode = "disengaged";
+      d.supervisor = sup;
+      pub_dbg_->publish(d);
+      return;                    // no command while disengaged
+    }
     const bool fresh = have && (t - t_est).seconds() < max_age_;
     d.valid = fresh && e.valid;
     const bool holding = sup == "hold" || sup == "estop";
@@ -281,6 +389,13 @@ private:
   std::string sup_state_;
   rclcpp::Time reentry_until_{0, 0, RCL_ROS_TIME};
   rclcpp::Subscription<std_msgs::msg::String>::SharedPtr sub_status_;
+  EngageLimits engage_lim_;
+  bool engaged_ = false;
+  std::string refusal_;
+  rclcpp::Publisher<std_msgs::msg::String>::SharedPtr pub_mode_;
+  rclcpp::Service<std_srvs::srv::SetBool>::SharedPtr srv_engage_;
+  std::vector<rclcpp::Subscription<geometry_msgs::msg::TwistStamped>::SharedPtr> teleop_subs_;
+  rclcpp::TimerBase::SharedPtr mode_timer_;
   CycleClock cycle_;
   rclcpp::JumpHandler::SharedPtr jump_handler_;
   rclcpp::Subscription<msgs::msg::TreadmillEstimate>::SharedPtr sub_;
