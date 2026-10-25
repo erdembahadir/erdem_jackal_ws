@@ -75,6 +75,7 @@ public:
     lidar_timeout_ = declare_parameter("lidar_timeout", 0.3);
     history_s_ = declare_parameter("history_seconds", 3.0);
     publish_tf_ = declare_parameter("publish_tf", true);
+    base_height_ = declare_parameter("base_height", 0.0);   // [m] base_link above the treadmill frame (belt surface); TF only, not estimated
 
     // process noise can be changed at runtime (tuning): ros2 param set /treadmill_ekf sigma_vb_walk 0.1
     param_cb_ = add_on_set_parameters_callback(
@@ -363,10 +364,11 @@ private:
       ob.transform.translation.x, ob.transform.translation.y, ob.transform.translation.z));
     T_ob.setRotation(tf2::Quaternion(
       ob.transform.rotation.x, ob.transform.rotation.y, ob.transform.rotation.z, ob.transform.rotation.w));
-    // z, roll and pitch are not estimated: take them from odom -> base so the tree stays consistent
+    // z, roll and pitch are not estimated: roll and pitch come from odom -> base, z is the fixed height of base_link above
+    // the belt surface (the treadmill frame lies on the belt surface, REP-105: the robot is drawn on the belt)
     double r, p, yo;
     tf2::Matrix3x3(T_ob.getRotation()).getRPY(r, p, yo);
-    T_tb.setOrigin(tf2::Vector3(x(0), x(1), T_ob.getOrigin().z()));
+    T_tb.setOrigin(tf2::Vector3(x(0), x(1), base_height_));
     tf2::Quaternion q2;
     q2.setRPY(r, p, x(2));
     T_tb.setRotation(q2);
@@ -389,7 +391,7 @@ private:
   std::vector<std::string> left_, right_;
   double wheel_radius_, wheel_scale_, rate_, bias_window_, gyro_bias_, sigma_wheel_, sigma_gyro_;
   double sigma_vb_, pos_walk_, yaw_walk_, vb0_, vb0_sigma_, meas_floor_xy_, meas_floor_yaw_;
-  double gate_chi2_, lidar_timeout_, history_s_;
+  double gate_chi2_, lidar_timeout_, history_s_, base_height_;
   int max_rejects_;
   bool publish_tf_;
   std::mutex mtx_;

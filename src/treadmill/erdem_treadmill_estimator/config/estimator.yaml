@@ -41,9 +41,11 @@ lidar_localizer:
     reference_file: ~/.ros/treadmill_reference.pcd
     load_reference_at_start: false
     use_estimate_guess: true
+    base_height: 0.0635          # [m] base_link above the treadmill frame (= belt surface): published clouds only (RViz); not used by the registration
 
 treadmill_ekf:
   ros__parameters:
+    base_height: 0.0635           # [m] z of base_link in the treadmill frame (frame on the belt surface, REP-105); TF only, the filter stays 3-DoF
     joint_states_topic: platform/joint_states
     imu_topic: sensors/imu_0/data
     left_wheel_joints: [front_left_wheel_joint, rear_left_wheel_joint]

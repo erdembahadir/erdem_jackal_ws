@@ -7,7 +7,7 @@ import subprocess
 import xml.etree.ElementTree as ET
 
 from ament_index_python.packages import get_package_prefix
-from erdem_treadmill_description.treadmill_model import LIDAR_HIDDEN_FLAG
+from erdem_treadmill_description.treadmill_model import LIDAR_HIDDEN_FLAG, STRIPE_FLAG
 import yaml
 
 GENERATORS = [
@@ -90,8 +90,10 @@ def build_sim_sdf(setup_path, namespace, housing_link='lidar3d_0_base_link', noi
             ET.SubElement(visual, 'visibility_flags').text = str(LIDAR_HIDDEN_FLAG)
             n_vis += 1
     for lidar in root.iter('lidar'):
-        ET.SubElement(lidar, 'visibility_mask').text = str(0xFFFFFFFF & ~LIDAR_HIDDEN_FLAG)
+        ET.SubElement(lidar, 'visibility_mask').text = str(0xFFFFFFFF & ~(LIDAR_HIDDEN_FLAG | STRIPE_FLAG))
         n_lidar += 1
+    for camera in root.iter('camera'):          # the belt stripes are for the GUI only: no camera renders them
+        ET.SubElement(camera, 'visibility_mask').text = str(0xFFFFFFFF & ~STRIPE_FLAG)
     # The stock ZED macro stamps images with <name>_left_camera_optical_frame, which is not a frame
     # of the robot (the real ZED wrapper and zed_description use <name>_left_camera_frame_optical).
     for el in root.iter('optical_frame_id'):

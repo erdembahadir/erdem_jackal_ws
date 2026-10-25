@@ -180,6 +180,12 @@ def launch_setup(context):
                                       ('controller', LaunchConfiguration('controller')),
                                       ('engage_on_start', 'true')]))
 
+    # moving stripes on the belt (GUI only: visual-only models that no sensor renders)
+    stripes = LaunchConfiguration('belt_stripes').perform(context)
+    if stripes == 'true' or (stripes == 'auto' and gui):
+        actions.append(Node(package='erdem_treadmill_sim', executable='belt_stripes', name='belt_stripes',
+                            parameters=[use_sim_time], output='screen'))
+
     # RViz: treadmill markers + deck TF, and RViz itself inside the robot namespace like
     # erdem_jackal_bringup/view_robot.launch.py (relative topics resolve to /<ns>/...)
     actions.append(Node(
@@ -218,6 +224,8 @@ def generate_launch_description():
                               description='sensor noise from config/sim_noise.yaml (auto = same as estimator)'),
         DeclareLaunchArgument('auto_capture', default_value='true', choices=['true', 'false'],
                               description='estimator: capture the reference automatically after a few seconds'),
+        DeclareLaunchArgument('belt_stripes', default_value='auto', choices=['auto', 'true', 'false'],
+                              description='moving stripes on the belt (visual only, invisible to all sensors); auto = with the GUI'),
         DeclareLaunchArgument('treadmill_tf', default_value='true', choices=['true', 'false'],
                               description='ground-truth TF treadmill -> odom (disable when an '
                                           'estimator publishes it)'),

@@ -148,6 +148,9 @@ def build_geometry(p):
 # Visual bit that a lidar does not render (see erdem_treadmill_sim.clearpath_setup): used for the
 # window glass, which the real lidar mostly passes through.
 LIDAR_HIDDEN_FLAG = 0x00800000
+# Visual bit of the moving belt stripes (erdem_treadmill_sim belt_stripes): GUI only, no sensor renders it
+# (sensor visibility_mask = all bits except LIDAR_HIDDEN_FLAG and STRIPE_FLAG).
+STRIPE_FLAG = 0x00400000
 
 
 def build_wall_parts(p):

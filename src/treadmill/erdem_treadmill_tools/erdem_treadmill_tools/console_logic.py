@@ -43,13 +43,30 @@ def parse_mode(text):
     return False, reason
 
 
-def status_line(mode, est, valid_reason, setpoint, sup, message, width=0):
-    """One status line.  est: TreadmillEstimate or None."""
+PUSHES = {      # key -> (description, (fx, fy, tz)) in the world frame; force/duration as in the experiment runner
+    'i': ('push +x (forward)', (1, 0, 0)), 'k': ('push -x (backward)', (-1, 0, 0)),
+    'j': ('push +y (left)', (0, 1, 0)), 'l': ('push -y (right)', (0, -1, 0)),
+    'u': ('yaw kick + (left)', (0, 0, 1)), 'o': ('yaw kick - (right)', (0, 0, -1))}
+PUSH_FORCE, PUSH_TORQUE, PUSH_TIME = 120.0, 10.0, 0.1   # [N], [N m], [s]
+
+
+def push_wrench(key):
+    """(text, fx, fy, tz) for a disturbance key."""
+    name, (ax, ay, az) = PUSHES[key]
+    fx, fy, tz = ax * PUSH_FORCE, ay * PUSH_FORCE, az * PUSH_TORQUE
+    amount = f'{abs(tz):.0f} N m' if az else f'{PUSH_FORCE:.0f} N'
+    return f'{name}: {amount} for {PUSH_TIME} s', fx, fy, tz
+
+
+def status_line(mode, est, valid_reason, setpoint, sup, message, width=0, peaks=None):
+    """One status line.  est: TreadmillEstimate or None.  peaks: (|y| mm, |yaw| deg) since the last push."""
     if est is None:
-        pose = 'x --- y --- yaw_err --- vb ---'
+        pose = 'x --- y --- yaw --- vb ---'
     else:
         yaw_err = math.degrees(math.remainder(est.yaw - setpoint[2], 2 * math.pi))
-        pose = (f'x {est.x:+.3f} y {est.y:+.3f} yaw_err {yaw_err:+.1f}deg vb {est.belt_speed:.2f}')
+        pose = (f'x {est.x:+.3f} y {1000 * est.y:+.1f}mm yaw {yaw_err:+.1f}deg vb {est.belt_speed:.2f}')
+        if peaks is not None:
+            pose += f' | peak y {peaks[0]:.1f}mm yaw {peaks[1]:.1f}deg'
     parts = [mode.upper(), pose, 'est OK' if not valid_reason else 'est INVALID: ' + valid_reason, f'sup {sup or "?"}']
     if message:
         parts.append('>> ' + message)

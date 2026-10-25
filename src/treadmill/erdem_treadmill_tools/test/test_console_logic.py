@@ -1,6 +1,6 @@
 from types import SimpleNamespace
 
-from erdem_treadmill_tools.console_logic import capture_refusal, invalid_reason, parse_mode, status_line
+from erdem_treadmill_tools.console_logic import capture_refusal, invalid_reason, parse_mode, push_wrench, status_line
 
 
 def est(valid=True, lidar_age=0.0, x=0.031, y=0.001, yaw=0.0, vb=0.5):
@@ -36,6 +36,17 @@ def test_parse_mode():
 
 def test_status_line():
     s = status_line('engaged', est(), '', (0.03, 0, 0), 'normal', '')
-    assert s.startswith('ENGAGED') and 'est OK' in s and 'sup normal' in s and 'vb 0.50' in s
+    assert s.startswith('ENGAGED') and 'est OK' in s and 'sup normal' in s and 'vb 0.50' in s and 'y +1.0mm' in s
+    s = status_line('engaged', est(), '', (0.03, 0, 0), 'normal', '', peaks=(8.25, 1.04))
+    assert 'peak y 8.2mm yaw 1.0deg' in s or 'peak y 8.3mm yaw 1.0deg' in s
     s = status_line('disengaged', None, 'no reference captured: press r', (0.03, 0, 0), '', 'engage refused: x', 130)
     assert 'est INVALID' in s and 'engage refused' in s and len(s) <= 129
+
+
+def test_push_wrench():
+    text, fx, fy, tz = push_wrench('j')
+    assert (fx, fy, tz) == (0.0, 120.0, 0.0) and '+y' in text and '120 N' in text
+    assert push_wrench('l')[1:] == (0.0, -120.0, 0.0)
+    assert push_wrench('k')[1:] == (-120.0, 0.0, 0.0)
+    text, fx, fy, tz = push_wrench('o')
+    assert (fx, fy) == (0.0, 0.0) and tz < 0 and 'yaw' in text

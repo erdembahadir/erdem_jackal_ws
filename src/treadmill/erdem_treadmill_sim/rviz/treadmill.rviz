@@ -1,4 +1,4 @@
-# Treadmill station-keeping view. Fixed frame 'treadmill' (acts like 'map').
+# Treadmill station-keeping view (default: robot, lidar, TF, setpoint marker; treadmill/wall markers, paths and reference are disabled displays). Fixed frame 'treadmill' (acts like 'map').
 # With estimator:=true the estimated robot is the RobotModel (treadmill -> odom from the EKF), the
 # ground truth is the green ghost box on frame base_link_gt; paths: green = ground truth, orange = estimate.
 # Robot topics are relative: launch RViz inside the robot namespace (PushRosNamespace) and remap
@@ -39,8 +39,8 @@ Visualization Manager:
       Reference Frame: <Fixed Frame>
       Value: true
     - Class: rviz_default_plugins/MarkerArray
-      Enabled: true
-      Name: Treadmill + wall + status
+      Enabled: false
+      Name: Treadmill + wall + status (disabled)
       Namespaces:
         {}
       Topic:
@@ -49,6 +49,16 @@ Visualization Manager:
         History Policy: Keep Last
         Reliability Policy: Reliable
         Value: /treadmill/markers
+      Value: false
+    - Class: rviz_default_plugins/Marker
+      Enabled: true
+      Name: Setpoint x0
+      Topic:
+        Depth: 1
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /treadmill/setpoint_marker
       Value: true
     - Alpha: 1
       Class: rviz_default_plugins/RobotModel
@@ -72,7 +82,7 @@ Visualization Manager:
       Frame Timeout: 15
       Frames:
         All Enabled: true
-      Marker Scale: 0.1
+      Marker Scale: 0.05
       Name: TF
       Show Arrows: false
       Show Axes: true
@@ -131,13 +141,13 @@ Visualization Manager:
       Buffer Length: 1
       Class: rviz_default_plugins/Path
       Color: 25; 255; 0
-      Enabled: true
+      Enabled: false
       Head Diameter: 0.3
       Head Length: 0.2
       Length: 0.3
       Line Style: Billboards
       Line Width: 0.02
-      Name: Ground-truth path (10 s)
+      Name: Ground-truth path (10 s) (disabled)
       Offset:
         X: 0
         Y: 0
@@ -153,18 +163,18 @@ Visualization Manager:
         History Policy: Keep Last
         Reliability Policy: Reliable
         Value: /treadmill/gt_path
-      Value: true
+      Value: false
     - Alpha: 1
       Buffer Length: 1
       Class: rviz_default_plugins/Path
       Color: 255; 140; 0
-      Enabled: true
+      Enabled: false
       Head Diameter: 0.3
       Head Length: 0.2
       Length: 0.3
       Line Style: Billboards
       Line Width: 0.02
-      Name: Estimate path (10 s)
+      Name: Estimate path (10 s) (disabled)
       Offset:
         X: 0
         Y: 0
@@ -180,7 +190,7 @@ Visualization Manager:
         History Policy: Keep Last
         Reliability Policy: Reliable
         Value: /treadmill/est_path
-      Value: true
+      Value: false
     - Alpha: 1
       Autocompute Intensity Bounds: true
       Autocompute Value Bounds:
@@ -193,13 +203,13 @@ Visualization Manager:
       Color: 255; 255; 255
       Color Transformer: FlatColor
       Decay Time: 0
-      Enabled: true
+      Enabled: false
       Invert Rainbow: false
       Max Color: 255; 255; 255
       Max Intensity: 4096
       Min Color: 0; 0; 0
       Min Intensity: 0
-      Name: Lidar reference (taught)
+      Name: Lidar reference (taught) (disabled)
       Position Transformer: XYZ
       Selectable: false
       Size (Pixels): 3
@@ -214,7 +224,7 @@ Visualization Manager:
         Value: /treadmill/reference_cloud
       Use Fixed Frame: true
       Use rainbow: true
-      Value: true
+      Value: false
     - Alpha: 1
       Autocompute Intensity Bounds: true
       Autocompute Value Bounds:

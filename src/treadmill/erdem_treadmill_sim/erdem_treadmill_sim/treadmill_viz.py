@@ -13,6 +13,8 @@ Run with /tf remapped to the robot namespace (the launch file does).
 import math
 import os
 
+import yaml
+
 from ament_index_python.packages import get_package_share_directory
 from geometry_msgs.msg import TransformStamped
 import rclpy
@@ -42,6 +44,7 @@ class TreadmillViz(Node):
         self.treadmill = self.declare_parameter('treadmill_frame', 'treadmill').value
         self.deck_frame = self.treadmill + '_deck'
         geom = build_geometry(p)
+        self.zs = p['belt']['surface_height']     # the treadmill frame is on the belt surface, the model is built on the floor
         self.pivot = geom.pivot
         self.parts = geom.parts + build_wall_parts(p)
         self.incline = 0.0
@@ -52,6 +55,10 @@ class TreadmillViz(Node):
         self.create_subscription(TreadmillEstimate, '/treadmill/estimate', self.on_estimate, 10)
         self.broadcaster = TransformBroadcaster(self)
         self.pub = self.create_publisher(MarkerArray, '/treadmill/markers', 1)
+        with open(os.path.join(get_package_share_directory('erdem_treadmill_control'), 'config', 'control.yaml')) as f:
+            self.setpoint = yaml.safe_load(f)['controller_node']['ros__parameters']['setpoint']
+        self.pub_setpoint = self.create_publisher(Marker, '/treadmill/setpoint_marker', 1)
+        self.create_timer(1.0, self.publish_setpoint)
         self.create_subscription(JointState, '/treadmill/joint_states', self.on_joint, 10)
         self.create_subscription(TreadmillState, '/treadmill/state', self.on_state, 10)
         self.create_timer(0.05, self.publish_tf)
@@ -85,13 +92,28 @@ class TreadmillViz(Node):
         t.header.frame_id = self.treadmill
         t.child_frame_id = self.deck_frame
         t.transform.translation.x, t.transform.translation.y, t.transform.translation.z = (
-            float(v) for v in self.pivot)
+            float(v) for v in (self.pivot[0], self.pivot[1], self.pivot[2] - self.zs))
         # joint axis is -y: positive angle raises the front
         ay = INCLINE_AXIS[1]
         c, s = math.cos(self.incline / 2), math.sin(self.incline / 2)
         t.transform.rotation.x, t.transform.rotation.y = 0.0, float(ay * s)
         t.transform.rotation.z, t.transform.rotation.w = 0.0, c
         self.broadcaster.sendTransform(t)
+
+    def publish_setpoint(self):
+        """Small flat disc at the setpoint x0 on the belt surface (always shown, whatever the other displays)."""
+        m = Marker()
+        m.header.stamp = self.get_clock().now().to_msg()
+        m.header.frame_id = self.treadmill
+        m.ns, m.id = 'setpoint', 0
+        m.type, m.action = Marker.CYLINDER, Marker.ADD
+        m.pose.position.x, m.pose.position.y = float(self.setpoint['x']), float(self.setpoint['y'])
+        m.pose.position.z = 0.003
+        m.pose.orientation.w = 1.0
+        m.scale.x = m.scale.y = 0.08
+        m.scale.z = 0.006
+        m.color.r, m.color.g, m.color.b, m.color.a = 1.0, 0.1, 0.1, 0.9
+        self.pub_setpoint.publish(m)
 
     def part_marker(self, i, part, stamp):
         m = Marker()
@@ -105,6 +127,8 @@ class TreadmillViz(Node):
         c = part.center
         if on_deck:
             c = tuple(a - b for a, b in zip(c, self.pivot))
+        else:
+            c = (c[0], c[1], c[2] - self.zs)
         m.pose.position.x, m.pose.position.y, m.pose.position.z = (float(v) for v in c)
         q = rot_to_quat(rpy_to_rot(*part.rpy))
         m.pose.orientation.x, m.pose.orientation.y, m.pose.orientation.z, m.pose.orientation.w = (

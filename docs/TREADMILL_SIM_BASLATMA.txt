@@ -1,0 +1,141 @@
+TREADMILL SIMULASYONU BASLATMA REHBERI
+============================================================
+(Bu dosya src/treadmill/erdem_treadmill_tools/README.md dosyasindan docs/make_baslatma.py ile uretilir.)
+
+GENEL
+- Her terminalde komutlar asagida tam olarak verilmistir (source + sim_mode dahil); oldugu gibi yapistirin.
+- Terminalleri BU SIRAYLA acin. Sim penceresi hazir olmadan 2. terminali acmayin (en az 30-60 sn bekleyin).
+- Robot x0 = 0.03 m noktasindadir. Bant HAREKETSIZ iken referans alinmalidir.
+
+------------------------------------------------------------
+TERMINAL 1: Simulator (Gazebo + RViz + estimator)
+------------------------------------------------------------
+Komut:
+
+    source ~/erdem_jackal_ws/install/setup.bash && sim_mode && ros2 launch erdem_treadmill_sim sim.launch.py estimator:=true control:=false auto_capture:=false x:=0.03 rviz:=true
+
+Ne yapar: Gazebo penceresi (bant uzerinde hareket eden beyaz cizgiler), RViz (robot, lidar, TF, kirmizi x0 isareti) ve konum kestirici acilir. Kontrolcu BU TERMINALDE BASLAMAZ.
+Ne beklenir:
+  * Ilk acilis 30-60 sn surer. Robot bant uzerinde x0 noktasinda (x = 0.03 m) durur.
+  * RViz'de robot bant yuzeyinde gorunur. Simulasyon "Successfully switched controllers" ve "lidar_localizer: scan ..." satirlarindan sonra hazirdir.
+  * Referans (lidar) HENUZ alinmadi: konsolda "no reference captured: press r" gorursunuz. Bu normaldir.
+
+------------------------------------------------------------
+TERMINAL 2: Kontrolcu ve guvenlik denetleyicisi
+------------------------------------------------------------
+Komut:
+
+    source ~/erdem_jackal_ws/install/setup.bash && sim_mode && ros2 launch erdem_treadmill_control control.launch.py
+
+Ne yapar: controller_node (devre disi baslar) ve safety_supervisor acilir. Supervisor baslangictan itibaren konum sinirlarini izler (durum: monitor).
+Ne beklenir:
+  * Logda "controller_node: pid, input /treadmill/estimate" gorunur. Robot hareket etmez.
+
+------------------------------------------------------------
+TERMINAL 3: Station keeping konsolu
+------------------------------------------------------------
+Komut:
+
+    source ~/erdem_jackal_ws/install/setup.bash && sim_mode && ros2 run erdem_treadmill_tools station_keeping_console
+
+Ne yapar: Tek satirlik durum cubugu: mod, x, y (mm), yaw hatasi, bant hizi tahmini (vb), tahmin gecerli mi (ve neden degil), supervisor durumu, son cevap/ret nedeni.
+Ne beklenir:
+  * Basta: DISENGAGED ... est INVALID: no reference captured: press r ... sup monitor
+
+------------------------------------------------------------
+TERMINAL 4: Bant klavyesi
+------------------------------------------------------------
+Komut:
+
+    source ~/erdem_jackal_ws/install/setup.bash && sim_mode && ros2 run erdem_treadmill_tools keyboard_belt
+
+Ne yapar: Bant hizini ve egimi komut eder (/treadmill/cmd_speed, /treadmill/cmd_incline).
+Ne beklenir:
+  * Durum satiri: cmd 0.00 m/s 0 % | actual 0.00 m/s 0.0 %. Acilmasi bandi degistirmez; tusa basinca calisir.
+
+------------------------------------------------------------
+TERMINAL 5: Elle surus (teleop klavyesi) - istege bagli
+------------------------------------------------------------
+Komut:
+
+    source ~/erdem_jackal_ws/install/setup.bash && sim_mode && ros2 run teleop_twist_keyboard teleop_twist_keyboard --ros-args -r cmd_vel:=/j100_0000/joy_teleop/cmd_vel -p stamped:=true -p speed:=0.15
+
+Ne yapar: Robotu elle oynatmak icin. teleop_twist_keyboard son komutu TEKRARLAR: durmak icin k tusu. r tusuna basmadan once bu terminali Ctrl-C ile KAPATIN.
+Ne beklenir:
+  * i ileri, , geri, j/l don, k dur. Teleop kontrolcunun onundedir; engaged iken herhangi bir teleop komutu kontrolcuyu otomatik devre disi birakir (konsol: "disengaged by teleop").
+
+============================================================
+CALISMA AKISI
+============================================================
+1) Terminal 1-4 acik. (Istersen Terminal 5 ile robotu elle surup x0 civarina getir; bitince k, sonra Ctrl-C ile Terminal 5'i KAPAT.)
+2) Bant dururken konsolda   r   -> lidar referansi alinir ve kestirici sifirlanir (yaklasik 3 sn).
+   Durum cubugunda "est OK" gormelisin. Bant calisiyorsa veya robot hareket ediyorsa r reddedilir (nedeni yazar).
+3) Konsolda   e   -> kontrolcu devreye girer (ENGAGED). Gecersiz tahmin veya x0 cevresi disinda ise reddedilir ve nedeni yazilir
+   (guvenli bolge: x0 +-0.15 m, y +-0.08 m, yaw +-20 derece).
+4) Bant terminalinde bant hizlarini degistir: 3 (0.5 m/s), sonra PgUp, Up, Up (0.8), 1 (0.3), bosluk (0).
+5) Konsolda rahatsiz edici itmeler (sadece simulasyon): i/k, j/l, u/o. Durum cubugu "peak y / yaw" ile tepki gorunur.
+   NOT: y yonundeki duzeltme bant hareketi ister (robot nonholonomik; y direksiyonla duzeltilir). Bant hizi 0 iken
+   dusuk hiz modu gecerlidir: x ve yaw tutulur, yanal itme sonrasi y kalir.
+6) Elle mudahale: Terminal 5'te herhangi bir tus -> kontrolcu DISENGAGED olur. Tekrar devreye almak icin konsolda e.
+
+============================================================
+TUS TABLOLARI
+============================================================
+Konsol (Terminal 3):
+  e        devreye al (engage)
+  d        devre disi birak (disengage)
+  r        lidar referansi al + kestiriciyi sifirla (bant dururken, robot x0'da, kontrolcu disengaged)
+  x        supervisor estop'unu sifirla
+  i / k    it +x (ileri) / -x (geri)          (sadece simulasyon)
+  j / l    it +y (sol) / -y (sag)             (sadece simulasyon)
+  u / o    yaw darbesi + (sol) / - (sag)      (sadece simulasyon)
+  q        konsoldan cik (kontrolcu modu degismez)
+
+Bant klavyesi (Terminal 4):
+  Yukari / Asagi      hiz +-0.05 m/s
+  PgUp / PgDn         hiz +-0.2 m/s
+  Sag / Sol           egim +-1 %
+  1 .. 8              hiz 0.3 .. 1.0 m/s
+  bosluk              hiz 0
+  i                   egim 0   (konsoldaki i ile KARISTIRMAYIN: o itme tusudur)
+  q                   hiz 0 yap ve cik
+  Hiz ya 0 ya da >= 0.28 m/s olabilir; 0'dan yukari 0.28'e atlar, 0.28'in altina inince 0 olur.
+
+Teleop (Terminal 5):  i ileri   , geri   j sola don   l saga don   k DUR
+
+============================================================
+ESTOP KURTARMA
+============================================================
+Robot bant ucuna / motor kaputuna cok yaklasirsa supervisor estop ister; bant durur ve hiz komutlari yok sayilir.
+Konsol durumu "sup estop" olur. Kurtarma:
+  1) Bant terminalinde  bosluk  (hiz 0)
+  2) Konsolda           x       (estop sifirla)
+  3) Robotu x0'a getir (Terminal 5 ile elle; k ile durdur, sonra Terminal 5'i kapat), robot dursun
+  4) Gerekirse konsolda r (tahmin gecersizse), sonra  e  (tekrar devreye al)
+
+============================================================
+KAPATMA SIRASI
+============================================================
+  1) Bant terminalinde bosluk, sonra q (bant 0).
+  2) Konsolda d (devre disi), sonra q.
+  3) Terminal 5 (varsa): Ctrl-C.
+  4) Terminal 2 (kontrolcu): Ctrl-C.
+  5) Terminal 1 (simulator): Ctrl-C ve kapanmasini bekle (10-20 sn).
+
+TEMIZLIK KONTROLU (kapattiktan sonra)
+  pgrep -fc "gz sim"
+Sonuc 0 olmali. Daha genis kontrol:
+  pgrep -fa "gz sim|erdem_treadmill|parameter_bridge|rviz2|ros2 launch"
+Bos donmeli. Bir sey kaldiysa TAM TEMIZLIK (sirayla):
+  pkill -INT -f "ros2 launch"; sleep 8
+  pkill -f "gz sim"; pkill -f "ruby.*gz"; sleep 2
+  pkill -9 -f "gz sim|erdem_treadmill|ros_gz|parameter_bridge|rviz2|twist_mux|j100_0000|ekf_node|marker_server|joy_linux|imu_filter"
+  rm -f /dev/shm/fastrtps_* /dev/shm/sem.fastrtps_* 2>/dev/null     # artik Fast DDS paylasimli bellek
+  ros2 daemon stop
+Sonra tekrar: pgrep -fa "gz sim|erdem_treadmill|rviz2" -> bos olmali.
+
+SORUN GIDERME
+  * "est INVALID: no reference captured": henuz r basilmadi.
+  * r "belt is running" derse: bant terminalinde bosluk, hiz 0 olana kadar bekle.
+  * Referans "rejected ... scans do not agree": bant veya robot hareket ediyordu; durdurup r'yi tekrarla.
+  * e "outside the safe zone": robotu x0'a yaklastir (Terminal 5).

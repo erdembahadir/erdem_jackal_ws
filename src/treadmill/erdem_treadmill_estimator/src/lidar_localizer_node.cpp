@@ -68,6 +68,7 @@ public:
     target_.y = declare_parameter("target_y", 0.0);
     target_.yaw = declare_parameter("target_yaw", 0.0);
     capture_scans_ = declare_parameter("capture_scans", 20);
+    display_z_ = declare_parameter("base_height", 0.0);   // [m] only shifts the published clouds (RViz) to the treadmill frame on the belt surface
     min_ref_points_ = declare_parameter("min_reference_points", 500);   // fewer = the scans do not agree (robot or belt moving)
     reference_file_ = expand(declare_parameter<std::string>("reference_file", "~/.ros/treadmill_reference.pcd"));
     auto_capture_delay_ = declare_parameter("auto_capture_delay", -1.0);
@@ -309,7 +310,7 @@ private:
     mod.resize(pts.size());
     sensor_msgs::PointCloud2Iterator<float> x(m, "x"), y(m, "y"), z(m, "z");
     for (const auto & p : pts) {
-      *x = p.x(); *y = p.y(); *z = p.z();
+      *x = p.x(); *y = p.y(); *z = p.z() + display_z_;
       ++x; ++y; ++z;
     }
     return m;
@@ -448,6 +449,7 @@ private:
   std::condition_variable cv_;
   bool done_ = false, auto_done_ = false, capture_ok_ = false;
   int min_ref_points_ = 500;
+  double display_z_ = 0.0;
   std::atomic<bool> capturing_{false};
   std::optional<rclcpp::Time> first_scan_;
   std::unique_ptr<erdem::ReferenceBuilder> builder_;
