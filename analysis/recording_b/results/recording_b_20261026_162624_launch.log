@@ -1,0 +1,45 @@
+[INFO] [launch]: All log files can be found below /home/robot/erdem_jackal_data/ros_log/2026-10-26-17-19-32-147403-cpr-j100-0948-246271
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [lidar_localizer-1]: process started with pid [246276]
+[INFO] [treadmill_ekf-2]: process started with pid [246277]
+[INFO] [ros2-3]: process started with pid [246278]
+[treadmill_ekf-2] [INFO] [1793035172.222323624] [treadmill_ekf]: treadmill_ekf: wheels /j100_0948/platform/joint_states, imu /j100_0948/sensors/imu_0/data, r=0.098 k=1.000
+[lidar_localizer-1] [INFO] [1793035172.223757181] [lidar_localizer]: lidar_localizer: scan /j100_0948/sensors/lidar3d_0/points, reference file /home/robot/erdem_jackal_data/estimator/recording_b_20261026_162624_ref.pcd
+[ros2-3] stdin is not a terminal device. Keyboard handling disabled.[INFO] [1793035172.468124521] [rosbag2_recorder]: Press SPACE for pausing/resuming
+[ros2-3] [INFO] [1793035172.470615002] [rosbag2_recorder]: Event publisher thread: Started
+[ros2-3] [INFO] [1793035172.472160159] [rosbag2_recorder]: Starting recording to '/home/robot/erdem_jackal_data/bags/estimator_20261026_171932'
+[ros2-3] [INFO] [1793035172.473580251] [rosbag2_recorder]: Listening for topics...
+[ros2-3] [INFO] [1793035172.473677490] [rosbag2_recorder]: Recording...
+[ros2-3] [INFO] [1793035172.476618047] [rosbag2_recorder]: Topics discovery started.
+[ros2-3] [INFO] [1793035172.702507093] [rosbag2_recorder]: Subscribed to topic '/treadmill/estimate'
+[ros2-3] [INFO] [1793035172.704544291] [rosbag2_recorder]: Subscribed to topic '/treadmill/lidar_rejects'
+[ros2-3] [INFO] [1793035172.706994061] [rosbag2_recorder]: Subscribed to topic '/treadmill/lidar_pose'
+[ros2-3] [INFO] [1793035172.710681423] [rosbag2_recorder]: Subscribed to topic '/treadmill/reference_cloud'
+[INFO] [ros2-4]: process started with pid [246361]
+[ros2-4] stdin is not a terminal device. Keyboard handling disabled.[INFO] [1793035175.502541318] [rosbag2_player]: Set rate to 2
+[ros2-4] [INFO] [1793035175.518010361] [rosbag2_player]: Adding keyboard callbacks.
+[ros2-4] [INFO] [1793035175.518358376] [rosbag2_player]: Press SPACE for Pause/Resume
+[ros2-4] [INFO] [1793035175.518523085] [rosbag2_player]: Press CURSOR_RIGHT for Play Next Message
+[ros2-4] [INFO] [1793035175.518657766] [rosbag2_player]: Press CURSOR_UP for Increase Rate 10%
+[ros2-4] [INFO] [1793035175.518780407] [rosbag2_player]: Press CURSOR_DOWN for Decrease Rate 10%
+[ros2-4] [INFO] [1793035175.520993365] [rosbag2_player]: Playback until timestamp: -1
+[ros2-3] [INFO] [1793035175.577350539] [rosbag2_recorder]: Subscribed to topic '/clock'
+[ros2-3] [INFO] [1793035175.577381076] [rosbag2_recorder]: All requested topics are subscribed. Stopping discovery...
+[ros2-3] [INFO] [1793035175.577385800] [rosbag2_recorder]: Topics discovery stopped.
+[lidar_localizer-1] [WARN] [1793035175.647039403] [lidar_localizer]: clock jumped forward by 1793031985.241 s: estimate guess dropped
+[treadmill_ekf-2] [WARN] [1793035175.647067977] [treadmill_ekf]: clock jumped forward by 1793031985.241 s: estimate invalid until the next lidar update
+[treadmill_ekf-2] [INFO] [1793035176.655104344] [treadmill_ekf]: gyro bias 0.00072 rad/s from 102 samples
+[lidar_localizer-1] [INFO] [1793035190.777012373] [lidar_localizer]: capturing reference: 20 scans at target (0.030, 0.000, 0.000 rad)
+[lidar_localizer-1] [INFO] [1793035191.799191694] [lidar_localizer]: reference captured: 7678 points (voxel 0.05 m, kept voxels seen in >= 50% of 20 scans); still: lidar 0.7 mm / 0.00 deg (limits 10.0 mm / 0.29 deg), gyro max 0.010 rad/s
+[treadmill_ekf-2] [INFO] [1793035191.840124362] [treadmill_ekf]: initialised at (0.030, -0.000, 0.000)
+[INFO] [ros2-4]: process has finished cleanly [pid 246361]
+[WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+[ros2-3] [INFO] [1793035357.000277587] [rosbag2_recorder]: Pausing recording.
+[ros2-3] [INFO] [1793035357.000390629] [rosbag2_cpp]: Writing remaining messages from cache to the bag. It may take a while
+[lidar_localizer-1] [INFO] [1793035357.000288510] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[treadmill_ekf-2] [INFO] [1793035357.000307137] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[ros2-3] [INFO] [1793035357.007459287] [rosbag2_recorder]: Recording stopped
+[ros2-3] [INFO] [1793035357.008618769] [rosbag2_recorder]: Event publisher thread: Exited
+[INFO] [treadmill_ekf-2]: process has finished cleanly [pid 246277]
+[INFO] [lidar_localizer-1]: process has finished cleanly [pid 246276]
+[INFO] [ros2-3]: process has finished cleanly [pid 246278]
