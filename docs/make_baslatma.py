@@ -21,7 +21,8 @@ TERMINALS = {
         'konum kestirici acilir. Kontrolcu BU TERMINALDE BASLAMAZ.',
         ['Ilk acilis 30-60 sn surer. Robot bant uzerinde x0 noktasinda (x = 0.03 m) durur.',
          'RViz\'de robot bant yuzeyinde gorunur. Simulasyon "Successfully switched controllers" ve '
-         '"lidar_localizer: scan ..." satirlarindan sonra hazirdir.',
+         '"lidar_localizer: scan ..." ve "lidar_watchdog: lidar OK: first scan ..." satirlarindan sonra hazirdir.',
+         '15 sn icinde lidar taramasi gelmezse "NO LIDAR SCANS ..." hatasi yazar: Ctrl-C, sim_kill, tekrar baslat.',
          'Referans (lidar) HENUZ alinmadi: konsolda "no reference captured: press r" gorursunuz. Bu normaldir.']),
     2: ('Kontrolcu ve guvenlik denetleyicisi',
         'controller_node (devre disi baslar) ve safety_supervisor acilir. Supervisor baslangictan itibaren konum '
@@ -29,7 +30,8 @@ TERMINALS = {
         ['Logda "controller_node: pid, input /treadmill/estimate" gorunur. Robot hareket etmez.']),
     3: ('Station keeping konsolu',
         'Tek satirlik durum cubugu: mod, x, y (mm), yaw hatasi, bant hizi tahmini (vb), tahmin gecerli mi (ve neden degil), '
-        'supervisor durumu, son cevap/ret nedeni.',
+        'supervisor durumu, son cevap/ret nedeni. Her servis cevabi (kabul veya ret) ayrica durum cubugunun USTUNDE kendi satirinda '
+        'tam olarak yazilir (saat ile).',
         ['Basta: DISENGAGED ... est INVALID: no reference captured: press r ... sup monitor']),
     4: ('Bant klavyesi',
         'Bant hizini ve egimi komut eder (/treadmill/cmd_speed, /treadmill/cmd_incline).',
@@ -84,7 +86,8 @@ def build(cmds):
     w('=' * 60)
     w('1) Terminal 1-4 acik. (Istersen Terminal 5 ile robotu elle surup x0 civarina getir; bitince k, sonra Ctrl-C ile Terminal 5\'i KAPAT.)')
     w('2) Bant dururken konsolda   r   -> lidar referansi alinir ve kestirici sifirlanir (yaklasik 3 sn).')
-    w('   Durum cubugunda "est OK" gormelisin. Bant calisiyorsa veya robot hareket ediyorsa r reddedilir (nedeni yazar).')
+    w('   Ustte "reference captured: ... still: lidar X mm" satiri ve durum cubugunda "est OK" gormelisin.')
+    w('   Bant calisiyorsa veya robot hareket ediyorsa r reddedilir; nedeni kendi satirinda yazar.')
     w('3) Konsolda   e   -> kontrolcu devreye girer (ENGAGED). Gecersiz tahmin veya x0 cevresi disinda ise reddedilir ve nedeni yazilir')
     w('   (guvenli bolge: x0 +-0.15 m, y +-0.08 m, yaw +-20 derece).')
     w('4) Bant terminalinde bant hizlarini degistir: 3 (0.5 m/s), sonra PgUp, Up, Up (0.8), 1 (0.3), bosluk (0).')
@@ -158,7 +161,15 @@ def build(cmds):
     w('SORUN GIDERME')
     w('  * "est INVALID: no reference captured": henuz r basilmadi.')
     w('  * r "belt is running" derse: bant terminalinde bosluk, hiz 0 olana kadar bekle.')
-    w('  * Referans "rejected ... scans do not agree": bant veya robot hareket ediyordu; durdurup r\'yi tekrarla.')
+    w('  * "reference rejected: robot moved relative to the lab ... (lidar: X mm ...; limits 10.0 mm ...)": robot laboratuvara gore\n'
+      '    hareket etti (bant veya surus). Bandi durdur, robot dursun, r\'yi tekrarla. Hareketsiz robotta olculen deger ~2-3 mm.')
+    w('  * Sim baslatildiktan sonra "NO LIDAR SCANS ..." (lidar_watchdog): Ctrl-C, sim_kill, tekrar baslat.')
+    w('  * "ros2 param list /lidar_localizer" -> "Node not found" (dugum calisiyor): sim_mode her terminalde ros2 daemon\'u\n'
+      '    durdurur; ilk komut grafi 0.5 sn icinde tam goremeyebilir. Kesfe zaman ver:\n'
+      '        ros2 param list /lidar_localizer --spin-time 5\n'
+      '    (veya once bir kez "ros2 node list" calistir). Durganlik sinirlari: ros2 param get /lidar_localizer still_max_translation')
+    w('  * Kontrolcu devre disiyken gelen "Velocity command timed out. Braking." uyarisi (yaklasik her 1-1.5 sn) normaldir:\n'
+      '    komut gelmedigi icin surekli tekrarlanan (simulasyon saniyesinde bir) bir uyaridir; robota komut gonderen yoktur.')
     w('  * e "outside the safe zone": robotu x0\'a yaklastir (Terminal 5).')
     w('')
     return '\n'.join(L)

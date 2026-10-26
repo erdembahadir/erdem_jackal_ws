@@ -153,6 +153,9 @@ def launch_setup(context):
                  remappings=[(f'/{NAMESPACE}/sensors/lidar3d_0/scan/points',
                               f'/{NAMESPACE}/sensors/lidar3d_0/points')],
                  parameters=[use_sim_time], output='screen'),
+            # loud error when no scan arrives within 15 s of the sim clock starting (startup problems, leftovers)
+            Node(package='erdem_treadmill_sim', executable='lidar_watchdog', name='lidar_watchdog',
+                 parameters=[{'topic': f'/{NAMESPACE}/sensors/lidar3d_0/points', 'timeout': 15.0}], output='screen'),
         ]
 
         if gui:

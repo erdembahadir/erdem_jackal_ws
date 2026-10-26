@@ -71,10 +71,11 @@ public:
     display_z_ = declare_parameter("base_height", 0.0);   // [m] only shifts the published clouds (RViz) to the treadmill frame on the belt surface
     min_ref_points_ = declare_parameter("min_reference_points", 500);
     // the reference is only taught while the robot stands still relative to the LAB, decided from onboard signals only:
-    // scan-to-scan registration of the capture scans against the first one (a belt carries a robot whose wheels are
-    // still: wheel odometry cannot tell) plus a quiet IMU.  No treadmill / belt data is used.
-    still_trans_ = declare_parameter("still_max_translation", 0.02);    // [m]   scan i vs first capture scan (sim noise ~3 mm; a running belt: >= 0.28 m/s)
-    still_yaw_ = declare_parameter("still_max_yaw", 0.01);              // [rad]
+    // registration of every capture scan against the first one (a belt carries a robot whose wheels are still: wheel
+    // odometry cannot tell) plus a quiet IMU.  No treadmill / belt data is used.  Net displacement, not summed scan-to-scan
+    // motion: the sum integrates registration noise and grows with the number of scans.
+    still_trans_ = declare_parameter("still_max_translation", 0.01);    // [m]   max |scan i - first scan| (see estimator.yaml)
+    still_yaw_ = declare_parameter("still_max_yaw", 0.005);             // [rad]
     still_gyro_ = declare_parameter("still_max_gyro", 0.05);            // [rad/s] |angular velocity|
     still_acc_ = declare_parameter("still_max_accel_dev", 0.3);         // [m/s^2] | |a| - mean |a| |   // fewer = the scans do not agree (robot or belt moving)
     reference_file_ = expand(declare_parameter<std::string>("reference_file", "~/.ros/treadmill_reference.pcd"));
@@ -330,32 +331,31 @@ private:
   }
 
   // ---- reference capture / storage
-  // Motion during the capture from consecutive scans (scan-to-scan registration in the base_link-levelled frame); the
-  // scan-to-scan motions are chained, so still_max_* is the largest displacement from the first capture scan.
+  // Motion during the capture: every capture scan registered against the FIRST capture scan (base_link-levelled frame),
+  // warm-started from the previous scan's result so a belt-carried robot (>= 28 mm per scan) is tracked; still_max_* is
+  // the largest net displacement (translation, yaw) from the first scan.
   void check_still(const std::vector<Vec3> & pts)
   {
     auto src = erdem::make_source(pts, 0.05, knn_src_, Vec3::Zero());
-    if (still_ref_.ready()) {
-      const auto r = erdem::register_3dof(*src, still_ref_, erdem::Pose2{}, icp_);
-      if (!r.converged) {
-        still_failed_++;
-      } else {
-        const double c = std::cos(still_cum_.yaw), s = std::sin(still_cum_.yaw);
-        still_cum_.x += c * r.pose.x - s * r.pose.y;
-        still_cum_.y += s * r.pose.x + c * r.pose.y;
-        still_cum_.yaw = erdem::wrap_angle(still_cum_.yaw + r.pose.yaw);
-        still_max_t_ = std::max(still_max_t_, std::hypot(still_cum_.x, still_cum_.y));
-        still_max_yaw_ = std::max(still_max_yaw_, std::abs(still_cum_.yaw));
-      }
+    if (!still_ref_.ready()) {
+      still_ref_.cloud = src;
+      still_ref_.tree = std::make_shared<erdem::Tree>(src);
+      return;
     }
-    still_ref_.cloud = src;
-    still_ref_.tree = std::make_shared<erdem::Tree>(src);
+    const auto r = erdem::register_3dof(*src, still_ref_, still_cum_, icp_);
+    if (!r.converged) {
+      still_failed_++;
+      return;
+    }
+    still_cum_ = r.pose;
+    still_max_t_ = std::max(still_max_t_, std::hypot(r.pose.x, r.pose.y));
+    still_max_yaw_ = std::max(still_max_yaw_, std::abs(r.pose.yaw));
   }
 
   // empty = the robot stood still during the capture, otherwise why not
   std::string still_violation()
   {
-    char buf[200];
+    char buf[300];
     if (still_failed_ > capture_scans_ / 4) {
       std::snprintf(buf, sizeof buf, "scan-to-scan registration failed on %d capture scans (robot moving relative to "
         "the lab?; motion seen on the others: %.0f mm)", still_failed_, 1e3 * still_max_t_);
@@ -373,8 +373,8 @@ private:
     if (!imu_acc_.empty()) mean /= imu_acc_.size();
     for (double v : imu_acc_) dev = std::max(dev, std::abs(v - mean));
     if (imu_max_gyro_ > still_gyro_ || dev > still_acc_) {
-      std::snprintf(buf, sizeof buf, "IMU not quiet during the capture (gyro %.3f rad/s, accel deviation %.2f m/s^2)",
-        imu_max_gyro_, dev);
+      std::snprintf(buf, sizeof buf, "IMU not quiet during the capture (gyro %.3f rad/s, accel deviation %.2f m/s^2; "
+        "limits %.3f, %.2f)", imu_max_gyro_, dev, still_gyro_, still_acc_);
       return buf;
     }
     return "";
@@ -431,12 +431,15 @@ private:
     pub_ref_->publish(cloud_msg(pts, now()));
     have_last_ = false;
     capturing_ = false;
-    RCLCPP_INFO(get_logger(), "reference captured: %zu points (voxel %.2f m, kept voxels seen in >= %.0f%% of %d scans; "
-      "still: lidar %.1f mm / %.2f deg, gyro max %.3f rad/s)",
+    char buf[300];
+    std::snprintf(buf, sizeof buf, "reference captured: %zu points (voxel %.2f m, kept voxels seen in >= %.0f%% of %d scans); "
+      "still: lidar %.1f mm / %.2f deg (limits %.1f mm / %.2f deg), gyro max %.3f rad/s",
       pts.size(), ref_voxel_, 100 * persist_, builder_->scans(), 1e3 * still_max_t_, still_max_yaw_ * 180.0 / M_PI,
-      imu_max_gyro_);
+      1e3 * still_trans_, still_yaw_ * 180.0 / M_PI, imu_max_gyro_);
+    RCLCPP_INFO(get_logger(), "%s", buf);
     {
       std::lock_guard<std::mutex> l(cv_mtx_);
+      capture_msg_ = std::string(buf) + "; saved to " + reference_file_;
       capture_ok_ = true;
       done_ = true;
     }
@@ -454,7 +457,7 @@ private:
       return;
     }
     res.success = capture_ok_;
-    res.message = capture_ok_ ? "reference captured, saved to " + reference_file_ : capture_msg_;
+    res.message = capture_msg_;
   }
 
   // Clock jump: a held estimate stamp is meaningless afterwards.  Backward: also restart the auto-capture delay.

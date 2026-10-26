@@ -38,6 +38,14 @@ lidar_localizer:
     target_y: 0.0
     target_yaw: 0.0
     capture_scans: 20
+    # stillness during the capture (onboard only): net displacement of every capture scan from the first one, plus a quiet IMU
+    # sim at rest (noise on, 2026-10-26, 6 captures): 2.3-3.2 mm, <= 0.02 deg (ground truth 0.0); limits ~3x / ~15x that.
+    # Rejected: belt 0.28 m/s (530 mm, GT 544 mm), robot creeping 0.01 m/s (15-22 mm, GT 20 mm).
+    # Real XT32: check the printed "still: lidar ... mm" of accepted captures and keep the limit >= 3x it.
+    still_max_translation: 0.01   # [m]   max net displacement of a capture scan from the first one
+    still_max_yaw: 0.005          # [rad] (0.29 deg)
+    still_max_gyro: 0.05          # [rad/s]
+    still_max_accel_dev: 0.3      # [m/s^2]
     reference_file: ~/.ros/treadmill_reference.pcd
     load_reference_at_start: false
     use_estimate_guess: true

@@ -5,7 +5,8 @@ x reset the supervisor's estop, q quit (the controller keeps its mode).
 Simulator only (refused otherwise): disturbances like the experiment runner's pushes, applied to Gazebo:
 i / k push +x / -x, j / l push +y / -y, u / o yaw kick + / -.
 The status line shows mode, pose error, belt speed estimate, why the estimate is invalid, the supervisor state and
-the last refusal.  Reads /treadmill/state only to refuse the capture while the belt runs.
+the last refusal.  Every service reply (success or refusal) and every local refusal is also printed in full as its
+own line above the status line.  Reads /treadmill/state only to refuse the capture while the belt runs.
 """
 import atexit
 import math
@@ -15,6 +16,7 @@ import shutil
 import signal
 import sys
 import termios
+import time
 import tty
 
 import rclpy
@@ -50,6 +52,7 @@ class Console(Node):
         self.robot_speed = None
         self.message = ''
         self.message_t = 0.0
+        self.log_lines = []        # every reply / refusal, printed as its own line above the status line (never truncated)
         self.pending = None        # (future, what, next_step)
         self.wrench = None         # gz publishers, created on the first push
         self.clear_at = None
@@ -75,6 +78,7 @@ class Console(Node):
 
     def say(self, text):
         self.message, self.message_t = text, self.now_s()
+        self.log_lines.append(f'{time.strftime("%H:%M:%S")} {text}')
 
     def on_est(self, m):
         self.est, self.est_t = m, self.now_s()
@@ -215,6 +219,9 @@ def main():
                     break
                 for k in keys:
                     node.on_key(k)
+            for text in node.log_lines:
+                sys.stdout.write('\r\x1b[K' + text + '\r\n')
+            node.log_lines.clear()
             sys.stdout.write('\r\x1b[K' + node.line())
             sys.stdout.flush()
     except KeyboardInterrupt:
