@@ -1,0 +1,31 @@
+# Real robot j100_0948, record-only / offline use: loaded AFTER estimator.yaml (launch/estimator_robot.launch.py), only the
+# differences to the shared file are here.  Estimator behaviour is unchanged; nothing here commands the robot.
+#
+# Real topics (tools README, mapping README): /j100_0948/sensors/lidar3d_0/points (Hesai XT32: x y z intensity float32, ring
+# uint16, timestamp float64 absolute; 32 x 4000 = 128000 points, 10 Hz; the localizer reads x y z only and skips non-finite
+# points), /j100_0948/sensors/imu_0/data (Jackal platform IMU, 50 Hz, identity to chassis_link = aligned with base_link),
+# /j100_0948/platform/joint_states.  The ZED IMU (sensors/camera_0/imu/data, 200 Hz) is NOT used: its frame is pitched with
+# the Fath pivot and is not in tf (mapping README, Extrinsics), while the localizer levels the scan in base_link axes.
+lidar_localizer:
+  ros__parameters:
+    robot_ns: j100_0948
+    scan_topic: sensors/lidar3d_0/points
+    imu_topic: sensors/imu_0/data
+    # lidar3d_0_laser_link in base_link from the real /etc/clearpath/robot.yaml (read-only, mirrored 1:1 in
+    # erdem_treadmill_sim/config/clearpath/robot.yaml): links.mesh lidar3d_0_base xyz [0, 0, 0.2975], frame lidar3d_0_laser
+    # xyz [0, 0, 0.047] rpy [0, 0, 1.57079].  Consistent with the robot's /tf_static as read by extrinsics_from_tf.py
+    # (lidar 0.084 m above the ZED centre, fath_pivot z 0.194).  Check on the robot: tf2_echo base_link lidar3d_0_laser_link
+    laser_x: 0.0
+    laser_y: 0.0
+    laser_z: 0.3445
+    laser_yaw: 1.57079
+    scan_reliable: false          # Hesai driver: sensor-data QoS; a best-effort subscriber also takes a reliable publisher
+    # robot rule: files only under ~/erdem_jackal_data (the shared default ~/.ros/... is outside it)
+    reference_file: ~/erdem_jackal_data/estimator/treadmill_reference.pcd
+
+treadmill_ekf:
+  ros__parameters:
+    robot_ns: j100_0948
+    joint_states_topic: platform/joint_states
+    imu_topic: sensors/imu_0/data
+    publish_tf: false             # record-only: nothing is added to the robot's tf tree (treadmill -> odom); /treadmill/estimate only

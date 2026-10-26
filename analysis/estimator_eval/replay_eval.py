@@ -106,9 +106,13 @@ def run_variant(bag, name, params, args, topics, nscans):
     os.environ.update(ROS_DOMAIN_ID=domain, ROS_AUTOMATIC_DISCOVERY_RANGE='LOCALHOST')
     os.environ.pop('RMW_IMPLEMENTATION', None)
     cfg = os.path.join(get_package_share_directory('erdem_treadmill_estimator'), 'config', 'estimator.yaml')
-    ref = f'/tmp/replay_eval_ref_{domain}.pcd'
+    ref = os.path.expanduser(f'~/erdem_jackal_data/estimator_eval/replay_ref_{domain}.pcd')   # robot rule: no files outside ~/erdem_jackal_data
+    os.makedirs(os.path.dirname(ref), exist_ok=True)
     joint = 'platform/joint_states' if args.real else 'platform/joint_states_noisy'
-    common = ['--ros-args', '--params-file', cfg, '-p', 'use_sim_time:=true', '-p', f'robot_ns:={args.ns}']
+    common = ['--ros-args', '--params-file', cfg]
+    if args.real:                                    # real robot topics / extrinsics / no tf (estimator_robot.yaml); -p below still win
+        common += ['--params-file', cfg.replace('estimator.yaml', 'estimator_robot.yaml')]
+    common += ['-p', 'use_sim_time:=true', '-p', f'robot_ns:={args.ns}']
     loc = ['ros2', 'run', 'erdem_treadmill_estimator', 'lidar_localizer'] + common + [
         '-p', f'reference_file:={ref}', '-p', 'scan_reliable:=true'] + sum((['-p', f'{k}:={v}'] for k, v in params), [])
     ekf = ['ros2', 'run', 'erdem_treadmill_estimator', 'treadmill_ekf'] + common + ['-p', f'joint_states_topic:={joint}']

@@ -4,7 +4,7 @@
 #   ssh robot@192.168.1.4
 #   cd ~/erdem_jackal_ws && analysis/estimator_eval/robot_timing.sh ~/erdem_jackal_data/bags/lab_scan_<time> [rate=1]
 # Sync from the PC first (see src/mapping/.../README.md for the rsync excludes), then build once:
-#   nice -n 19 colcon build --packages-select erdem_treadmill_msgs erdem_treadmill_estimator
+#   nice -n 19 colcon build --packages-up-to erdem_treadmill_estimator erdem_treadmill_tools   (also builds small_gicp + msgs)
 # Output: ~/erdem_jackal_data/estimator_eval/<bag>/<variant>.npz, analysis/estimator_eval/results/<bag>_robot.md, sysinfo + CPU log next to it.
 set -e
 BAG=${1:?bag directory}

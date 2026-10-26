@@ -40,13 +40,47 @@ From the PC, dry run first (`-n`), then for real. Never `--delete`, never into `
     ssh robot@$ROBOT_IP 'ls ~/erdem_jackal_ws/src/third_party/small_gicp >/dev/null && echo present' || \
       rsync -av src/third_party/small_gicp/ robot@$ROBOT_IP:erdem_jackal_ws/src/third_party/small_gicp/
 
-On the robot (tmux window `build`):
+What the robot needs (checked on the PC with a clean build of only these packages against `/opt/ros/jazzy`, sim packages not
+built: OK in 27 s; none of them depends on gz / ros_gz / clearpath sim / `erdem_treadmill_sim`):
+* source, synced: `erdem_treadmill_msgs`, `erdem_treadmill_estimator`, `erdem_treadmill_tools`, `src/third_party/small_gicp`
+* ROS (ros-jazzy-*, normally on the Clearpath image): rclcpp, rclpy, sensor_msgs, std_msgs, std_srvs, geometry_msgs, nav_msgs, tf2, tf2_ros,
+  tf2_geometry_msgs, rosidl_default_generators / runtime, rosidl_runtime_py, rosbag2_py, ros2bag, rosbag2_storage_mcap, ament_cmake_pytest
+  (comes with ros-core); system: libeigen3-dev, python3-numpy, python3-yaml. No apt on the robot: if the preflight below reports something
+  missing, stop and decide on the PC.
+* not on the robot: `erdem_treadmill_sim`, `erdem_treadmill_control`, `erdem_treadmill_ftms` and its venv `.venv_ftms` (bleak; PC only).
+
+On the robot (tmux window `build`), preflight, then build (`--packages-up-to` also builds `small_gicp` and the messages):
 
     cd ~/erdem_jackal_ws && source /etc/clearpath/setup.bash && export ROS_LOG_DIR=~/erdem_jackal_data/ros_log
-    nice -n 19 colcon build --packages-select erdem_treadmill_msgs erdem_treadmill_estimator erdem_treadmill_tools --parallel-workers 2
-    echo "$(date): synced + built erdem_treadmill_msgs/estimator/tools in ~/erdem_jackal_ws" >> ~/CHANGES_BY_ERDEM.md
+    for p in rclcpp tf2_ros tf2_geometry_msgs rosidl_default_generators rosidl_runtime_py rosbag2_py ros2bag rosbag2_storage_mcap ament_cmake_pytest; do
+      ros2 pkg prefix $p >/dev/null 2>&1 || echo "MISSING $p"; done; python3 -c "import numpy, yaml" && ls /usr/include/eigen3/Eigen/Core >/dev/null && echo preflight done
+    nice -n 19 colcon build --packages-up-to erdem_treadmill_estimator erdem_treadmill_tools --parallel-workers 2
+    source install/setup.bash
+    echo "$(date): synced + built erdem_treadmill_msgs/estimator/tools + small_gicp in ~/erdem_jackal_ws" >> ~/CHANGES_BY_ERDEM.md
 
-Check: `ros2 pkg executables erdem_treadmill_tools` lists `sysid`, `record_b`, `bag2csv`.
+Check: `ros2 pkg executables erdem_treadmill_tools` lists `sysid`, `record_b`, `bag2csv`; `ros2 pkg executables erdem_treadmill_estimator`
+lists `lidar_localizer`, `treadmill_ekf`.
+
+## Estimator format check on real data (right after the build, ~10 min)
+
+No real XT32 bag is on the PC (only the maps of the 23 Oct scan), so the estimator has never seen a real cloud. Robot at rest on the floor,
+nothing moving near it. Robot (tmux window `build`): record 20 s of sensors (~0.7 GB), then check format, frames, timing and run the
+localizer + EKF offline on it with the robot config (`config/estimator_robot.yaml`):
+
+    B=~/erdem_jackal_data/bags/format_check_$(date +%H%M%S)
+    timeout -s INT 20 ros2 bag record -o $B /j100_0948/sensors/lidar3d_0/points /j100_0948/sensors/imu_0/data \
+        /j100_0948/platform/joint_states /j100_0948/tf /j100_0948/tf_static
+    python3 analysis/estimator_eval/check_real_bag.py $B
+
+It prints the cloud fields (x y z must be float32; ring / timestamp / intensity are reported), point count (~128000 expected), frame id,
+offered QoS, rate, stamp vs receive time, IMU rate and |g| and its overlap with the scan stamps, the wheel joint names, and compares
+`tf_static` base_link -> lidar frame with the configured extrinsics (z 0.3445 m, yaw 1.57079 from the real robot.yaml). Then the replay
+(private ROS domain, nothing reaches the robot's graph) prints the registration time per scan. Expect the last line
+`format / frame / timing: no problems found`. Note the registration median / p95 ms (128k points; the sim cloud had 64k: 7.7 / 12.8 ms on the PC).
+If it lists a problem: write it down, do not change config on the robot; the steps that only record (3, 4, 6) are not affected.
+If `sensors/imu_0/data` is missing: `ros2 topic list | grep imu_0`, note the real name (the config is changed on the PC, then synced).
+Live (record-only, publishes `/treadmill/estimate`, no tf, commands nothing):
+`ros2 launch erdem_treadmill_estimator estimator_robot.launch.py [record:=true]`; offline on any bag: `... bag:=<bag>`.
 
 ## 1. Charge, network, sensors (~30 min, charging longer)
 

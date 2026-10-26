@@ -155,8 +155,14 @@ wheel speeds and gyro, at 100 Hz. Only topics the real Jackal also has: `sensors
 ./scripts/fetch_third_party.sh && colcon build --symlink-install     # once per machine
 sim_mode && ros2 launch erdem_treadmill_sim sim.launch.py estimator:=true     # sim, RViz, reference captured after 8 s
 ros2 service call /lidar_localizer/capture_reference std_srvs/srv/Trigger      # (re)teach the reference
-ros2 launch erdem_treadmill_estimator estimator.launch.py robot_ns:=j100_0948 use_sim_time:=false   # real robot
+ros2 launch erdem_treadmill_estimator estimator_robot.launch.py [record:=true]          # real robot j100_0948, record-only (no tf)
+ros2 launch erdem_treadmill_estimator estimator_robot.launch.py bag:=<real bag>         # same, offline (private domain!)
+python3 analysis/estimator_eval/check_real_bag.py <real bag>       # cloud fields / frames / QoS / stamps / extrinsics + offline replay timing
 ```
+
+`config/estimator_robot.yaml` (loaded after `estimator.yaml`) holds only the real-robot differences: namespace `j100_0948`, the
+platform IMU `sensors/imu_0/data` (base-aligned; the ZED IMU is pitched and not in tf), lidar extrinsics from the real `robot.yaml`,
+`publish_tf: false`, reference file under `~/erdem_jackal_data/estimator/`.
 
 With `estimator:=true` the sim adds sensor noise (`config/sim_noise.yaml`), the ground truth moves to the
 frame `base_link_gt` (green ghost box and green path in RViz), the estimate drives the RobotModel (orange

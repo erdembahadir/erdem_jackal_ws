@@ -47,13 +47,48 @@ PC'den; önce deneme (-n), sonra gerçek. Asla --delete yok, asla src/third_part
     ssh robot@$ROBOT_IP 'ls ~/erdem_jackal_ws/src/third_party/small_gicp >/dev/null && echo present' || \
       rsync -av src/third_party/small_gicp/ robot@$ROBOT_IP:erdem_jackal_ws/src/third_party/small_gicp/
 
-Robotta (tmux penceresi "build"):
+Robotun ihtiyacı (PC'de sadece bu paketler /opt/ros/jazzy'ye karşı temiz derlenerek kontrol edildi, sim paketleri derlenmeden:
+27 s'de tamam; hiçbiri gz / ros_gz / clearpath sim / erdem_treadmill_sim'e bağlı değil):
+- kaynak, senkronlanan: erdem_treadmill_msgs, erdem_treadmill_estimator, erdem_treadmill_tools, src/third_party/small_gicp
+- ROS (ros-jazzy-*, normalde Clearpath imajında var): rclcpp, rclpy, sensor_msgs, std_msgs, std_srvs, geometry_msgs, nav_msgs, tf2,
+  tf2_ros, tf2_geometry_msgs, rosidl_default_generators / runtime, rosidl_runtime_py, rosbag2_py, ros2bag, rosbag2_storage_mcap,
+  ament_cmake_pytest (ros-core ile gelir); sistem: libeigen3-dev, python3-numpy, python3-yaml. Robotta apt yok: aşağıdaki ön kontrol
+  bir eksik yazarsa dur, kararı PC'de ver.
+- robotta değil: erdem_treadmill_sim, erdem_treadmill_control, erdem_treadmill_ftms ve venv'i .venv_ftms (bleak; sadece PC).
+
+Robotta (tmux penceresi "build"), ön kontrol, sonra derleme (--packages-up-to small_gicp'yi ve mesajları da derler):
 
     cd ~/erdem_jackal_ws && source /etc/clearpath/setup.bash && export ROS_LOG_DIR=~/erdem_jackal_data/ros_log
-    nice -n 19 colcon build --packages-select erdem_treadmill_msgs erdem_treadmill_estimator erdem_treadmill_tools --parallel-workers 2
-    echo "$(date): synced + built erdem_treadmill_msgs/estimator/tools in ~/erdem_jackal_ws" >> ~/CHANGES_BY_ERDEM.md
+    for p in rclcpp tf2_ros tf2_geometry_msgs rosidl_default_generators rosidl_runtime_py rosbag2_py ros2bag rosbag2_storage_mcap ament_cmake_pytest; do
+      ros2 pkg prefix $p >/dev/null 2>&1 || echo "MISSING $p"; done; python3 -c "import numpy, yaml" && ls /usr/include/eigen3/Eigen/Core >/dev/null && echo preflight done
+    nice -n 19 colcon build --packages-up-to erdem_treadmill_estimator erdem_treadmill_tools --parallel-workers 2
+    source install/setup.bash
+    echo "$(date): synced + built erdem_treadmill_msgs/estimator/tools + small_gicp in ~/erdem_jackal_ws" >> ~/CHANGES_BY_ERDEM.md
 
-Kontrol: "ros2 pkg executables erdem_treadmill_tools" içinde sysid, record_b, bag2csv olmalı.
+Kontrol: "ros2 pkg executables erdem_treadmill_tools" içinde sysid, record_b, bag2csv; "ros2 pkg executables erdem_treadmill_estimator"
+içinde lidar_localizer, treadmill_ekf olmalı.
+
+---------------------------------------------------------
+GERÇEK VERİDE KESTİRİCİ FORMAT KONTROLÜ (derlemeden hemen sonra, ~10 dk)
+---------------------------------------------------------
+PC'de gerçek XT32 kaydı yok (23 Ekim taramasının sadece haritaları var), yani kestirici henüz hiç gerçek bulut görmedi. Robot yerde
+duruyor, yakınında hareket eden bir şey yok. Robotta (pencere "build"): 20 s sensör kaydet (~0.7 GB), sonra format, frame ve zamanlamayı
+kontrol et ve lokalizör + EKF'yi robot ayarıyla (config/estimator_robot.yaml) çevrimdışı çalıştır:
+
+    B=~/erdem_jackal_data/bags/format_check_$(date +%H%M%S)
+    timeout -s INT 20 ros2 bag record -o $B /j100_0948/sensors/lidar3d_0/points /j100_0948/sensors/imu_0/data \
+        /j100_0948/platform/joint_states /j100_0948/tf /j100_0948/tf_static
+    python3 analysis/estimator_eval/check_real_bag.py $B
+
+Yazdıkları: bulut alanları (x y z float32 olmalı; ring / timestamp / intensity raporlanır), nokta sayısı (~128000 beklenir), frame id,
+sunulan QoS, hız, stamp ile alınma zamanı farkı, IMU hızı, |g| ve tarama stamp'leriyle örtüşmesi, tekerlek eklem adları; tf_static'teki
+base_link -> lidar frame'i ayarlı extrinsic'lerle karşılaştırır (z 0.3445 m, yaw 1.57079, gerçek robot.yaml'dan). Sonra replay (özel ROS
+domain'i, robotun grafiğine bir şey gitmez) tarama başına registration süresini yazar. Son satır beklenen:
+"format / frame / timing: no problems found". Registration medyan / p95 ms'yi not et (128k nokta; sim bulutu 64k idi: PC'de 7.7 / 12.8 ms).
+Bir problem yazarsa: not al, robotta ayar değiştirme; sadece kayıt yapan adımlar (3, 4, 6) etkilenmez.
+sensors/imu_0/data yoksa: ros2 topic list | grep imu_0, gerçek adı not et (ayar PC'de değişir, sonra senkronlanır).
+Canlı (sadece kayıt, /treadmill/estimate yayınlar, tf yok, hiçbir komut göndermez):
+ros2 launch erdem_treadmill_estimator estimator_robot.launch.py [record:=true]; herhangi bir kayıtta çevrimdışı: ... bag:=<kayıt>
 
 ---------------------------------------------------------
 1. ŞARJ, AĞ, SENSÖRLER (~30 dk, şarj daha uzun)
