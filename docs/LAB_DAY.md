@@ -68,7 +68,7 @@ nothing moving near it. Robot (tmux window `build`): record 20 s of sensors (~0.
 localizer + EKF offline on it with the robot config (`config/estimator_robot.yaml`):
 
     B=~/erdem_jackal_data/bags/format_check_$(date +%H%M%S)
-    timeout -s INT 20 ros2 bag record -o $B /j100_0948/sensors/lidar3d_0/points /j100_0948/sensors/imu_0/data \
+    timeout -k 10 -s INT 20 ros2 bag record -o $B --topics /j100_0948/sensors/lidar3d_0/points /j100_0948/sensors/imu_0/data \
         /j100_0948/platform/joint_states /j100_0948/tf /j100_0948/tf_static
     python3 analysis/estimator_eval/check_real_bag.py $B
 

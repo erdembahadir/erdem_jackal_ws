@@ -145,8 +145,10 @@ def main():
               if near else '  no scan stamp inside the IMU stamp range')
         if not near or np.median(near) > 0.05:
             problems.append('IMU and lidar stamps do not overlap (different clocks?)')
-        if abs(np.median(st) - np.median(si)) > 1.0 + (st.max() - st.min()):
-            problems.append(f'lidar and IMU stamps are {np.median(st) - np.median(si):.1f} s apart')
+        # same clock: the scans lie inside the IMU stamp range (the medians of the two series are not comparable: the
+        # IMU is read over a longer window than the first --scans scans)
+        if sum(inside) < 0.9 * len(st):
+            problems.append(f'only {sum(inside)}/{len(st)} scan stamps inside the IMU stamp range (different clocks?)')
     js = msgs.get(js_t, [])
     if js:
         names = set(js[0][1].name)

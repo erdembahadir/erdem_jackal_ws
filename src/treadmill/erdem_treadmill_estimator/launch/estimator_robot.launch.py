@@ -47,7 +47,7 @@ def launch_setup(context):
     ]
     if arg('record').lower() == 'true':
         out = os.path.expanduser(f'~/erdem_jackal_data/bags/estimator_{datetime.datetime.now():%Y%m%d_%H%M%S}')
-        actions.append(ExecuteProcess(cmd=['ros2', 'bag', 'record', '-o', out] + OUTPUT_TOPICS
+        actions.append(ExecuteProcess(cmd=['ros2', 'bag', 'record', '-o', out, '--topics'] + OUTPUT_TOPICS
                                       + ([] if offline else [f'/{ns}/{t}' for t in SENSOR_TOPICS]) + (['/clock'] if offline else []),
                                       output='screen'))
     if offline:

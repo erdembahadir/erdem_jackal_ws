@@ -75,7 +75,7 @@ def launch_setup(context):
         bags = os.path.expanduser('~/erdem_jackal_data/bags')       # our recordings never go to ~/bags
         os.makedirs(bags, exist_ok=True)
         actions.append(ExecuteProcess(
-            cmd=['ros2', 'bag', 'record', '-o', os.path.join(bags, f'lab_scan_{stamp}'), '--storage', 'mcap'] + BAG_TOPICS,
+            cmd=['ros2', 'bag', 'record', '-o', os.path.join(bags, f'lab_scan_{stamp}'), '--storage', 'mcap', '--topics'] + BAG_TOPICS,
             output='screen'))
     print(f'[mapping.launch] mode {mode}, outputs in {out}')
     return actions

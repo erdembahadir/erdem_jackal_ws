@@ -5,6 +5,7 @@ teleop (joystick, keyboard, RViz marker) overrides it; records a bag of commands
 
   ros2 run erdem_treadmill_tools sysid --ros-args -p profile:=linear_steps            # robot: namespace j100_0948
   ros2 run erdem_treadmill_tools sysid --ros-args -p profile:=linear_steps -p dry_run:=true
+  ros2 run erdem_treadmill_tools sysid --ros-args -p record_only:=5.0      # recorder test: 5 s bag, NO velocity publisher
   ros2 run erdem_treadmill_tools sysid --ros-args -p namespace:=j100_0000 -p profile:=yaw_osc -p battery_override:=true   # sim
 
 Safety: hard caps |v| <= 0.5 m/s, |w| <= 0.8 rad/s (parameters max_v / max_w may only lower them; a profile that
@@ -18,7 +19,6 @@ import json
 import os
 import select
 import signal
-import subprocess
 import sys
 import termios
 import time
@@ -32,6 +32,7 @@ from sensor_msgs.msg import BatteryState
 from std_msgs.msg import String
 
 from erdem_treadmill_tools import sysid_profiles as P
+from erdem_treadmill_tools.bag_recorder import BagRecorder
 
 # topics recorded (relative to the robot namespace; missing ones are simply absent from the bag)
 REC_TOPICS = ['cmd_vel', 'platform/cmd_vel', 'joy_teleop/cmd_vel', 'platform/joint_states', 'sensors/imu_0/data',
@@ -61,8 +62,10 @@ class Sysid(Node):
         self.sweep = {'mean': float(self.declare_parameter('sweep_mean', 0.2).value),
                       'amp': float(self.declare_parameter('sweep_amp', 0.05).value),
                       'duration': float(self.declare_parameter('sweep_duration', 20.0).value)}
+        # record_only > 0: only the recorder runs for that many seconds; no velocity publisher is even created
+        self.record_only = float(self.declare_parameter('record_only', 0.0).value)
         self.battery = None
-        self.pub = self.create_publisher(TwistStamped, f'/{self.ns}/cmd_vel', 10)
+        self.pub = None if self.record_only > 0 else self.create_publisher(TwistStamped, f'/{self.ns}/cmd_vel', 10)
         latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL, reliability=ReliabilityPolicy.RELIABLE)
         self.pub_info = self.create_publisher(String, f'/{self.ns}/sysid/info', latched)
         self.create_subscription(BatteryState, f'/{self.ns}/platform/bms/state', self.on_bms, 10)
@@ -86,6 +89,30 @@ class Sysid(Node):
 
 def key_pressed(fd):
     return fd is not None and bool(select.select([fd], [], [], 0)[0]) and bool(os.read(fd, 64))
+
+
+def record_only(node, log):
+    """Recorder test without motion: record REC_TOPICS for node.record_only seconds, nothing is published."""
+    stamp = datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
+    path = os.path.join(node.out_dir, f'sysid_recordonly_{stamp}')
+    os.makedirs(node.out_dir, exist_ok=True)
+    bag = BagRecorder(path, [f'/{node.ns}/{x}' for x in REC_TOPICS], log)
+    try:
+        if not bag.start():
+            log('recorder did not start')
+            return 2
+        log(f'record only: {path}, {node.record_only:.0f} s, no velocity publisher')
+        end = time.time() + node.record_only
+        while time.time() < end:
+            rclpy.spin_once(node, timeout_sec=0.1)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        ok = bag.stop() is not None
+        node.destroy_node()
+        if rclpy.ok():
+            rclpy.shutdown()
+    return 0 if ok else 3
 
 
 def main():
@@ -113,6 +140,8 @@ def main():
     if node.dry_run:
         log('dry run: nothing published')
         return 0
+    if node.record_only > 0:
+        return record_only(node, log)
     low = node.battery is None or node.battery[0] < node.min_battery
     if low and not node.battery_override:
         log(f'REFUSED: battery unknown or below {100 * node.min_battery:.0f} % (override: -p battery_override:=true)')
@@ -137,8 +166,11 @@ def main():
             stamp = datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
             path = os.path.join(node.out_dir, f'sysid_{node.profile}_{stamp}')
             os.makedirs(node.out_dir, exist_ok=True)
-            bag = subprocess.Popen(['ros2', 'bag', 'record', '-o', path] + [f'/{node.ns}/{x}' for x in REC_TOPICS],
-                                   stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT, start_new_session=True)
+            bag = BagRecorder(path, [f'/{node.ns}/{x}' for x in REC_TOPICS], log)
+            if not bag.start():
+                bag = None
+                log('REFUSED: the recorder did not start (nothing was sent)')
+                return 2
             info['bag'] = path
             log(f'recording {path}')
             time.sleep(2.0)                       # recorder subscribes before the first command
@@ -174,11 +206,8 @@ def main():
             termios.tcsetattr(fd, termios.TCSADRAIN, saved)
         if bag is not None:
             time.sleep(1.0)                       # the stop and the platform's response go into the bag
-            os.killpg(bag.pid, signal.SIGINT)
-            try:
-                bag.wait(timeout=15)
-            except subprocess.TimeoutExpired:
-                os.killpg(bag.pid, signal.SIGKILL)
+            if bag.stop() is None:
+                status = 3
             log(f'bag: {info["bag"]}')
         node.destroy_node()
         if rclpy.ok():

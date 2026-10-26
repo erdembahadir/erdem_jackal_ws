@@ -17,8 +17,6 @@ Bag: ~/erdem_jackal_data/bags/recording_b_<timestamp>/ (lidar, both IMUs, joint 
 import datetime
 import os
 import shutil
-import signal
-import subprocess
 import sys
 import time
 
@@ -26,6 +24,8 @@ import rclpy
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 from std_msgs.msg import String
+
+from erdem_treadmill_tools.bag_recorder import BagRecorder
 
 TOPICS = ['sensors/lidar3d_0/points', 'sensors/imu_0/data', 'sensors/camera_0/imu/data', 'platform/joint_states',
           'platform/odom', 'platform/odom/filtered', 'tf', 'tf_static', 'recording_b/event']
@@ -60,10 +60,14 @@ def main():
     stamp = datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
     path = os.path.join(out_dir, f'recording_b_{stamp}')
     topics = [f'/{ns}/{t}' for t in TOPICS] + ['/treadmill/state']
-    bag = subprocess.Popen(['ros2', 'bag', 'record', '-o', path] + topics,
-                           stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT, start_new_session=True)
+    bag = BagRecorder(path, topics)
+    if not bag.start():
+        print('REFUSED: the recorder did not start (nothing recorded)')
+        node.destroy_node()
+        rclpy.shutdown()
+        return 2
     print(f'recording {path}')
-    time.sleep(3.0)
+    time.sleep(3.0)                       # recorder subscribed before the first event
 
     def event(text):
         pub.publish(String(data=text))
@@ -89,11 +93,8 @@ def main():
         status = 1
     finally:
         time.sleep(1.0)
-        os.killpg(bag.pid, signal.SIGINT)
-        try:
-            bag.wait(timeout=30)
-        except subprocess.TimeoutExpired:
-            os.killpg(bag.pid, signal.SIGKILL)
+        if bag.stop() is None:
+            status = 3
         print(f'bag: {path}')
         node.destroy_node()
         if rclpy.ok():

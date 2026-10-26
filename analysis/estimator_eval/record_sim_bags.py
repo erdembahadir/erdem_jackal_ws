@@ -56,7 +56,7 @@ def record(name):
     path = os.path.join(a.out, name)
     if os.path.exists(path):
         raise SystemExit(f'{path} exists')
-    p = subprocess.Popen(['ros2', 'bag', 'record', '--use-sim-time', '-o', path, '--max-cache-size', '500000000'] + TOPICS, env=env,
+    p = subprocess.Popen(['ros2', 'bag', 'record', '--use-sim-time', '-o', path, '--max-cache-size', '500000000', '--topics'] + TOPICS, env=env,
                          stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT, start_new_session=True)
     time.sleep(4)
     return p
