@@ -27,6 +27,7 @@ controller_node:
 safety_supervisor:
   ros__parameters:
     estimate_topic: /treadmill/estimate
+    setpoint: {x: 0.03, y: 0.0, yaw: 0.0}   # same as controller_node setpoint (fault_mode walk: fallback law, walk heading)
     limits:
       v_min: -0.2
       v_max: 1.2

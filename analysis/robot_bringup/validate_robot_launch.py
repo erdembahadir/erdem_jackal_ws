@@ -11,7 +11,9 @@ running on a fault like the real one.  Then, as the operator would:
   case      dropout: SIGSTOP the lidar_localizer (estimate invalid) -> hold -> fault walk -> ramp; "safety key" = belt to 0
               key_delay s after the fault latched (sim belt decel 0.5 m/s^2, real 0.14)
             limit: setpoint moved toward the hood until the supervisor limit fires; key pulled the same way
-            teleop: limit fault, then a joy_teleop message ends the walk
+            teleop: limit fault, then a joy_teleop message ends the fault phase
+            lateral: a y push (Gazebo wrench) to the side limit with the estimate valid -> fault_track keeps station keeping
+              (steers back to y = 0) until the "key" stops the belt -> fault_stopped
 
   python3 analysis/robot_bringup/validate_robot_launch.py --case dropout|limit|teleop [--belt 0.4] [--key-delay 1.0]
 Runs in the sim domain (sim_mode: ROS_DOMAIN_ID 42, localhost, no zenoh).  Writes a CSV of ground truth / commands per case.
@@ -122,9 +124,18 @@ def check(ok, text):
     return ok
 
 
+def write_csv(pr, tag):
+    with open(os.path.join(OUT, f'{tag}.csv'), 'w') as fh:
+        fh.write('t,x,y,yaw,v_cmd,w_cmd,supervisor,phase\n')
+        for row in pr.rows:
+            fh.write(','.join(f'{c:.4f}' if isinstance(c, float) else str(c) for c in row) + '\n')
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--case', choices=['dropout', 'limit', 'teleop'], default='dropout')
+    ap.add_argument('--case', choices=['dropout', 'limit', 'teleop', 'lateral'], default='dropout')
+    ap.add_argument('--push', type=float, default=100.0, help='lateral: y force [N]')
+    ap.add_argument('--push-time', type=float, default=0.6, help='lateral: push duration [s]')
     ap.add_argument('--belt', type=float, default=0.4)
     ap.add_argument('--key-delay', type=float, default=1.0, help='s from the fault alarm to the belt stop command')
     a = ap.parse_args()
@@ -177,6 +188,22 @@ def main():
                 os.kill(p, signal.SIGSTOP)
             stopped = pids
             print(f'lidar_localizer stopped (SIGSTOP {pids}): estimate goes invalid', flush=True)
+        elif a.case == 'lateral':
+            from gz.msgs10.entity_pb2 import Entity
+            from gz.msgs10.entity_wrench_pb2 import EntityWrench
+            wr = pr.gt.gz.advertise('/world/lab_treadmill/wrench/persistent', EntityWrench)
+            cl = pr.gt.gz.advertise('/world/lab_treadmill/wrench/clear', Entity)
+            pr.spin(1.0, 'push')
+            w = EntityWrench()
+            w.entity.name = f'{NS}/robot::base_link'
+            w.entity.type = Entity.LINK
+            w.wrench.force.y = -a.push
+            wr.publish(w)
+            pr.spin(a.push_time, 'push')
+            e = Entity()
+            e.name, e.type = f'{NS}/robot::base_link', Entity.LINK
+            cl.publish(e)
+            print(f'y push {-a.push:.0f} N for {a.push_time:.2f} s', flush=True)
         else:
             r = pr.call(pr.setpoint, SetSetpoint.Request(x=0.45, y=0.0, yaw=0.0))
             print(f'setpoint -> x 0.45 (toward the hood): {r.message}', flush=True)
@@ -186,6 +213,7 @@ def main():
             pr.spin(0.05, 'fault')
             if pr.sup.startswith('fault'):
                 t_fault = pr.t()
+        write_csv(pr, tag)
         if not check(t_fault is not None, f'fault latched ({[e for _, e in pr.events if e.startswith(("hold", "estop", "fault"))]})'):
             return 1
         if a.case == 'teleop':
@@ -203,9 +231,17 @@ def main():
         walk = [row for row in f if row[6] == 'fault_walk']
         phases = [e for t, e in pr.events if t >= t_case - 1]
         print('events:', phases, flush=True)
-        ok &= check(any(e.startswith('fault_walk') for e in phases), 'fault walk entered')
+        if a.case == 'dropout':
+            ok &= check(any(e.startswith('fault_walk') for e in phases), 'fault walk entered')
         if a.case == 'teleop':
-            ok &= check(any(e.startswith('fault_teleop') for e in phases), 'teleop ended the walk')
+            ok &= check(any(e.startswith('fault_teleop') for e in phases), 'teleop ended the fault phase')
+        elif a.case in ('limit', 'lateral'):
+            ok &= check(any(e.startswith('fault_track') for e in phases), 'fault_track entered (estimate valid)')
+            ok &= check(not any(e.startswith(('fault_walk', 'fault_ramp')) for e in phases), 'no open-loop walk / ramp')
+            ok &= check(any(e.startswith('fault_stopped') for e in phases), 'fault_stopped after the belt stopped')
+            after = [row for row in f if row[0] > t_fault + 3.0]
+            if a.case == 'lateral' and after:
+                ok &= check(max(abs(row[2]) for row in after) < 0.03, f'steered back: max |y| 3 s after the fault {1e3 * max(abs(row[2]) for row in after):.1f} mm')
         else:
             ok &= check(any(e.startswith(('fault_ramp', 'fault_stopped')) for e in phases), 'walk ended, ramp to zero')
             if walk:
@@ -215,10 +251,7 @@ def main():
         front = 0.70 - (max(xs) + 0.254)
         ok &= check(rear > 0 and front > 0,
                     f'robot stayed on the belt: x range {min(xs):+.3f} .. {max(xs):+.3f} m; margins rear {rear:+.3f} hood {front:+.3f} m')
-        with open(os.path.join(OUT, f'{tag}.csv'), 'w') as fh:
-            fh.write('t,x,y,yaw,v_cmd,w_cmd,supervisor,phase\n')
-            for row in pr.rows:
-                fh.write(','.join(f'{c:.4f}' if isinstance(c, float) else str(c) for c in row) + '\n')
+        write_csv(pr, tag)
         print(f'{"ALL PASS" if ok else "SOME CHECKS FAILED"}: {tag}', flush=True)
         if stopped:
             for p in stopped:

@@ -41,7 +41,8 @@ ALARM = '!!! PULL THE SAFETY KEY !!!'
 def alarm_text(sup):
     """Loud alarm for a supervisor fault ('' = none).  Any latched fault: the belt must be stopped by hand (safety key)."""
     if sup.startswith('fault') or sup == 'estop':
-        detail = {'fault_walk': 'robot walking at the belt speed estimate, then ramps to zero',
+        detail = {'fault_track': 'station keeping continues until the belt has stopped',
+                  'fault_walk': 'estimate lost: robot walking at the last belt speed estimate, then ramps to zero',
                   'fault_ramp': 'robot ramping to zero', 'fault_stopped': 'robot stopped',
                   'fault_teleop': 'teleop has the robot', 'estop': 'zero command'}.get(sup, sup)
         return f'{ALARM} supervisor {sup}: {detail}'
@@ -49,8 +50,8 @@ def alarm_text(sup):
 
 
 def estop_reset_refusal(sup, belt_speed):
-    """The reset ends the fault walk: refused while the robot still walks / ramps on a belt not known to be stopped."""
-    if sup in ('fault_walk', 'fault_ramp') and (belt_speed is None or belt_speed > BELT_RUNNING):
+    """The reset ends the fault phase: refused while the robot still tracks / walks / ramps on a belt not known to be stopped."""
+    if sup in ('fault_track', 'fault_walk', 'fault_ramp') and (belt_speed is None or belt_speed > BELT_RUNNING):
         what = 'no /treadmill/state' if belt_speed is None else f'belt at {belt_speed:.2f} m/s'
         return f'fault walk in progress and {what}: pull the safety key first (reset would stop the robot on the moving belt)'
     return ''

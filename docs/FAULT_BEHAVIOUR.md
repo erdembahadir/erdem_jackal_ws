@@ -17,20 +17,27 @@ Config: `erdem_treadmill_control/config/control_robot.yaml`. Code: `src/safety_s
 | estimate invalid or stale (> 0.3 s), or controller silent (> 0.2 s) | **hold** (recoverable): v = belt-speed estimate, w = gyro heading hold. Valid data again within `hold_time` 0.5 s gives a `resume` with no fault. Otherwise the fault latches (`estop,hold_timeout_<cause>`). The fault start is the hold start. |
 | position limit (footprint within 5 cm of the hood or the rear belt end, within 5 mm of a side edge) | the fault latches immediately (`estop,longitudinal_limit` / `lateral_limit`) |
 
-After the fault latches (only if the controller was engaged), the supervisor status shows the phase, also published as
-`/treadmill/supervisor_event`:
+After the fault latches (only if the controller was engaged) the phase depends on whether control is still possible. It is
+shown as the supervisor status and published on `/treadmill/supervisor_event` (since 28 Oct, after G2: a lateral limit with a valid
+estimate had stopped the robot on the running belt, and the walk had held the heading the push produced):
 
-1. `fault_walk`: v = belt-speed estimate. While the estimate is still valid (limit and watchdog faults) this is the live EKF value,
-   so it follows the belt down when the key is pulled. With the estimate invalid it is the last valid value. w = -heading_kp *
-   (gyro-integrated heading change since the fault start), using the platform IMU minus the EKF gyro bias, clamped to w_max.
-   No gyro for 0.2 s gives w = 0. Lasts until `fault_walk_time` (1.5 s since 28 Oct) after the fault start.
-2. `fault_ramp`: v ramps to 0 at `fault_ramp_decel` (0.5 m/s^2), w = 0.
-3. `fault_stopped`: zero command at the lowest twist_mux priority.
+1. **`fault_track`** (estimate valid: position limits, silent controller). Station keeping continues with no time limit. The
+   supervisor forwards the controller's command, and the controller keeps its integrators running in this phase. If the controller
+   is silent, the supervisor runs a fallback law on the estimate: v = (v_b_hat - kp_x (x - x_sp)) / cos(yaw) and
+   w = -2 zeta wn yaw_err - (wn^2 / v_b_hat) y_err (y only above 0.15 m/s), with kp_x 1.0, wn 1.0, zeta 0.8 and no integrators,
+   toward the setpoint (y = 0, yaw = 0). It ends with `fault_stopped` when the belt-speed estimate and the wheel speed have both
+   stayed below 0.05 m/s for 1 s (the key or console has stopped the belt). If the estimate is lost, it switches to the walk.
+2. **`fault_walk`** (estimate invalid: control really impossible). Open loop at the last valid belt-speed estimate. Heading is
+   held at the **setpoint yaw**: last valid estimate yaw, propagated with the bias-corrected platform gyro;
+   w = -heading_kp (yaw - yaw_sp), clamped to w_max; no gyro for 0.2 s gives w = 0. It lasts until `fault_walk_time` (1.5 s) after
+   the fault start; a valid estimate again returns to `fault_track`.
+3. `fault_ramp`: v ramps to 0 at `fault_ramp_decel` (0.5 m/s^2), w = 0 (a valid estimate returns to `fault_track`).
+4. `fault_stopped`: zero command at the lowest twist_mux priority, latched until reset.
 
-* **Teleop overrides everything**: joystick / interactive marker / rc have a higher mux priority. Any teleop message also ends the walk
-  (`fault_teleop`: zero command from then on, so the robot does not resume walking when the joystick is released).
-* The walk runs whatever the controller's mode (disengaging does not stop it). The console's `x` (reset) ends it, and it is refused
-  while `fault_walk` / `fault_ramp` runs and `/treadmill/state` does not show a stopped belt.
+* **Teleop overrides everything**: joystick / interactive marker / rc have a higher mux priority. Any teleop message also ends any fault
+  phase (`fault_teleop`: zero command from then on, so the robot does not resume when the joystick is released).
+* The fault phases run whatever the controller's mode (disengaging does not stop them). The console's `x` (reset) ends them; it is
+  refused while `fault_track` / `fault_walk` / `fault_ramp` runs and `/treadmill/state` does not show a stopped belt.
 * The console shows `!!! PULL THE SAFETY KEY !!!` in red, with the bell, for every fault phase (and for a stop-mode `estop`).
   The alarm starts when the fault latches: immediately for a limit fault, after `hold_time` (0.5 s) for an estimate or controller
   fault. `hold` is shown in the status line but is not an alarm.
@@ -38,7 +45,7 @@ After the fault latches (only if the controller was engaged), the supervisor sta
 * `/treadmill/estop_request` is still published. Nothing on the real robot acts on it; the sim belt stops on it.
 * `fault_mode: stop` (default, control.yaml) is the old behaviour (hold, then zero). The sim evaluations use it.
 
-## Choosing fault_walk_time (safety key measured 28 Oct)
+## Choosing fault_walk_time (safety key measured 28 Oct; since fault_track it only applies to an invalid estimate)
 
 Belt ramps: safety key **~-0.44 m/s^2** (stopwatch 1.88 s from 0.83 m/s; FTMS says >= 0.8, coarse), console stop -0.14,
 console speed decrease ~-2 (sharp, so down-steps are not allowed in BRINGUP), acceleration +0.10. The key is above 0.2 m/s^2,
@@ -105,6 +112,9 @@ Reading:
 ## Tests
 
 * `test/test_supervisor_fault_walk.py` (sim time, real supervisor binary): dropout -> hold -> walk at 0.3 for 3 s (test parameter) -> ramp at
-  0.5 m/s^2 -> stopped; short dropout recovers without a fault; limit walks immediately; silent controller walks; gyro heading
-  hold acts against a turn; teleop ends the walk.
-* `analysis/robot_bringup/validate_robot_launch.py`: the robot launch files end to end in the sim (namespace j100_0000).
+  0.5 m/s^2 -> stopped; short dropout recovers without a fault; lateral limit keeps forwarding the controller far beyond the walk
+  time; fault_track ends (latched) when the belt is seen stopped; silent controller -> fallback law (v and steering toward y = 0);
+  walk turns back to the setpoint yaw; walk returns to fault_track when the estimate is back; teleop ends the fault.
+* `analysis/robot_bringup/validate_robot_launch.py`: the robot launch files end to end in the sim (namespace j100_0000); case
+  `lateral` (y push to the side limit at 0.4 m/s): fault_track, steered back to |y| < 1 mm, fault_stopped after the belt stopped,
+  robot stayed on the belt.

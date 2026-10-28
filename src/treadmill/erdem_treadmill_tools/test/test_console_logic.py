@@ -54,7 +54,7 @@ def test_push_wrench():
 
 
 def test_alarm_on_every_fault():
-    for sup in ('fault_walk', 'fault_ramp', 'fault_stopped', 'fault_teleop', 'estop'):
+    for sup in ('fault_track', 'fault_walk', 'fault_ramp', 'fault_stopped', 'fault_teleop', 'estop'):
         assert 'PULL THE SAFETY KEY' in alarm_text(sup), sup
         assert status_line('engaged', est(), '', (0.03, 0, 0), sup, '').startswith('!!! PULL THE SAFETY KEY !!!')
     for sup in ('normal', 'hold', 'monitor', ''):
@@ -63,6 +63,7 @@ def test_alarm_on_every_fault():
 
 def test_estop_reset_refused_while_walking_on_a_running_belt():
     assert 'safety key' in estop_reset_refusal('fault_walk', 0.3)
+    assert 'safety key' in estop_reset_refusal('fault_track', 0.3)
     assert 'safety key' in estop_reset_refusal('fault_ramp', None)
     assert estop_reset_refusal('fault_walk', 0.0) == ''            # belt stopped (FTMS)
     assert estop_reset_refusal('fault_stopped', 0.3) == ''

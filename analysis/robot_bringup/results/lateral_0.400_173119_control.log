@@ -1,0 +1,22 @@
+[INFO] [launch]: All log files can be found below /home/erdem/.ros/log/2026-10-28-17-31-40-098146-erdem-19100
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [controller_node-1]: process started with pid [19103]
+[INFO] [safety_supervisor-2]: process started with pid [19104]
+[controller_node-1] [INFO] [1793197900.208696595] [controller_node]: controller_node: pid, input /treadmill/estimate, setpoint (0.030, 0.000, 0.000)
+[controller_node-1] [WARN] [1793197900.318992332] [controller_node]: clock jumped forward by 11.304 s: treated as an estimate outage
+[safety_supervisor-2] [WARN] [1793197900.318991999] [safety_supervisor]: clock jumped forward by 11.304 s: held data is stale
+[controller_node-1] [INFO] [1793197905.808692641] [controller_node]: engaged
+[safety_supervisor-2] [INFO] [1793197905.853046016] [safety_supervisor]: supervisor active
+[safety_supervisor-2] [WARN] [1793197957.593793953] [safety_supervisor]: margin to the belt side edge 0.005 m below warning level
+[safety_supervisor-2] [ERROR] [1793197957.730024531] [safety_supervisor]: ESTOP requested [lateral_limit]: margin to the belt side edge -0.006047 m (x 0.039231, y -0.040125, yaw -0.003634) -> FAULT TRACK (station keeping continues until the belt stops): PULL THE SAFETY KEY
+[safety_supervisor-2] [ERROR] [1793197957.730151288] [safety_supervisor]: fault_track [lateral_limit] 0.00 s after the fault: v 0.390 m/s
+[safety_supervisor-2] [ERROR] [1793197964.794794745] [safety_supervisor]: fault_stopped [lateral_limit] 6.10 s after the fault: v 0.004 m/s
+[WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+[INFO] [safety_supervisor-2]: sending signal 'SIGINT' to process[safety_supervisor-2]
+[INFO] [controller_node-1]: sending signal 'SIGINT' to process[controller_node-1]
+[controller_node-1] [INFO] [1793197973.058368535] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[safety_supervisor-2] [INFO] [1793197973.058396761] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[safety_supervisor-2] [INFO] [1793197973.061149203] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[controller_node-1] [INFO] [1793197973.061514095] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[INFO] [controller_node-1]: process has finished cleanly [pid 19103]
+[INFO] [safety_supervisor-2]: process has finished cleanly [pid 19104]
