@@ -174,7 +174,7 @@ Bags copied to the PC and verified (md5 identical, every message read): `run_202
 robot's e-stop was latched (G2c 8.2-12.2 s, G2r 109.9-163.7 s). The mux was locked and the wheels did not move, but the PI kept
 integrating the error. In G2c (robot 35 mm behind the setpoint) the command wound up to 0.19 m/s, and when the e-stop was released
 the robot lurched ~10 cm forward (overshoot +67 mm, settled in ~4 s). G2r: small error, small jolt (-15 mm). Proposal (not
-implemented): refuse engage and freeze the integrators while  is true, and flag "command but
+implemented): refuse engage and freeze the integrators while `/j100_0948/platform/emergency_stop` is true, and flag "command but
 no wheel motion".
 
 **G2r (with manual tests): fault_track on the real robot.** Segments from the data (`g2r_segments.md`). Steady 0.27 and 0.40 m/s:
