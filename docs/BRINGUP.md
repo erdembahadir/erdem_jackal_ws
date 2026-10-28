@@ -106,6 +106,29 @@ Robot, window `rec`, one bag per gate (Ctrl-C stops and verifies the bag; add `-
 
     ros2 run erdem_treadmill_tools run_recorder --ros-args -p label:=g0
 
+## Live RViz on the PC (optional, light on the Wi-Fi)
+
+The robot runs `viz_relay`: a downsampled cloud (~1.1k points), markers and its own TF branch (`viz/treadmill -> viz/base_link`
+on `/treadmill/viz/tf`), all on `/treadmill/viz/*`, 5 Hz. Nothing is added to the robot's TF tree. RViz on the PC subscribes only
+to these: ~0.07-0.08 MB/s (sim measurement, `analysis/robot_bringup/results/viz_check.txt`; target < 0.5 MB/s). It shows the belt,
+the warn (yellow) / fault (red) footprint limits, the setpoint (blue), the robot (green / orange / red), the fault-walk envelope at
+the current belt speed (orange band) and a text with x / y / yaw error, vb_hat, modes and supervisor state.
+
+Robot, window `viz` (separate from `est`, so it can be stopped on its own; `estimator_robot.launch.py viz:=true` also starts it):
+
+    ros2 run erdem_treadmill_tools viz_relay --ros-args -p robot_ns:=j100_0948
+
+PC terminal 4 (zenoh environment from section 0; the remap keeps RViz on the relay's TF topic only):
+
+    rviz2 -d $(ros2 pkg prefix erdem_treadmill_tools)/share/erdem_treadmill_tools/rviz/treadmill_robot.rviz \
+          --ros-args -r /tf:=/treadmill/viz/tf -r /tf_static:=/treadmill/viz/tf_static
+
+**Check before G0 (not yet done on the robot; in the sim the effect was within the run-to-run drift):**
+* Bandwidth, PC: `for t in cloud markers tf; do timeout 12 ros2 topic bw /treadmill/viz/$t; done`. Pass: total < 0.5 MB/s.
+* Estimator latency, robot: note the `est` window's 10 s summary lines for 60 s with the `viz` window stopped, then 60 s with
+  `viz_relay` running and RViz connected. Pass: latency p95 rises by < 3 ms and stays < 50 ms. Otherwise run the relay with
+  `-p rate:=2.0`, or not at all.
+
 ## Gates (each needs PASS before the next; at any abort criterion: abort action above, then stop for the day or fix on the PC)
 
 **G0, estimator live, belt stopped, robot at the mark, 2 min.** Robot placed by hand on the x0 tape and the centre line, facing the

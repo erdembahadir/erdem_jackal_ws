@@ -9,6 +9,7 @@ setup(
     data_files=[
         ('share/ament_index/resource_index/packages', ['resource/' + package_name]),
         ('share/' + package_name, ['package.xml']),
+        ('share/' + package_name + '/rviz', ['rviz/treadmill_robot.rviz']),
     ],
     install_requires=['setuptools'],
     tests_require=['pytest'],
@@ -26,6 +27,7 @@ setup(
             'record_b = erdem_treadmill_tools.record_b:main',
             'run_recorder = erdem_treadmill_tools.run_recorder:main',
             'latency_monitor = erdem_treadmill_tools.latency_monitor:main',
+            'viz_relay = erdem_treadmill_tools.viz_relay:main',
         ],
     },
 )

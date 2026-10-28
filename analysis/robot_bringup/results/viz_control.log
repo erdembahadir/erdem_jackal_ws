@@ -1,0 +1,18 @@
+[INFO] [launch]: All log files can be found below /home/erdem/.ros/log/2026-10-28-17-56-29-104698-erdem-28283
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [controller_node-1]: process started with pid [28286]
+[INFO] [safety_supervisor-2]: process started with pid [28287]
+[controller_node-1] [INFO] [1793199389.224536543] [controller_node]: controller_node: pid, input /treadmill/estimate, setpoint (0.030, 0.000, 0.000)
+[controller_node-1] [WARN] [1793199389.333323515] [controller_node]: clock jumped forward by 11.102 s: treated as an estimate outage
+[safety_supervisor-2] [WARN] [1793199389.574803393] [safety_supervisor]: clock jumped forward by 11.304 s: held data is stale
+[controller_node-1] [INFO] [1793199393.837466918] [controller_node]: engaged
+[safety_supervisor-2] [INFO] [1793199393.859358384] [safety_supervisor]: supervisor active
+[WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+[INFO] [safety_supervisor-2]: sending signal 'SIGINT' to process[safety_supervisor-2]
+[INFO] [controller_node-1]: sending signal 'SIGINT' to process[controller_node-1]
+[controller_node-1] [INFO] [1793199470.944072168] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[safety_supervisor-2] [INFO] [1793199470.944093502] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[safety_supervisor-2] [INFO] [1793199470.947349400] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[controller_node-1] [INFO] [1793199470.947768835] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[INFO] [safety_supervisor-2]: process has finished cleanly [pid 28287]
+[INFO] [controller_node-1]: process has finished cleanly [pid 28286]

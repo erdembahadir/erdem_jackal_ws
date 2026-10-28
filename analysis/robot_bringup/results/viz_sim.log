@@ -1,0 +1,286 @@
+[INFO] [launch]: All log files can be found below /home/erdem/.ros/log/2026-10-28-17-56-09-221379-erdem-27636
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [1793199369.627368559] [moveit_collision_updater.urdf]: Loaded j100-0000 robot model.
+[INFO] [1793199369.809109549] [moveit_4031303435.moveit.core.robot_model]: Loading robot model 'j100-0000'...
+[INFO] [1793199369.809136058] [moveit_4031303435.moveit.core.robot_model]: No root/virtual joint specified in SRDF. Assuming fixed joint
+[WARN] [1793199369.809181023] [moveit_4031303435.moveit.core.robot_model]: Link gps_0_link has visual geometry but no collision geometry. Collision geometry will be left empty. Fix your URDF file by explicitly specifying collision geometry.
+[WARN] [1793199369.816429429] [moveit_4031303435.moveit.core.robot_model]: Link front_fender_link has visual geometry but no collision geometry. Collision geometry will be left empty. Fix your URDF file by explicitly specifying collision geometry.
+[WARN] [1793199369.824830157] [moveit_4031303435.moveit.core.robot_model]: Link rear_fender_link has visual geometry but no collision geometry. Collision geometry will be left empty. Fix your URDF file by explicitly specifying collision geometry.
+[INFO] [1793199369.824902806] [moveit_collision_updater.srdf]: Robot semantic model successfully loaded.
+[INFO] [1793199370.083286394] [moveit_collision_updater.Self-Collisions]: Thread complete 45
+[INFO] [gazebo-1]: process started with pid [27714]
+[INFO] [parameter_bridge-2]: process started with pid [27715]
+[INFO] [parameter_bridge-3]: process started with pid [27717]
+[INFO] [treadmill_interface-4]: process started with pid [27718]
+[INFO] [robot_state_publisher-5]: process started with pid [27719]
+[INFO] [spawner-6]: process started with pid [27720]
+[INFO] [ekf_node-7]: process started with pid [27721]
+[INFO] [marker_server-8]: process started with pid [27722]
+[INFO] [twist_mux-9]: process started with pid [27723]
+[INFO] [joy_linux_node-10]: process started with pid [27724]
+[INFO] [teleop_node-11]: process started with pid [27725]
+[INFO] [parameter_bridge-12]: process started with pid [27726]
+[INFO] [parameter_bridge-13]: process started with pid [27727]
+[INFO] [parameter_bridge-14]: process started with pid [27728]
+[INFO] [imu_filter_madgwick_node-15]: process started with pid [27729]
+[INFO] [parameter_bridge-16]: process started with pid [27730]
+[INFO] [parameter_bridge-17]: process started with pid [27731]
+[INFO] [static_transform_publisher-18]: process started with pid [27732]
+[INFO] [image_bridge-19]: process started with pid [27735]
+[INFO] [image_bridge-20]: process started with pid [27736]
+[INFO] [create-21]: process started with pid [27791]
+[INFO] [parameter_bridge-22]: process started with pid [27797]
+[INFO] [lidar_watchdog-23]: process started with pid [27799]
+[INFO] [treadmill_tf-24]: process started with pid [27801]
+[INFO] [sim_wheel_noise-25]: process started with pid [27802]
+[INFO] [lidar_localizer-26]: process started with pid [27805]
+[INFO] [treadmill_ekf-27]: process started with pid [27811]
+[teleop_node-11] [INFO] [1793199370.850467959] [TeleopTwistJoy]: Teleop enable button 4.
+[teleop_node-11] [INFO] [1793199370.850487481] [TeleopTwistJoy]: Turbo on button 5.
+[teleop_node-11] [INFO] [1793199370.850489336] [TeleopTwistJoy]: Linear axis x on 1 at scale 0.400000.
+[teleop_node-11] [INFO] [1793199370.850492994] [TeleopTwistJoy]: Turbo for linear axis x is scale 2.000000.
+[teleop_node-11] [INFO] [1793199370.850494636] [TeleopTwistJoy]: Linear axis y on 3 at scale 0.000000.
+[teleop_node-11] [INFO] [1793199370.850495972] [TeleopTwistJoy]: Turbo for linear axis y is scale 0.000000.
+[teleop_node-11] [INFO] [1793199370.850497393] [TeleopTwistJoy]: Angular axis yaw on 0 at scale 0.600000.
+[teleop_node-11] [INFO] [1793199370.850498871] [TeleopTwistJoy]: Turbo for angular axis yaw is scale 1.400000.
+[robot_state_publisher-5] [INFO] [1793199370.851215087] [j100_0000.robot_state_publisher]: Robot initialized
+[twist_mux-9] [INFO] [1793199370.859924870] [j100_0000.twist_mux]: Topic handler 'topics.external' subscribed to topic 'cmd_vel': timeout = 0.500000s , priority = 1.
+[imu_filter_madgwick_node-15] [INFO] [1793199370.860163764] [j100_0000.imu_filter_madgwick]: Starting ImuFilter
+[imu_filter_madgwick_node-15] [INFO] [1793199370.860412133] [j100_0000.imu_filter_madgwick]: Using dt computed from message headers
+[imu_filter_madgwick_node-15] [INFO] [1793199370.860423511] [j100_0000.imu_filter_madgwick]: The gravity vector is kept in the IMU message.
+[imu_filter_madgwick_node-15] [INFO] [1793199370.860513319] [j100_0000.imu_filter_madgwick]: Imu filter gain set to 0.100000
+[imu_filter_madgwick_node-15] [INFO] [1793199370.860525099] [j100_0000.imu_filter_madgwick]: Gyro drift bias set to 0.000000
+[imu_filter_madgwick_node-15] [INFO] [1793199370.860532661] [j100_0000.imu_filter_madgwick]: Magnetometer bias values: 0.000000 0.000000 0.000000
+[twist_mux-9] [INFO] [1793199370.860995167] [j100_0000.twist_mux]: Topic handler 'topics.interactive_marker' subscribed to topic 'twist_marker_server/cmd_vel': timeout = 0.500000s , priority = 8.
+[twist_mux-9] [INFO] [1793199370.861201974] [j100_0000.twist_mux]: Topic handler 'topics.joy' subscribed to topic 'joy_teleop/cmd_vel': timeout = 0.500000s , priority = 10.
+[twist_mux-9] [INFO] [1793199370.861378367] [j100_0000.twist_mux]: Topic handler 'topics.rc' subscribed to topic 'rc_teleop/cmd_vel': timeout = 0.500000s , priority = 12.
+[twist_mux-9] [INFO] [1793199370.861652659] [j100_0000.twist_mux]: Topic handler 'locks.bt_quality' subscribed to topic 'joy_teleop/bt_quality_stop': timeout = None , priority = 253.
+[twist_mux-9] [INFO] [1793199370.862036633] [j100_0000.twist_mux]: Topic handler 'locks.e_stop' subscribed to topic 'platform/emergency_stop': timeout = None , priority = 255.
+[twist_mux-9] [INFO] [1793199370.862234017] [j100_0000.twist_mux]: Topic handler 'locks.safety_stop' subscribed to topic 'platform/safety_stop': timeout = None , priority = 254.
+[marker_server-8] [INFO] [1793199370.866014627] [j100_0000.twist_server_node]: [interactive_marker_twist_server] Initialized.
+[joy_linux_node-10] [ERROR] [1793199370.866671432] [j100_0000.joy_node]: Couldn't open joystick /dev/input/ps4. Will retry every second.
+[static_transform_publisher-18] [INFO] [1793199370.867724226] [j100_0000.camera_0_static_tf]: Spinning until stopped - publishing transform
+[static_transform_publisher-18] translation: ('0.000000', '0.000000', '0.000000')
+[static_transform_publisher-18] rotation: ('0.000000', '0.000000', '0.000000', '1.000000')
+[static_transform_publisher-18] from 'camera_0_link' to 'j100_0000/robot/base_link/camera_0'
+[ekf_node-7] [INFO] [1793199370.885570128] [j100_0000.ekf_node]: Waiting for clock to start...
+[parameter_bridge-12] [INFO] [1793199370.899409910] [j100_0000.cmd_vel_bridge]: Creating GZ->ROS Bridge: [j100_0000/cmd_vel (gz.msgs.Twist) -> j100_0000/cmd_vel (geometry_msgs/msg/TwistStamped)] (Lazy 0)
+[parameter_bridge-12] [INFO] [1793199370.901194713] [j100_0000.cmd_vel_bridge]: Creating ROS->GZ Bridge: [/model/j100_0000/robot/cmd_vel (geometry_msgs/msg/TwistStamped) -> /model/j100_0000/robot/cmd_vel (gz.msgs.Twist)] (Lazy 0)
+[create-21] [INFO] [1793199370.912404642] [j100_0000.ros_gz_sim]: Requesting list of world names.
+[lidar_localizer-26] [INFO] [1793199370.912649533] [lidar_localizer]: lidar_localizer: scan /j100_0000/sensors/lidar3d_0/points, reference file /home/erdem/.ros/treadmill_reference.pcd
+[parameter_bridge-13] [INFO] [1793199370.913075602] [j100_0000.odom_base_tf_bridge]: Creating GZ->ROS Bridge: [/model/j100_0000/robot/tf (gz.msgs.Pose_V) -> /model/j100_0000/robot/tf (tf2_msgs/msg/TFMessage)] (Lazy 0)
+[parameter_bridge-2] [INFO] [1793199370.915396504] [clock_bridge]: Creating GZ->ROS Bridge: [/clock (gz.msgs.Clock) -> /clock (rosgraph_msgs/msg/Clock)] (Lazy 0)
+[treadmill_ekf-27] [INFO] [1793199370.922468246] [treadmill_ekf]: treadmill_ekf: wheels /j100_0000/platform/joint_states_noisy, imu /j100_0000/sensors/imu_0/data, r=0.098 k=1.000
+[parameter_bridge-22] [INFO] [1793199370.922850625] [lidar3d_0_bridge]: Creating GZ->ROS Bridge: [/j100_0000/sensors/lidar3d_0/scan/points (gz.msgs.PointCloudPacked) -> /j100_0000/sensors/lidar3d_0/scan/points (sensor_msgs/msg/PointCloud2)] (Lazy 0)
+[treadmill_interface-4] [INFO] [1793199371.266636364] [treadmill_interface]: speed: 0 or 0.28..6.1 m/s @ 0.5 m/s^2, incline: 0.0..15.0 % @ 1.0 %/s
+[spawner-6] [INFO] [1793199371.273711236] [j100_0000.spawner_joint_state_broadcaster]: waiting for service /j100_0000/controller_manager/list_controllers to become available...
+[create-21] [INFO] [1793199371.407809078] [j100_0000.ros_gz_sim]: Entity creation successful.
+[INFO] [create-21]: process has finished cleanly [pid 27791]
+[parameter_bridge-16] [INFO] [1793199371.890352716] [j100_0000.gps_0_gz_bridge]: Creating GZ->ROS Bridge: [/j100_0000/sensors/gps_0/navsat (gz.msgs.NavSat) -> sensors/gps_0/fix (sensor_msgs/msg/NavSatFix)] (Lazy 0)
+[parameter_bridge-17] [INFO] [1793199371.898455797] [j100_0000.sensors.camera_0_gz_bridge]: Creating GZ->ROS Bridge: [/j100_0000/sensors/camera_0/camera_info (gz.msgs.CameraInfo) -> camera_0/color/camera_info (sensor_msgs/msg/CameraInfo)] (Lazy 0)
+[parameter_bridge-17] [INFO] [1793199371.903889333] [j100_0000.sensors.camera_0_gz_bridge]: Creating GZ->ROS Bridge: [/j100_0000/sensors/camera_0/points (gz.msgs.PointCloudPacked) -> camera_0/points (sensor_msgs/msg/PointCloud2)] (Lazy 0)
+[parameter_bridge-3] [INFO] [1793199371.904845850] [treadmill_bridge]: Creating ROS->GZ Bridge: [/treadmill/gz/belt_speed (std_msgs/msg/Float64) -> /model/erdem_treadmill/link/belt/track_cmd_vel (gz.msgs.Double)] (Lazy 0)
+[parameter_bridge-17] [INFO] [1793199371.906450316] [j100_0000.sensors.camera_0_gz_bridge]: Creating GZ->ROS Bridge: [/j100_0000/sensors/camera_0/camera_info (gz.msgs.CameraInfo) -> camera_0/depth/camera_info (sensor_msgs/msg/CameraInfo)] (Lazy 0)
+[parameter_bridge-14] [INFO] [1793199371.909006424] [j100_0000.imu_0_gz_bridge]: Creating GZ->ROS Bridge: [/j100_0000/sensors/imu_0/data (gz.msgs.IMU) -> sensors/imu_0/data (sensor_msgs/msg/Imu)] (Lazy 0)
+[parameter_bridge-3] [INFO] [1793199371.909260147] [treadmill_bridge]: Creating ROS->GZ Bridge: [/treadmill/gz/incline_joint (std_msgs/msg/Float64) -> /model/erdem_treadmill/incline_joint_cmd (gz.msgs.Double)] (Lazy 0)
+[parameter_bridge-3] [INFO] [1793199371.911134862] [treadmill_bridge]: Creating GZ->ROS Bridge: [/world/lab_treadmill/model/erdem_treadmill/joint_state (gz.msgs.Model) -> /treadmill/joint_states (sensor_msgs/msg/JointState)] (Lazy 0)
+[parameter_bridge-14] [INFO] [1793199371.914229894] [j100_0000.imu_0_gz_bridge]: Creating GZ->ROS Bridge: [/j100_0000/sensors/imu_0/data_raw (gz.msgs.IMU) -> sensors/imu_0/data_raw (sensor_msgs/msg/Imu)] (Lazy 0)
+[parameter_bridge-3] [INFO] [1793199371.916676678] [treadmill_bridge]: Creating GZ->ROS Bridge: [/world/lab_treadmill/dynamic_pose/info (gz.msgs.Pose_V) -> /treadmill/gz/poses (tf2_msgs/msg/TFMessage)] (Lazy 0)
+[gazebo-1] [1;33mWarning [Utils.cc:132][0m [/sdf/model[@name="j100-0000"]/link[@name="base_link"]/sensor[@name="imu_0"]/gz_frame_id:/home/erdem/clearpath_sim_treadmill/robot_sim.sdf:L191]: XML Element[gz_frame_id], child of element[sensor], not defined in SDF. Copying[gz_frame_id] as children of [sensor].
+[gazebo-1] [1;33mWarning [Utils.cc:132][0m [/sdf/model[@name="j100-0000"]/link[@name="base_link"]/sensor[@name="gps_0"]/gz_frame_id:/home/erdem/clearpath_sim_treadmill/robot_sim.sdf:L199]: XML Element[gz_frame_id], child of element[sensor], not defined in SDF. Copying[gz_frame_id] as children of [sensor].
+[gazebo-1] [1;33mWarning [Utils.cc:132][0m [/sdf/model[@name="j100-0000"]/link[@name="base_link"]/sensor[@name="camera_0"]/camera/gz_frame_id:/home/erdem/clearpath_sim_treadmill/robot_sim.sdf:L214]: XML Element[gz_frame_id], child of element[camera], not defined in SDF. Copying[gz_frame_id] as children of [camera].
+[gazebo-1] [1;33mWarning [Utils.cc:132][0m [/sdf/model[@name="j100-0000"]/link[@name="base_link"]/sensor[@name="camera_0"]/gz_frame_id:/home/erdem/clearpath_sim_treadmill/robot_sim.sdf:L221]: XML Element[gz_frame_id], child of element[sensor], not defined in SDF. Copying[gz_frame_id] as children of [sensor].
+[gazebo-1] [1;33mWarning [Utils.cc:132][0m [/sdf/model[@name="j100-0000"]/link[@name="base_link"]/sensor[@name="lidar3d_0"]/gz_frame_id:/home/erdem/clearpath_sim_treadmill/robot_sim.sdf:L255]: XML Element[gz_frame_id], child of element[sensor], not defined in SDF. Copying[gz_frame_id] as children of [sensor].
+[gazebo-1] [1;33m[Wrn] [SdfEntityCreator.cc:933] [0m[1;33mGazebo does not support Ogre material scripts. See [0m[1;33mhttps://gazebosim.org/api/sim/8/migrationsdf.html#:~:text=Materials [0m[1;33mfor details.[0m[1;33m[0m
+[gazebo-1] [1;33m[Wrn] [SdfEntityCreator.cc:949] [0m[1;33mUsing an internal gazebo.material to parse [0m[1;33mGazebo/DarkGrey[0m[1;33m[0m
+[gazebo-1] [1;33m[Wrn] [SdfEntityCreator.cc:933] [0m[1;33mGazebo does not support Ogre material scripts. See [0m[1;33mhttps://gazebosim.org/api/sim/8/migrationsdf.html#:~:text=Materials [0m[1;33mfor details.[0m[1;33m[0m
+[gazebo-1] [1;33m[Wrn] [SdfEntityCreator.cc:949] [0m[1;33mUsing an internal gazebo.material to parse [0m[1;33mGazebo/DarkGrey[0m[1;33m[0m
+[gazebo-1] [1;33m[Wrn] [SdfEntityCreator.cc:933] [0m[1;33mGazebo does not support Ogre material scripts. See [0m[1;33mhttps://gazebosim.org/api/sim/8/migrationsdf.html#:~:text=Materials [0m[1;33mfor details.[0m[1;33m[0m
+[gazebo-1] [1;33m[Wrn] [SdfEntityCreator.cc:949] [0m[1;33mUsing an internal gazebo.material to parse [0m[1;33mGazebo/DarkGrey[0m[1;33m[0m
+[gazebo-1] [1;33m[Wrn] [SdfEntityCreator.cc:933] [0m[1;33mGazebo does not support Ogre material scripts. See [0m[1;33mhttps://gazebosim.org/api/sim/8/migrationsdf.html#:~:text=Materials [0m[1;33mfor details.[0m[1;33m[0m
+[gazebo-1] [1;33m[Wrn] [SdfEntityCreator.cc:949] [0m[1;33mUsing an internal gazebo.material to parse [0m[1;33mGazebo/DarkGrey[0m[1;33m[0m
+[gazebo-1] [INFO] [1793199373.053990179] [j100_0000.gz_ros_control]: Loading controller_manager
+[gazebo-1] [INFO] [1793199373.060642410] [j100_0000.controller_manager]: Using ROS clock for triggering controller manager cycles.
+[gazebo-1] [WARN] [1793199373.060655115] [j100_0000.controller_manager]: The resource manager is not yet initialized, will wait for the robot description to initialize it..
+[gazebo-1] [INFO] [1793199373.064589043] [j100_0000.controller_manager]: Subscribing to '/j100_0000/robot_description' topic for robot description.
+[gazebo-1] [WARN] [1793199373.064612918] [j100_0000.gz_ros_control]: Waiting RM to load and initialize hardware...
+[gazebo-1] [INFO] [1793199373.684783354] [j100_0000.controller_manager]: Received robot description from topic.
+[gazebo-1] [INFO] [1793199373.684936325] [j100_0000.controller_manager]: Enforcing command limits is disabled. Command limits from URDF will be ignored.
+[gazebo-1] [INFO] [1793199373.693181652] [j100_0000.gz_ros_control]: The position_proportional_gain has been set to: 0.1
+[gazebo-1] [INFO] [1793199373.693253564] [j100_0000.gz_ros_control]: Loading joint: front_left_wheel_joint
+[gazebo-1] [INFO] [1793199373.693263491] [j100_0000.gz_ros_control]: 	State:
+[gazebo-1] [INFO] [1793199373.693271866] [j100_0000.gz_ros_control]: 		 position
+[gazebo-1] [INFO] [1793199373.693277961] [j100_0000.gz_ros_control]: 		 velocity
+[gazebo-1] [INFO] [1793199373.693287328] [j100_0000.gz_ros_control]: 	Command:
+[gazebo-1] [INFO] [1793199373.693291884] [j100_0000.gz_ros_control]: 		 velocity
+[gazebo-1] [INFO] [1793199373.693309884] [j100_0000.gz_ros_control]: Loading joint: front_right_wheel_joint
+[gazebo-1] [INFO] [1793199373.693314505] [j100_0000.gz_ros_control]: 	State:
+[gazebo-1] [INFO] [1793199373.693318767] [j100_0000.gz_ros_control]: 		 position
+[gazebo-1] [INFO] [1793199373.693323942] [j100_0000.gz_ros_control]: 		 velocity
+[gazebo-1] [INFO] [1793199373.693328442] [j100_0000.gz_ros_control]: 	Command:
+[gazebo-1] [INFO] [1793199373.693332512] [j100_0000.gz_ros_control]: 		 velocity
+[gazebo-1] [INFO] [1793199373.693346355] [j100_0000.gz_ros_control]: Loading joint: rear_left_wheel_joint
+[gazebo-1] [INFO] [1793199373.693353984] [j100_0000.gz_ros_control]: 	State:
+[gazebo-1] [INFO] [1793199373.693357988] [j100_0000.gz_ros_control]: 		 position
+[gazebo-1] [INFO] [1793199373.693363150] [j100_0000.gz_ros_control]: 		 velocity
+[gazebo-1] [INFO] [1793199373.693367293] [j100_0000.gz_ros_control]: 	Command:
+[gazebo-1] [INFO] [1793199373.693370983] [j100_0000.gz_ros_control]: 		 velocity
+[gazebo-1] [INFO] [1793199373.693383571] [j100_0000.gz_ros_control]: Loading joint: rear_right_wheel_joint
+[gazebo-1] [INFO] [1793199373.693389229] [j100_0000.gz_ros_control]: 	State:
+[gazebo-1] [INFO] [1793199373.693393222] [j100_0000.gz_ros_control]: 		 position
+[gazebo-1] [INFO] [1793199373.693397640] [j100_0000.gz_ros_control]: 		 velocity
+[gazebo-1] [INFO] [1793199373.693401745] [j100_0000.gz_ros_control]: 	Command:
+[gazebo-1] [INFO] [1793199373.693405575] [j100_0000.gz_ros_control]: 		 velocity
+[gazebo-1] [INFO] [1793199373.693474540] [j100_0000.gz_ros_control]: Loading sensor: imu_0
+[gazebo-1] [INFO] [1793199373.693485698] [j100_0000.gz_ros_control]: 	State:
+[gazebo-1] [WARN] [1793199373.693490801] [j100_0000.gz_ros_control]: IMU sensor 'imu_0' not found in hardware_info, skipping.
+[gazebo-1] [INFO] [1793199373.693610179] [j100_0000.controller_manager]: Initialize hardware 'j100_hardware' 
+[gazebo-1] [WARN] [1793199373.693628653] [j100_0000.controller_manager.hardware_component.system.j100_hardware]: Executor is not available during hardware component initialization for 'j100_hardware'. Skipping node creation!
+[gazebo-1] [INFO] [1793199373.693708934] [j100_0000.controller_manager]: Successful initialization of hardware 'j100_hardware'
+[gazebo-1] [INFO] [1793199373.693873858] [j100_0000.controller_manager]: Activating component 'j100_hardware'.
+[gazebo-1] [INFO] [1793199373.693886801] [resource_manager]: 'configure' hardware 'j100_hardware' 
+[gazebo-1] [INFO] [1793199373.693892702] [j100_0000.gz_ros_control]: System Successfully configured!
+[gazebo-1] [INFO] [1793199373.693898557] [resource_manager]: Successful 'configure' of hardware 'j100_hardware'
+[gazebo-1] [INFO] [1793199373.693908580] [resource_manager]: 'activate' hardware 'j100_hardware' 
+[gazebo-1] [INFO] [1793199373.693928667] [resource_manager]: Successful 'activate' of hardware 'j100_hardware'
+[gazebo-1] [WARN] [1793199373.694017503] [j100_0000.controller_manager]: Component 'j100_hardware' does not have read or write statistics initialized, skipping registration.
+[gazebo-1] [INFO] [1793199373.694054179] [j100_0000.controller_manager]: Resource Manager has been successfully initialized. Starting Controller Manager services...
+[gazebo-1] [WARN] [1793199375.123977934] [j100_0000.gz_ros_control]:  Desired controller update period (0.02 s) is slower than the gazebo simulation period (0.002 s).
+[imu_filter_madgwick_node-15] [WARN] [1793199375.124840015] [j100_0000.imu_filter_madgwick]: The IMU seems to be in free fall, cannot determine gravity direction!
+[gazebo-1] [INFO] [1793199375.402226052] [j100_0000.controller_manager]: Loading controller : 'joint_state_broadcaster' of type 'joint_state_broadcaster/JointStateBroadcaster'
+[gazebo-1] [INFO] [1793199375.402326318] [j100_0000.controller_manager]: Loading controller 'joint_state_broadcaster'
+[gazebo-1] [WARN] [1793199375.409914806] [j100_0000.controller_manager]: The use of remapping arguments to the controller_manager node is deprecated. Please use the '--controller-ros-args' argument of the spawner to pass remapping arguments to the controller node.
+[gazebo-1] [INFO] [1793199375.409986478] [j100_0000.controller_manager]: Controller 'joint_state_broadcaster' node arguments: --ros-args --params-file /home/erdem/clearpath_sim_treadmill/platform/config/control.yaml --ros-args --remap ~/odom:=platform/odom --remap ~/cmd_vel:=platform/cmd_vel --remap /tf:=tf --remap /tf_static:=tf_static --remap /diagnostics:=diagnostics --remap /dynamic_joint_states:=platform/dynamic_joint_states --remap joint_states:=platform/joint_states --remap ~/reference:=platform/cmd_vel --remap ~/odometry:=platform/odom -p use_sim_time:=true --param use_sim_time:=true 
+[spawner-6] [INFO] [1793199375.436772740] [j100_0000.spawner_joint_state_broadcaster]: Loaded joint_state_broadcaster
+[gazebo-1] [INFO] [1793199375.438689240] [j100_0000.controller_manager]: Configuring controller: 'joint_state_broadcaster'
+[gazebo-1] [INFO] [1793199375.438920283] [j100_0000.joint_state_broadcaster]: 'joints' or 'interfaces' parameter is empty. All available state interfaces will be published
+[gazebo-1] [INFO] [1793199375.456760843] [j100_0000.controller_manager]: Activating controllers: [ joint_state_broadcaster ]
+[gazebo-1] [INFO] [1793199377.517501364] [j100_0000.controller_manager]: Successfully switched controllers!
+[imu_filter_madgwick_node-15] [WARN] [1793199377.517569173] [j100_0000.imu_filter_madgwick]: The IMU seems to be in free fall, cannot determine gravity direction!
+[parameter_bridge-3] [INFO] [1793199377.517655820] [treadmill_bridge]: Passing message from ROS std_msgs/msg/Float64 to Gazebo gz.msgs.Double (showing msg only once per type)
+[imu_filter_madgwick_node-15] [WARN] [1793199377.537484951] [j100_0000.imu_filter_madgwick]: The IMU seems to be in free fall, cannot determine gravity direction!
+[spawner-6] [INFO] [1793199377.538349743] [j100_0000.spawner_joint_state_broadcaster]: Configured and activated joint_state_broadcaster
+[gazebo-1] [INFO] [1793199377.538926350] [j100_0000.controller_manager]: Loading controller : 'platform_velocity_controller' of type 'diff_drive_controller/DiffDriveController'
+[gazebo-1] [INFO] [1793199377.538957240] [j100_0000.controller_manager]: Loading controller 'platform_velocity_controller'
+[gazebo-1] [WARN] [1793199377.543888791] [j100_0000.controller_manager]: The use of remapping arguments to the controller_manager node is deprecated. Please use the '--controller-ros-args' argument of the spawner to pass remapping arguments to the controller node.
+[gazebo-1] [INFO] [1793199377.543919537] [j100_0000.controller_manager]: Controller 'platform_velocity_controller' node arguments: --ros-args --params-file /home/erdem/clearpath_sim_treadmill/platform/config/control.yaml --ros-args --remap ~/odom:=platform/odom --remap ~/cmd_vel:=platform/cmd_vel --remap /tf:=tf --remap /tf_static:=tf_static --remap /diagnostics:=diagnostics --remap /dynamic_joint_states:=platform/dynamic_joint_states --remap joint_states:=platform/joint_states --remap ~/reference:=platform/cmd_vel --remap ~/odometry:=platform/odom -p use_sim_time:=true --param use_sim_time:=true 
+[imu_filter_madgwick_node-15] [WARN] [1793199377.557688709] [j100_0000.imu_filter_madgwick]: The IMU seems to be in free fall, cannot determine gravity direction!
+[imu_filter_madgwick_node-15] [INFO] [1793199377.585993085] [j100_0000.imu_filter_madgwick]: First IMU message received.
+[spawner-6] [INFO] [1793199377.587286050] [j100_0000.spawner_joint_state_broadcaster]: Loaded platform_velocity_controller
+[gazebo-1] [INFO] [1793199377.587660036] [j100_0000.controller_manager]: Configuring controller: 'platform_velocity_controller'
+[gazebo-1] [INFO] [1793199377.606113041] [j100_0000.controller_manager]: Activating controllers: [ platform_velocity_controller ]
+[gazebo-1] [INFO] [1793199377.625630481] [j100_0000.controller_manager]: Successfully switched controllers!
+[spawner-6] [INFO] [1793199377.646429970] [j100_0000.spawner_joint_state_broadcaster]: Configured and activated platform_velocity_controller
+[lidar_watchdog-23] [INFO] [1793199377.650729810] [lidar_watchdog]: lidar OK: first scan on /j100_0000/sensors/lidar3d_0/points 2.5 s after the sim clock started (64000 points)
+[INFO] [spawner-6]: process has finished cleanly [pid 27720]
+[gazebo-1] [WARN] [1793199378.608989029] [j100_0000.platform_velocity_controller]: Velocity command timed out. Braking.
+[gazebo-1] [WARN] [1793199379.668069889] [j100_0000.platform_velocity_controller]: Velocity command timed out. Braking.
+[treadmill_ekf-27] [INFO] [1793199379.748722594] [treadmill_ekf]: gyro bias 0.00255 rad/s from 101 samples
+[gazebo-1] [WARN] [1793199380.679626723] [j100_0000.platform_velocity_controller]: Velocity command timed out. Braking.
+[gazebo-1] [WARN] [1793199381.749857646] [j100_0000.platform_velocity_controller]: Velocity command timed out. Braking.
+[gazebo-1] [WARN] [1793199382.838382258] [j100_0000.platform_velocity_controller]: Velocity command timed out. Braking.
+[gazebo-1] [WARN] [1793199383.873673068] [j100_0000.platform_velocity_controller]: Velocity command timed out. Braking.
+[gazebo-1] [WARN] [1793199384.910380570] [j100_0000.platform_velocity_controller]: Velocity command timed out. Braking.
+[gazebo-1] [WARN] [1793199386.012454582] [j100_0000.platform_velocity_controller]: Velocity command timed out. Braking.
+[lidar_localizer-26] [INFO] [1793199386.540486142] [lidar_localizer]: capturing reference: 20 scans at target (0.030, 0.000, 0.000 rad)
+[gazebo-1] [WARN] [1793199387.055793947] [j100_0000.platform_velocity_controller]: Velocity command timed out. Braking.
+[gazebo-1] [WARN] [1793199388.072764467] [j100_0000.platform_velocity_controller]: Velocity command timed out. Braking.
+[lidar_localizer-26] [INFO] [1793199388.565404609] [lidar_localizer]: reference captured: 4796 points (voxel 0.05 m, kept voxels seen in >= 50% of 20 scans); still: lidar 3.0 mm / 0.02 deg (limits 10.0 mm / 0.29 deg), gyro max 0.015 rad/s
+[treadmill_ekf-27] [INFO] [1793199388.674890854] [treadmill_ekf]: initialised at (0.030, 0.000, 0.000)
+[gazebo-1] [WARN] [1793199389.227082212] [j100_0000.platform_velocity_controller]: Velocity command timed out. Braking.
+[gazebo-1] [WARN] [1793199390.402055968] [j100_0000.platform_velocity_controller]: Velocity command timed out. Braking.
+[gazebo-1] [WARN] [1793199391.477836628] [j100_0000.platform_velocity_controller]: Velocity command timed out. Braking.
+[gazebo-1] [WARN] [1793199392.702414393] [j100_0000.platform_velocity_controller]: Velocity command timed out. Braking.
+[gazebo-1] [WARN] [1793199393.859213335] [j100_0000.platform_velocity_controller]: Velocity command timed out. Braking.
+[parameter_bridge-12] [INFO] [1793199393.859702829] [j100_0000.cmd_vel_bridge]: Passing message from ROS geometry_msgs/msg/TwistStamped to Gazebo gz.msgs.Twist (showing msg only once per type)
+[treadmill_interface-4] [WARN] [1793199393.940418401] [treadmill_interface]: cmd_speed 0.278 rejected: belt is stopped or >= 0.28 m/s; keeping target 0.000
+[treadmill_interface-4] [WARN] [1793199394.041080837] [treadmill_interface]: cmd_speed 0.278 rejected: belt is stopped or >= 0.28 m/s; keeping target 0.000
+[treadmill_interface-4] [WARN] [1793199394.142943712] [treadmill_interface]: cmd_speed 0.278 rejected: belt is stopped or >= 0.28 m/s; keeping target 0.000
+[WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+[lidar_localizer-26] [INFO] [1793199471.157900493] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[parameter_bridge-22] [INFO] [1793199471.157909353] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[parameter_bridge-13] [INFO] [1793199471.157914519] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[treadmill_ekf-27] [INFO] [1793199471.157897337] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[joy_linux_node-10] [INFO] [1793199471.157925523] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[INFO] [treadmill_ekf-27]: sending signal 'SIGINT' to process[treadmill_ekf-27]
+[INFO] [lidar_localizer-26]: sending signal 'SIGINT' to process[lidar_localizer-26]
+[INFO] [sim_wheel_noise-25]: sending signal 'SIGINT' to process[sim_wheel_noise-25]
+[ERROR] [lidar_localizer-26]: process has died [pid 27805, exit code -2, cmd '/home/erdem/erdem_jackal_ws/install/erdem_treadmill_estimator/lib/erdem_treadmill_estimator/lidar_localizer --ros-args -r __node:=lidar_localizer --params-file /home/erdem/erdem_jackal_ws/install/erdem_treadmill_estimator/share/erdem_treadmill_estimator/config/estimator.yaml --params-file /tmp/launch_params_3gfmh922'].
+[INFO] [treadmill_tf-24]: sending signal 'SIGINT' to process[treadmill_tf-24]
+[INFO] [lidar_watchdog-23]: sending signal 'SIGINT' to process[lidar_watchdog-23]
+[ERROR] [sim_wheel_noise-25]: process has died [pid 27802, exit code -2, cmd '/home/erdem/erdem_jackal_ws/install/erdem_treadmill_sim/lib/erdem_treadmill_sim/sim_wheel_noise --ros-args -r __node:=sim_wheel_noise --params-file /tmp/launch_params_8x02nzje --params-file /tmp/launch_params_zuf5_r5r'].
+[INFO] [parameter_bridge-22]: sending signal 'SIGINT' to process[parameter_bridge-22]
+[ERROR] [treadmill_tf-24]: process has died [pid 27801, exit code -2, cmd '/home/erdem/erdem_jackal_ws/install/erdem_treadmill_sim/lib/erdem_treadmill_sim/treadmill_tf --ros-args -r __node:=treadmill_tf --params-file /tmp/launch_params_jz7nmvcv --params-file /tmp/launch_params_55yu2ieu -r /tf:=/j100_0000/tf -r /tf_static:=/j100_0000/tf_static'].
+[INFO] [image_bridge-20]: sending signal 'SIGINT' to process[image_bridge-20]
+[ERROR] [lidar_watchdog-23]: process has died [pid 27799, exit code -2, cmd '/home/erdem/erdem_jackal_ws/install/erdem_treadmill_sim/lib/erdem_treadmill_sim/lidar_watchdog --ros-args -r __node:=lidar_watchdog --params-file /tmp/launch_params_nu9dvosn'].
+[INFO] [image_bridge-19]: sending signal 'SIGINT' to process[image_bridge-19]
+[INFO] [static_transform_publisher-18]: sending signal 'SIGINT' to process[static_transform_publisher-18]
+[INFO] [parameter_bridge-17]: sending signal 'SIGINT' to process[parameter_bridge-17]
+[INFO] [parameter_bridge-16]: sending signal 'SIGINT' to process[parameter_bridge-16]
+[ERROR] [static_transform_publisher-18]: process has died [pid 27732, exit code -2, cmd '/opt/ros/jazzy/lib/tf2_ros/static_transform_publisher --frame-id camera_0_link --child-frame-id j100_0000/robot/base_link/camera_0 --ros-args -r __node:=camera_0_static_tf -r __ns:=/j100_0000 --params-file /tmp/launch_params_ybkplgs5 -r /tf:=tf -r /tf_static:=tf_static'].
+[INFO] [imu_filter_madgwick_node-15]: sending signal 'SIGINT' to process[imu_filter_madgwick_node-15]
+[INFO] [parameter_bridge-14]: sending signal 'SIGINT' to process[parameter_bridge-14]
+[INFO] [parameter_bridge-13]: sending signal 'SIGINT' to process[parameter_bridge-13]
+[ERROR] [imu_filter_madgwick_node-15]: process has died [pid 27729, exit code -2, cmd '/opt/ros/jazzy/lib/imu_filter_madgwick/imu_filter_madgwick_node --ros-args -r __node:=imu_filter_madgwick -r __ns:=/j100_0000 --params-file /home/erdem/clearpath_sim_treadmill/platform/config/imu_filter.yaml -r imu/data_raw:=sensors/imu_0/data_raw -r imu/mag:=sensors/imu_0/magnetic_field -r imu/data:=sensors/imu_0/data -r /tf:=tf'].
+[INFO] [parameter_bridge-12]: sending signal 'SIGINT' to process[parameter_bridge-12]
+[INFO] [teleop_node-11]: sending signal 'SIGINT' to process[teleop_node-11]
+[INFO] [joy_linux_node-10]: sending signal 'SIGINT' to process[joy_linux_node-10]
+[INFO] [twist_mux-9]: sending signal 'SIGINT' to process[twist_mux-9]
+[ERROR] [teleop_node-11]: process has died [pid 27725, exit code -2, cmd '/opt/ros/jazzy/lib/teleop_twist_joy/teleop_node --ros-args -r __node:=teleop_twist_joy_node -r __ns:=/j100_0000 --params-file /home/erdem/clearpath_sim_treadmill/platform/config/teleop_joy.yaml --params-file /tmp/launch_params_olc2gsk_ --params-file /tmp/launch_params_c0mbge1_ -r joy:=joy_teleop/joy -r cmd_vel:=joy_teleop/cmd_vel'].
+[INFO] [marker_server-8]: sending signal 'SIGINT' to process[marker_server-8]
+[INFO] [ekf_node-7]: sending signal 'SIGINT' to process[ekf_node-7]
+[ERROR] [twist_mux-9]: process has died [pid 27723, exit code -2, cmd '/opt/ros/jazzy/lib/twist_mux/twist_mux --ros-args -r __ns:=/j100_0000 --params-file /home/erdem/clearpath_sim_treadmill/platform/config/twist_mux.yaml --params-file /tmp/launch_params_8i33xov3 --params-file /tmp/launch_params_3niwiucr -r cmd_vel_out:=platform/cmd_vel -r /tf:=tf -r /tf_static:=tf_static -r /diagnostics:=diagnostics'].
+[INFO] [robot_state_publisher-5]: sending signal 'SIGINT' to process[robot_state_publisher-5]
+[ERROR] [marker_server-8]: process has died [pid 27722, exit code -2, cmd '/opt/ros/jazzy/lib/interactive_marker_twist_server/marker_server --ros-args -r __node:=twist_server_node -r __ns:=/j100_0000 --params-file /home/erdem/clearpath_sim_treadmill/platform/config/teleop_interactive_markers.yaml --params-file /tmp/launch_params_m7hz686i --params-file /tmp/launch_params_2bx0ra1g -r cmd_vel:=twist_marker_server/cmd_vel -r twist_server/feedback:=twist_marker_server/feedback -r twist_server/update:=twist_marker_server/update'].
+[INFO] [treadmill_interface-4]: sending signal 'SIGINT' to process[treadmill_interface-4]
+[ERROR] [ekf_node-7]: process has died [pid 27721, exit code -2, cmd '/opt/ros/jazzy/lib/robot_localization/ekf_node --ros-args -r __node:=ekf_node -r __ns:=/j100_0000 --params-file /home/erdem/clearpath_sim_treadmill/platform/config/localization.yaml -r odometry/filtered:=platform/odom/filtered -r /diagnostics:=diagnostics -r /tf:=tf -r /tf_static:=tf_static'].
+[INFO] [parameter_bridge-3]: sending signal 'SIGINT' to process[parameter_bridge-3]
+[ERROR] [robot_state_publisher-5]: process has died [pid 27719, exit code -2, cmd '/opt/ros/jazzy/lib/robot_state_publisher/robot_state_publisher --ros-args -r __ns:=/j100_0000 --params-file /tmp/launch_params_gohkyifz -r /tf:=tf -r /tf_static:=tf_static -r joint_states:=platform/joint_states'].
+[INFO] [parameter_bridge-2]: sending signal 'SIGINT' to process[parameter_bridge-2]
+[INFO] [gazebo-1]: sending signal 'SIGINT' to process[gazebo-1]
+[ERROR] [treadmill_interface-4]: process has died [pid 27718, exit code -2, cmd '/home/erdem/erdem_jackal_ws/install/erdem_treadmill_sim/lib/erdem_treadmill_sim/treadmill_interface --ros-args -r __node:=treadmill_interface --params-file /tmp/launch_params_zsgm_nwm'].
+[imu_filter_madgwick_node-15] [INFO] [1793199471.157925082] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[teleop_node-11] [INFO] [1793199471.157921799] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[parameter_bridge-12] [INFO] [1793199471.157929713] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[static_transform_publisher-18] [INFO] [1793199471.157932127] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[marker_server-8] [INFO] [1793199471.157943419] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[parameter_bridge-14] [INFO] [1793199471.157941559] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[parameter_bridge-3] [INFO] [1793199471.157949282] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[parameter_bridge-16] [INFO] [1793199471.157925879] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[image_bridge-20] [INFO] [1793199471.157902439] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[parameter_bridge-2] [INFO] [1793199471.157957158] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[image_bridge-19] [INFO] [1793199471.157943796] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[parameter_bridge-17] [INFO] [1793199471.157952084] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[twist_mux-9] [INFO] [1793199471.157968569] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[ekf_node-7] [INFO] [1793199471.157961236] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[robot_state_publisher-5] [INFO] [1793199471.158602354] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[joy_linux_node-10] [INFO] [1793199471.158699248] [j100_0000.joy_node]: joy_node shut down.
+[treadmill_ekf-27] [INFO] [1793199471.176660903] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[parameter_bridge-22] [INFO] [1793199471.198948468] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[image_bridge-20] [INFO] [1793199471.201885583] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[image_bridge-19] [INFO] [1793199471.204644672] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[parameter_bridge-17] [INFO] [1793199471.209747835] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[parameter_bridge-16] [INFO] [1793199471.212412503] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[parameter_bridge-14] [INFO] [1793199471.217609590] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[parameter_bridge-13] [INFO] [1793199471.220340809] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[parameter_bridge-12] [INFO] [1793199471.222975989] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[joy_linux_node-10] [INFO] [1793199471.227620266] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[parameter_bridge-3] [INFO] [1793199471.242881848] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[parameter_bridge-2] [INFO] [1793199471.245370365] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[INFO] [parameter_bridge-12]: process has finished cleanly [pid 27726]
+[INFO] [parameter_bridge-2]: process has finished cleanly [pid 27715]
+[INFO] [parameter_bridge-13]: process has finished cleanly [pid 27727]
+[INFO] [parameter_bridge-16]: process has finished cleanly [pid 27730]
+[INFO] [parameter_bridge-14]: process has finished cleanly [pid 27728]
+[INFO] [parameter_bridge-3]: process has finished cleanly [pid 27717]
+[INFO] [parameter_bridge-17]: process has finished cleanly [pid 27731]
+[INFO] [parameter_bridge-22]: process has finished cleanly [pid 27797]
+[INFO] [joy_linux_node-10]: process has finished cleanly [pid 27724]
+[INFO] [treadmill_ekf-27]: process has finished cleanly [pid 27811]
+[gazebo-1] [INFO] [1793199471.299209285] [j100_0000.controller_manager.pal_statistics]: Async messages lost 0
+[gazebo-1] [INFO] [1793199471.299298543] [j100_0000.controller_manager.pal_statistics]: publish_async_failures_ 0
+[gazebo-1] [INFO] [1793199471.302054068] [j100_0000.controller_manager.pal_statistics]: Async messages lost 0
+[gazebo-1] [INFO] [1793199471.302085814] [j100_0000.controller_manager.pal_statistics]: publish_async_failures_ 0
+[INFO] [image_bridge-19]: process has finished cleanly [pid 27735]
+[INFO] [image_bridge-20]: process has finished cleanly [pid 27736]
+[ERROR] [gazebo-1]: process has died [pid 27714, exit code -2, cmd 'ruby /opt/ros/jazzy/opt/gz_tools_vendor/bin/gz sim /home/erdem/erdem_jackal_ws/install/erdem_treadmill_sim/share/erdem_treadmill_sim/worlds/lab_treadmill.sdf -r -v 2 -s --headless-rendering --force-version 8'].

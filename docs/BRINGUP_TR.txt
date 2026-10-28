@@ -107,6 +107,29 @@ Robot, rec penceresi, her kapı için bir bag (Ctrl-C durdurur ve bag'i doğrula
 
     ros2 run erdem_treadmill_tools run_recorder --ros-args -p label:=g0
 
+PC'DE CANLI RVIZ (isteğe bağlı, Wi-Fi'ı yormaz)
+----------------------------------------------
+Robotta viz_relay çalışır: seyreltilmiş bulut (~1.1k nokta), işaretçiler ve kendi TF dalı (viz/treadmill -> viz/base_link,
+/treadmill/viz/tf), hepsi /treadmill/viz/* üzerinde, 5 Hz. Robotun TF ağacına hiçbir şey eklenmez. PC'deki RViz yalnızca bunlara
+abone olur: ~0.07-0.08 MB/s (simülasyon ölçümü, analysis/robot_bringup/results/viz_check.txt; hedef < 0.5 MB/s). Gösterir: bant,
+iz düşümü uyarı (sarı) / arıza (kırmızı) sınırları, hedef (mavi), robot (yeşil / turuncu / kırmızı), mevcut bant hızında arıza
+yürüyüşü zarfı (turuncu şerit) ve x / y / yaw hatası, vb_hat, modlar ve süpervizör durumu yazısı.
+
+Robot, viz penceresi (est'ten ayrı, tek başına durdurulabilsin diye; estimator_robot.launch.py viz:=true de başlatır):
+
+    ros2 run erdem_treadmill_tools viz_relay --ros-args -p robot_ns:=j100_0948
+
+PC terminal 4 (bölüm 0'daki zenoh ortamı; remap RViz'i yalnızca relay'in TF konusunda tutar):
+
+    rviz2 -d $(ros2 pkg prefix erdem_treadmill_tools)/share/erdem_treadmill_tools/rviz/treadmill_robot.rviz \
+          --ros-args -r /tf:=/treadmill/viz/tf -r /tf_static:=/treadmill/viz/tf_static
+
+G0'DAN ÖNCE KONTROL (robotta henüz yapılmadı; simülasyonda etki koşudan koşuya değişim içindeydi):
+* Bant genişliği, PC: for t in cloud markers tf; do timeout 12 ros2 topic bw /treadmill/viz/$t; done   Geçer: toplam < 0.5 MB/s.
+* Kestirici gecikmesi, robot: viz penceresi durdurulmuşken est penceresinin 10 s özet satırlarını 60 s not et, sonra viz_relay
+  çalışırken ve RViz bağlıyken 60 s. Geçer: gecikme p95 < 3 ms artar ve < 50 ms kalır. Aksi halde relay'i -p rate:=2.0 ile çalıştır
+  ya da hiç çalıştırma.
+
 KAPILAR (bir sonrakinden önce her biri GEÇMELİ; iptal kriterinde: yukarıdaki iptal eylemi, sonra gün biter ya da PC'de düzeltilir)
 ------------------------------------------------------------------------------------------------------------------------------------
 G0, canlı kestirici, bant durmuş, robot işarette, 2 dk. Robot elle x0 bandına ve orta çizgiye konur, konsola bakar.

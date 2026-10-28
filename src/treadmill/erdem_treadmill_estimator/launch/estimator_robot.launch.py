@@ -2,7 +2,7 @@
 /treadmill/estimate, the controller's input (control_robot.launch.py), and logs the per-scan latency (latency_log:=true,
 erdem_treadmill_tools latency_monitor: CSV in ~/erdem_jackal_data/estimator, a summary line every 10 s with the ZED state).
 
-  live, on the robot:   ros2 launch erdem_treadmill_estimator estimator_robot.launch.py [record:=true] [latency_log:=false]
+  live, on the robot:   ros2 launch erdem_treadmill_estimator estimator_robot.launch.py [record:=true] [latency_log:=false] [viz:=true]
   offline, on a bag:    ros2 launch erdem_treadmill_estimator estimator_robot.launch.py bag:=~/erdem_jackal_data/bags/<bag> [rate:=1.0]
 
 Parameters: config/estimator.yaml, then config/estimator_robot.yaml (real topics, extrinsics from the real robot.yaml).
@@ -55,6 +55,9 @@ def launch_setup(context):
     if not offline and arg('latency_log').lower() == 'true':
         actions.append(Node(package='erdem_treadmill_tools', executable='latency_monitor', name='latency_monitor',
                             parameters=[{'robot_ns': ns}], output='screen'))
+    if not offline and arg('viz').lower() == 'true':
+        actions.append(Node(package='erdem_treadmill_tools', executable='viz_relay', name='viz_relay',
+                            parameters=[{'robot_ns': ns}], output='screen'))
     if offline:
         play = ['ros2', 'bag', 'play', bag, '--clock', '100', '--rate', arg('rate'), '--topics'] + [f'/{ns}/{t}' for t in SENSOR_TOPICS]
         actions.append(TimerAction(period=3.0, actions=[ExecuteProcess(cmd=play, output='screen')]))   # nodes subscribed first
@@ -71,6 +74,8 @@ def generate_launch_description():
         DeclareLaunchArgument('reference_file', default_value=''),
         DeclareLaunchArgument('latency_log', default_value='true', choices=['true', 'false'],
                               description='live: per-scan latency CSV + 10 s summary (erdem_treadmill_tools latency_monitor)'),
+        DeclareLaunchArgument('viz', default_value='false', choices=['true', 'false'],
+                              description='live: viz_relay (erdem_treadmill_tools) for RViz on the PC, ~0.1 MB/s, own viz/ TF branch only'),
         DeclareLaunchArgument('record', default_value='false', description='record the estimator outputs to ~/erdem_jackal_data/bags'),
         OpaqueFunction(function=launch_setup),
     ])
