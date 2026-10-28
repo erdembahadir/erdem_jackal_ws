@@ -26,6 +26,7 @@ import subprocess
 import sys
 import time
 
+import numpy as np
 import rclpy
 from rclpy.parameter import Parameter
 from geometry_msgs.msg import TwistStamped
@@ -133,7 +134,9 @@ def write_csv(pr, tag):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--case', choices=['dropout', 'limit', 'teleop', 'lateral'], default='dropout')
+    ap.add_argument('--case', choices=['dropout', 'limit', 'teleop', 'lateral', 'none'], default='dropout')
+    ap.add_argument('--ekf-lidar-offset', type=float, default=None,
+                    help='set the sim EKF lidar_time_offset (e.g. -0.19 reproduces the real robot misalignment)')
     ap.add_argument('--push', type=float, default=100.0, help='lateral: y force [N]')
     ap.add_argument('--push-time', type=float, default=0.6, help='lateral: push duration [s]')
     ap.add_argument('--belt', type=float, default=0.4)
@@ -155,6 +158,10 @@ def main():
             pr.spin(0.5)
         if not check(pr.est is not None and pr.est.valid, 'estimate valid (sim estimator, reference captured)'):
             return 1
+        if a.ekf_lidar_offset is not None:
+            r = subprocess.run(['ros2', 'param', 'set', '/treadmill_ekf', 'lidar_time_offset', str(a.ekf_lidar_offset)],
+                               capture_output=True, text=True, timeout=30)
+            print(f'EKF lidar_time_offset {a.ekf_lidar_offset:+.3f}: {r.stdout.strip() or r.stderr.strip()}', flush=True)
         ctl = start(['ros2', 'launch', 'erdem_treadmill_control', 'control_robot.launch.py', f'robot_ns:={NS}', 'use_sim_time:=true',
                      'estop_request_topic:=/sim_validation/estop_request'], os.path.join(OUT, f'{tag}_control.log'))
         pr.spin(6.0)
@@ -178,6 +185,13 @@ def main():
             ex, ey = pr.errors(t1)
             ok &= check(ex < 0.10 and ey < 0.05 and pr.sup == 'normal',
                         f'{gate} belt {v:.3f}: max |x err| {1e3 * ex:.1f} mm, |y| {1e3 * ey:.1f} mm, sup {pr.sup}')
+        if a.case == 'none':
+            g = [row for row in pr.rows if row[7] in ('G2', 'G3')]
+            v = np.array([row[4] for row in g if row[7] == 'G3'])
+            print(f'G3 v_cmd std {v.std():.4f} m/s', flush=True)
+            write_csv(pr, tag)
+            print(f'{"ALL PASS" if ok else "SOME CHECKS FAILED"}: {tag}', flush=True)
+            return 0 if ok else 1
         # fault case
         t_case = pr.t()
         stopped = None

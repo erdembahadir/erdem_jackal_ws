@@ -1,0 +1,104 @@
+[INFO] [launch]: All log files can be found below /home/erdem/.ros/log/2026-10-28-17-38-10-278582-erdem-21328
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [controller_node-1]: process started with pid [21331]
+[INFO] [safety_supervisor-2]: process started with pid [21332]
+[controller_node-1] [INFO] [1793198290.393371832] [controller_node]: controller_node: pid, input /treadmill/estimate, setpoint (0.030, 0.000, 0.000)
+[controller_node-1] [WARN] [1793198291.505960080] [controller_node]: clock jumped forward by 13.702 s: treated as an estimate outage
+[safety_supervisor-2] [WARN] [1793198291.506045035] [safety_supervisor]: clock jumped forward by 13.704 s: held data is stale
+[controller_node-1] [INFO] [1793198295.961474661] [controller_node]: engaged
+[safety_supervisor-2] [INFO] [1793198295.989296750] [safety_supervisor]: supervisor active
+[controller_node-1] [INFO] [1793198297.748466392] [controller_node]: estimate jump 24.8 mm / 0.01 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198298.090601514] [controller_node]: estimate jump 22.9 mm / 0.01 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198298.420725653] [controller_node]: estimate jump 20.5 mm / 0.01 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198299.219463273] [controller_node]: estimate jump 23.1 mm / 0.01 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198299.574927010] [controller_node]: estimate jump 26.5 mm / 0.01 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198300.364480068] [controller_node]: estimate jump 22.2 mm / 0.01 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198300.708545467] [controller_node]: estimate jump 21.5 mm / 0.00 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198301.027464398] [controller_node]: estimate jump 21.4 mm / 0.01 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198302.074620454] [controller_node]: estimate jump 23.2 mm / 0.01 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198302.406090810] [controller_node]: estimate jump 26.5 mm / 0.01 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198302.778788922] [controller_node]: estimate jump 21.9 mm / 0.01 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198303.649494539] [controller_node]: estimate jump 22.2 mm / 0.01 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198304.027497501] [controller_node]: estimate jump 23.2 mm / 0.02 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198305.004342417] [controller_node]: estimate jump 20.2 mm / 0.01 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198306.401216350] [controller_node]: estimate jump 21.5 mm / 0.01 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198306.823795332] [controller_node]: estimate jump 23.7 mm / 0.01 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198307.186729970] [controller_node]: estimate jump 21.0 mm / 0.01 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198308.327411125] [controller_node]: estimate jump 26.1 mm / 0.01 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198308.623685445] [controller_node]: estimate jump 21.9 mm / 0.01 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198309.712827782] [controller_node]: estimate jump 22.4 mm / 0.02 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198310.052597195] [controller_node]: estimate jump 23.4 mm / 0.02 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198310.439047022] [controller_node]: estimate jump 22.2 mm / 0.02 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198311.307007485] [controller_node]: estimate jump 22.0 mm / 0.02 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198311.637704442] [controller_node]: estimate jump 25.3 mm / 0.01 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198311.972332504] [controller_node]: estimate jump 20.4 mm / 0.02 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198312.691848515] [controller_node]: estimate jump 20.9 mm / 0.02 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198312.996522487] [controller_node]: estimate jump 20.4 mm / 0.02 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198314.495976593] [controller_node]: estimate jump 25.2 mm / 0.02 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198314.824458839] [controller_node]: estimate jump 22.3 mm / 0.02 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198315.944294531] [controller_node]: estimate jump 23.0 mm / 0.01 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198316.254662955] [controller_node]: estimate jump 22.1 mm / 0.02 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198316.573480644] [controller_node]: estimate jump 20.9 mm / 0.02 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198317.701088941] [controller_node]: estimate jump 23.6 mm / 0.02 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198318.083671946] [controller_node]: estimate jump 25.8 mm / 0.01 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198318.964691792] [controller_node]: estimate jump 23.1 mm / 0.01 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198319.328143722] [controller_node]: estimate jump 24.0 mm / 0.02 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198319.666755868] [controller_node]: estimate jump 22.0 mm / 0.02 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198320.391750170] [controller_node]: estimate jump 22.9 mm / 0.02 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198320.734229839] [controller_node]: estimate jump 23.2 mm / 0.01 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198321.077188274] [controller_node]: estimate jump 21.6 mm / 0.02 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198322.301290498] [controller_node]: estimate jump 21.6 mm / 0.02 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198322.703798466] [controller_node]: estimate jump 22.3 mm / 0.01 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198323.858994581] [controller_node]: estimate jump 25.3 mm / 0.02 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198324.162747321] [controller_node]: estimate jump 21.9 mm / 0.01 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198325.280128240] [controller_node]: estimate jump 24.5 mm / 0.02 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198325.654882504] [controller_node]: estimate jump 23.3 mm / 0.01 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198326.845125026] [controller_node]: estimate jump 35.0 mm / 0.02 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198326.962610850] [controller_node]: estimate jump 38.7 mm / 0.02 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198328.432921707] [controller_node]: estimate jump 24.4 mm / 0.02 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198330.343842625] [controller_node]: estimate jump 22.3 mm / 0.02 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198330.718325938] [controller_node]: estimate jump 20.8 mm / 0.02 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198331.781249577] [controller_node]: estimate jump 23.2 mm / 0.02 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198331.890274697] [controller_node]: estimate jump 22.5 mm / 0.02 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198332.108407326] [controller_node]: estimate jump 26.8 mm / 0.01 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198332.205298665] [controller_node]: estimate jump 22.9 mm / 0.02 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198332.438956912] [controller_node]: estimate jump 20.4 mm / 0.02 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198332.805112395] [controller_node]: estimate jump 25.2 mm / 0.01 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198334.292665736] [controller_node]: estimate jump 21.8 mm / 0.01 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198334.578143998] [controller_node]: estimate jump 21.1 mm / 0.02 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198334.675342177] [controller_node]: estimate jump 21.9 mm / 0.02 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198335.026826963] [controller_node]: estimate jump 23.4 mm / 0.01 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198335.377084752] [controller_node]: estimate jump 23.3 mm / 0.01 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198335.689832860] [controller_node]: estimate jump 22.9 mm / 0.01 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198336.016666790] [controller_node]: estimate jump 22.6 mm / 0.02 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198336.360597459] [controller_node]: estimate jump 21.7 mm / 0.01 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198337.410060094] [controller_node]: estimate jump 20.4 mm / 0.02 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198337.797004976] [controller_node]: estimate jump 24.0 mm / 0.01 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198338.174313098] [controller_node]: estimate jump 20.8 mm / 0.01 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198338.571470885] [controller_node]: estimate jump 21.3 mm / 0.01 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198338.855019250] [controller_node]: estimate jump 21.9 mm / 0.02 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198339.204120919] [controller_node]: estimate jump 21.9 mm / 0.01 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198339.583883464] [controller_node]: estimate jump 23.0 mm / 0.02 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198339.908172169] [controller_node]: estimate jump 25.3 mm / 0.01 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198340.225839955] [controller_node]: estimate jump 21.8 mm / 0.01 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198340.588367200] [controller_node]: estimate jump 25.1 mm / 0.02 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198341.787422295] [controller_node]: estimate jump 21.4 mm / 0.01 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198342.071365025] [controller_node]: estimate jump 23.5 mm / 0.02 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198342.169714629] [controller_node]: estimate jump 26.4 mm / 0.02 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198342.423847107] [controller_node]: estimate jump 20.4 mm / 0.01 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198342.565614169] [controller_node]: estimate jump 30.4 mm / 0.01 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198342.922401278] [controller_node]: estimate jump 24.2 mm / 0.00 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198343.251313622] [controller_node]: estimate jump 22.2 mm / 0.01 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198344.218352874] [controller_node]: estimate jump 21.1 mm / 0.01 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198344.496848430] [controller_node]: estimate jump 30.3 mm / 0.00 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198344.569645921] [controller_node]: estimate jump 24.4 mm / 0.00 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198344.918914987] [controller_node]: estimate jump 27.9 mm / 0.00 deg: rate-limiting feedback for 0.5 s
+[WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+[INFO] [safety_supervisor-2]: sending signal 'SIGINT' to process[safety_supervisor-2]
+[INFO] [controller_node-1]: sending signal 'SIGINT' to process[controller_node-1]
+[controller_node-1] [INFO] [1793198346.335639082] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[safety_supervisor-2] [INFO] [1793198346.335729065] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[safety_supervisor-2] [INFO] [1793198346.339068936] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[controller_node-1] [INFO] [1793198346.339469054] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[INFO] [safety_supervisor-2]: process has finished cleanly [pid 21332]
+[INFO] [controller_node-1]: process has finished cleanly [pid 21331]

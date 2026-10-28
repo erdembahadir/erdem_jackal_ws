@@ -2,8 +2,10 @@
 //   state  s = [x, y, yaw, v_b]
 //   input  v (wheel speed), w (gyro yaw rate, bias removed)
 //   model  x' = v cos(yaw) - v_b,  y' = v sin(yaw),  yaw' = w,  v_b' = random walk
-// Lidar poses (LidarPose) are applied at their own timestamp: a history of states and inputs is kept,
-// the update is applied at the measurement time and the later steps are re-propagated.
+// Lidar poses (LidarPose) are applied at their own timestamp + lidar_time_offset: a history of states and inputs is kept,
+// the update is applied at the measurement time and the later steps are re-propagated.  lidar_time_offset aligns the lidar
+// poses with the wheel / IMU time line (real robot, 28 Oct G2: +0.19 s, analysis/lab_20261028); a pose whose time is ahead of the
+// newest state waits until the state has caught up.
 // Clearpath's platform/odom* are NOT used: they assume a fixed floor.
 #include <atomic>
 #include <cmath>
@@ -76,6 +78,7 @@ public:
     history_s_ = declare_parameter("history_seconds", 3.0);
     publish_tf_ = declare_parameter("publish_tf", true);
     base_height_ = declare_parameter("base_height", 0.0);   // [m] base_link above the treadmill frame (belt surface); TF only, not estimated
+    lidar_offset_ = declare_parameter("lidar_time_offset", 0.0);   // [s] added to the LidarPose stamp before fusion
 
     // process noise can be changed at runtime (tuning): ros2 param set /treadmill_ekf sigma_vb_walk 0.1
     param_cb_ = add_on_set_parameters_callback(
@@ -87,6 +90,7 @@ public:
           else if (p.get_name() == "sigma_vb_walk") sigma_vb_ = p.as_double();
           else if (p.get_name() == "position_walk") pos_walk_ = p.as_double();
           else if (p.get_name() == "yaw_walk") yaw_walk_ = p.as_double();
+          else if (p.get_name() == "lidar_time_offset") lidar_offset_ = p.as_double();
         }
         rcl_interfaces::msg::SetParametersResult r;
         r.successful = true;
@@ -131,6 +135,7 @@ private:
     init_ = false;
     hist_.clear();
     have_lidar_ = false;
+    pending_.clear();
   }
 
   void on_joints(const sensor_msgs::msg::JointState & m)
@@ -218,6 +223,7 @@ private:
         propagate(e.x, e.P, e.v, e.w, e.dt, *this);
         hist_.push_back(e);
         while (hist_.back().t - hist_.front().t > history_s_) hist_.pop_front();
+        apply_pending_locked();
       } else if (dt < 0) {          // clock stepped back by less than the jump threshold: re-stamp, no propagation
         hist_.back().t = t;         // (dt == 0: same instant, nothing to do).  The last time is always brought up to date
         last_accept_ = std::min(last_accept_, t);
@@ -229,6 +235,30 @@ private:
   void on_lidar(const erdem_treadmill_msgs::msg::LidarPose & m)
   {
     std::lock_guard<std::mutex> l(mtx_);
+    if (init_ && m.valid && meas_time(m) > hist_.back().t) {   // ahead of the newest state (positive offset): wait for it
+      pending_.push_back(m);
+      return;
+    }
+    apply_lidar_locked(m);
+  }
+
+  double meas_time(const erdem_treadmill_msgs::msg::LidarPose & m) const
+  {
+    return rclcpp::Time(m.header.stamp).seconds() + lidar_offset_;
+  }
+
+  // mtx_ held: poses that waited for the state to reach their time
+  void apply_pending_locked()
+  {
+    while (!pending_.empty() && meas_time(pending_.front()) <= hist_.back().t) {
+      const auto m = pending_.front();
+      pending_.pop_front();
+      apply_lidar_locked(m);
+    }
+  }
+
+  void apply_lidar_locked(const erdem_treadmill_msgs::msg::LidarPose & m)
+  {
     last_fitness_ = m.fitness;
     last_eig_ = {m.eigenvalues[0], m.eigenvalues[1], m.eigenvalues[2]};
     // a lidar pose that the localizer marks invalid (ICP not converged / poor fit) is a rejected measurement: no
@@ -240,7 +270,7 @@ private:
       reject(buf);
       return;
     }
-    const double ts = rclcpp::Time(m.header.stamp).seconds();
+    const double ts = meas_time(m);
     Eigen::Matrix3d R;
     for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) R(i, j) = m.covariance[3 * i + j];
     R.diagonal() += Eigen::Vector3d(
@@ -391,7 +421,8 @@ private:
   std::vector<std::string> left_, right_;
   double wheel_radius_, wheel_scale_, rate_, bias_window_, gyro_bias_, sigma_wheel_, sigma_gyro_;
   double sigma_vb_, pos_walk_, yaw_walk_, vb0_, vb0_sigma_, meas_floor_xy_, meas_floor_yaw_;
-  double gate_chi2_, lidar_timeout_, history_s_, base_height_;
+  double gate_chi2_, lidar_timeout_, history_s_, base_height_, lidar_offset_ = 0.0;
+  std::deque<erdem_treadmill_msgs::msg::LidarPose> pending_;
   int max_rejects_;
   bool publish_tf_;
   std::mutex mtx_;

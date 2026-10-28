@@ -73,10 +73,9 @@ Sequence (`g2_zoom_fault.png`): the push moved the robot to y -49 mm (single sca
 yaw reached the side margin, so `lateral_limit` fired at 16:46:12.96 (estimate valid; 4 lidar poses then rejected by the chi2 gate
 for 0.3 s). Then `fault_walk` for **1.52 s** (as designed: a limit fault starts the walk at once, fault_walk_time 1.5 s; the "~1 s"
 came from second-resolution log times), `fault_ramp` 0.56 s (0.28 m/s at 0.5 m/s^2), `fault_stopped` at 16:46:15.04. The belt
-kept running (FTMS 0.278 to the end of the bag). The robot was carried back at 0.245 m/s and stopped abruptly at x -0.403 in < 0.2 s
-(16:46:16.4; faster than any belt stop, so the tether?). It then crept to x -0.429 (rear footprint **1.6 cm** from the belt end with
-0.508 m length incl. fenders). At 16:46:31 it moved +29 mm and turned -7.4 deg (hand or tether?), ending at x -0.400, y +21 mm,
-yaw -2.1 deg. Disengaged by the user at 16:46:37.
+kept running (FTMS 0.278 to the end of the bag). After `fault_stopped` the belt carried the robot back at 0.245 m/s (to x ~-0.29 at
+201.0 s). Everything from 16:46:16 (201.0 s) to 16:46:35 was manual handling by the operator
+(see "Manual handling (excluded)" below), including the abrupt stop and the later move. Disengaged by the user at 16:46:37.
 
 Two defects:
 1. **A lateral fault stopped the robot on a running belt**, although the estimate was valid all along and the robot was controllable:
@@ -122,6 +121,43 @@ Proposed fix (not implemented):
    in control_debug); (c) for a physical force: a weight on a string over a pulley at the handrail (fixed force, fixed duration).
    The y pushes should stay below the 3.5 cm side clearance (with yaw, the footprint reaches the edge at y ~2-3 cm).
 
-Questions:
-* What stopped the robot at 16:46:16.4 (tether?), and what moved it at 16:46:31?
-* When was the belt stopped? FTMS still shows 0.278 at the end of the bag (16:47:56).
+
+## 5. Lidar timing (B, 28 Oct, after G2)
+
+Read-only on the robot. The Hesai XT32 runs `hesai_ros_driver` (HesaiLidar_ROS_2.0, `~/colcon_ws`, via pros01_bringup
+`hesai_xt32.launch.py`) with `use_timestamp_type: 1`, which uses the receive timestamp. The header stamp and the per-point
+timestamps come from the robot PC's clock when the UDP packets arrive. They are not the lidar's own clock, so there is no PTP or
+clock offset. The header stamp is the first packet of the 100 ms frame (receive - stamp = 102 ms on 26 Oct: stamp ~ scan start).
+Joint states and the platform IMU come from the MCU (proton protocol) and are stamped on arrival too
+(joint_states receive - stamp 0.1 ms).
+
+The relative alignment comes from the data: `estimate_lidar_offset.py` (lidar ground velocity at the pose stamp vs wheel speed,
+cross-correlation) gives **+0.19 s** (windows at 0.278 / 0.445 / 0.278 / 0.278 m/s: +0.195 / +0.185 / +0.175 / +0.195,
+correlation 0.94-0.96). On the EKF's time line the pose stamped t describes the robot at t + 0.19 s. Mid-scan accounts for
+~0.05 s. The remaining ~0.14 s is between the lidar receive time and the MCU data, and these data cannot split it between the two
+paths. Only the relative alignment matters to the EKF.
+
+Fix: EKF parameter `lidar_time_offset` (pose fused at stamp + offset; a pose ahead of the newest wheel / IMU state waits until the
+state reaches it). Robot config 0.19, sim 0 (exact stamps).
+
+| check | belt-speed estimate std [m/s] | estimate x std [mm] (lidar x std) |
+|---|---|---|
+| G2 replay, 0.278 m/s, offset 0 (= live) | 0.045 | 24.3 (13.8) |
+| same, offset 0.10 / 0.15 | 0.029 / 0.021 | 16.2 / 13.8 |
+| **same, offset 0.19** | **0.018** | **12.8** (13.8) |
+| same, offset 0.25 | 0.023 | 11.6 |
+| G2 replay, 0.445 m/s, offset 0 / **0.19** | 0.039 / **0.012** | 19.6 / **7.8** (8.0) |
+
+The replay is open loop (the recorded robot still oscillates), so the residual is mostly real motion. Closed-loop proof in the sim
+(`validate_robot_launch.py --case none --belt 0.4`, robot launch files): injecting the opposite misalignment
+(`--ekf-lidar-offset -0.19`) reproduces the cycle at **1.69 Hz** (real 1.67 Hz). v_cmd std is 0.037 m/s (offset 0: 0.0026) and
+ground-truth x std 6.9 mm (offset 0: 0.4 mm).
+
+## Manual handling (excluded)
+
+16:46:16-16:46:35 local (bag 201.0-220.0 s): the operator pushed the robot forward, pulled it back and moved it by hand. This window
+is excluded from the controller and fault-behaviour evaluation. The abrupt stop at 16:46:16.4 (IMU +2.1 m/s^2) and the move at
+16:46:31 were manual, not the tether. The fault evaluation in section 3 ends at 201.0 s, when the robot had been carried back
+~0.32 m (x -0.29) at 0.245 m/s after `fault_stopped`. The final position (x -0.400, y +21 mm) is the result of the manual handling.
+The belt stop time cannot be read from wheels + lidar: from 201.6 s the wheels were still (< 2 mm/s) and the robot was held by hand,
+so "belt = wheels - dx/dt" reads 0 whether the belt ran or not.

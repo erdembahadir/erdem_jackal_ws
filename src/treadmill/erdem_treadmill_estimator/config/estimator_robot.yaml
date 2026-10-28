@@ -29,3 +29,9 @@ treadmill_ekf:
     joint_states_topic: platform/joint_states
     imu_topic: sensors/imu_0/data
     publish_tf: false             # record-only: nothing is added to the robot's tf tree (treadmill -> odom); /treadmill/estimate only
+    # Lidar poses vs wheel / IMU time line (28 Oct G2, analysis/lab_20261028/README.md section 5): the Hesai driver stamps each cloud with the
+    # PC receive time of its first packet (hesai_ros_driver config.yaml use_timestamp_type: 1, no PTP, same clock as the MCU data).  On the
+    # EKF's time line the pose stamped t describes the robot at t + 0.19 s (cross-correlation of lidar ground velocity vs wheel speed,
+    # 4 windows, spread 0.02 s).  Without it the belt-speed estimate oscillated at 1.67 Hz through the feed-forward.  Re-estimate after
+    # any driver / MCU / network change: analysis/lab_20261028/estimate_lidar_offset.py <bag>
+    lidar_time_offset: 0.19
