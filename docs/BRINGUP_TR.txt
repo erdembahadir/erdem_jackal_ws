@@ -124,7 +124,7 @@ PC terminal 4 (bölüm 0'daki zenoh ortamı; remap RViz'i yalnızca relay'in TF 
     rviz2 -d $(ros2 pkg prefix erdem_treadmill_tools)/share/erdem_treadmill_tools/rviz/treadmill_robot.rviz \
           --ros-args -r /tf:=/treadmill/viz/tf -r /tf_static:=/treadmill/viz/tf_static
 
-G0'DAN ÖNCE KONTROL (robotta henüz yapılmadı; simülasyonda etki koşudan koşuya değişim içindeydi):
+G0'DAN ÖNCE KONTROL (28 Ekim 15:20 UTC yapıldı: p95 +1.3 ms, 0.105 MB/s, lab_results_20261028.md bölüm 7; değişiklikten sonra tekrarla):
 * Bant genişliği, PC: for t in cloud markers tf; do timeout 12 ros2 topic bw /treadmill/viz/$t; done   Geçer: toplam < 0.5 MB/s.
 * Kestirici gecikmesi, robot: viz penceresi durdurulmuşken est penceresinin 10 s özet satırlarını 60 s not et, sonra viz_relay
   çalışırken ve RViz bağlıyken 60 s. Geçer: gecikme p95 < 3 ms artar ve < 50 ms kalır. Aksi halde relay'i -p rate:=2.0 ile çalıştır

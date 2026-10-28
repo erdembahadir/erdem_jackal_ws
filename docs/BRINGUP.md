@@ -123,7 +123,7 @@ PC terminal 4 (zenoh environment from section 0; the remap keeps RViz on the rel
     rviz2 -d $(ros2 pkg prefix erdem_treadmill_tools)/share/erdem_treadmill_tools/rviz/treadmill_robot.rviz \
           --ros-args -r /tf:=/treadmill/viz/tf -r /tf_static:=/treadmill/viz/tf_static
 
-**Check before G0 (not yet done on the robot; in the sim the effect was within the run-to-run drift):**
+**Check before G0 (done 28 Oct 15:20 UTC: +1.3 ms p95, 0.105 MB/s, lab_results_20261028.md section 7; repeat after changes):**
 * Bandwidth, PC: `for t in cloud markers tf; do timeout 12 ros2 topic bw /treadmill/viz/$t; done`. Pass: total < 0.5 MB/s.
 * Estimator latency, robot: note the `est` window's 10 s summary lines for 60 s with the `viz` window stopped, then 60 s with
   `viz_relay` running and RViz connected. Pass: latency p95 rises by < 3 ms and stays < 50 ms. Otherwise run the relay with

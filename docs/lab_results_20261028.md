@@ -112,3 +112,22 @@ Per belt speed with 0.20 m/s^2 and the 1.5 s walk (rearward travel, key 1.0 / 1.
 * No single walk time covers both 0.20 and 0.44 m/s^2 for quick and slow pulls: 2.0 s is better at 0.20 but drives into the hood
   for a quick pull at 0.44. **Keep 1.5 s** until the key deceleration is measured against an independent belt-speed reference.
   Until then, estimate-loss faults at 0.4-0.5 m/s rely on a quick key pull plus the tether.
+
+## 7. Robot build with A-C + viz relay, relay latency check (15:16-15:28 UTC)
+
+Synced and built on the robot (5 packages, 27.9 s, `~/erdem_jackal_data/logs/build_151638.log`): fault_track, EKF
+`lidar_time_offset` 0.19, v_min_sched 0.15 + hysteresis, feed-forward low-pass 0.3 s, viz_relay. Robot standing still on the stopped
+belt (where G2 left it, x -0.409, y +0.023, yaw -1.9 deg), estimator live with today's reference (loaded, not re-captured), ZED up,
+no controller, no motion. Per-scan latency (`~/erdem_jackal_data/estimator/latency_20261028_151741.csv`), 60 s per phase, 10.0 Hz,
+valid 100 %:
+
+| phase | latency mean / p50 / p95 / max [ms] | registration p95 [ms] |
+|---|---|---|
+| relay off | 43.0 / 42.8 / 46.4 / 50.9 | 15.7 |
+| relay on + PC subscriber over Wi-Fi | 44.0 / 43.6 / 47.8 / 52.0 | 16.1 |
+| relay off again | 43.1 / 42.8 / 46.6 / 54.1 | 15.8 |
+
+Relay cost +1.0 ms mean, +1.3 ms p95: pass (BRINGUP: rise < 3 ms, p95 < 50 ms), with 2.2 ms margin left to 50 ms. Bandwidth received by the
+PC over the lab Wi-Fi (zenoh): cloud 17.2 kB x 5.1 Hz (1461 points) + markers 2.9 kB x 5.1 Hz + tf = **0.105 MB/s** (target < 0.5).
+ZED running: p95 46.4-46.6 ms live, vs 45.2 ms on 26 Oct without the ZED (Recording B replay). Different conditions (live vs replay),
+so treat ~+1 ms as a rough ZED effect.
