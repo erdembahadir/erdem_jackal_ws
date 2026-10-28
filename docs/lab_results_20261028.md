@@ -60,3 +60,55 @@ and there were none.
 
 * IMU-based belt-slowing detection to end the fault walk (`docs/FAULT_BEHAVIOUR.md`); not built.
 * Hood (console) distance; sim belt ramp calibration (section 2); lag of the belt-speed estimate under a key stop.
+
+## 4. G2 and what followed (details: `analysis/lab_20261028/README.md`)
+
+G2 (`run_20261028_134254_g2`, engaged 16:43:07-16:46:37) included hand tests by the operator: belt 1.0 km/h, console up / down steps
+up to 2.4 km/h, an x pull, two y pushes. The second push latched a lateral-limit fault: the walk ran for 1.5 s, then the ramp, and
+the robot stopped on the running belt. **16:46:16-16:46:35 was manual handling** (robot pushed / pulled / moved by hand) and is
+excluded from the controller and fault evaluation. Findings, and the changes made the same day (tested in the sim, not yet on the robot):
+* A 1.67 Hz limit cycle at every belt speed (lidar x +-15-25 mm, estimate worse than the lidar). Cause: lidar poses and wheel / IMU
+  data misaligned by 0.19 s in the EKF, with the belt-speed estimate fed forward. Fixed by the EKF `lidar_time_offset` 0.19 (robot
+  config). Confirmed by the offline replay of G2 and by reproducing the cycle in the sim with the misalignment injected.
+* A lateral fault with a valid estimate stopped the robot on the running belt, and the walk held the disturbed heading. Fixed by
+  `fault_track`: station keeping continues while the estimate is valid; the open-loop walk is used only when the estimate is invalid,
+  holding the setpoint yaw.
+* Controller mode flapped run / low_speed at 0.278 m/s: v_min_sched 0.15 with 0.05 hysteresis; feed-forward low-pass 0.3 s.
+
+## 5. Belt speed: FTMS is not ground truth
+
+**FTMS reports the console setpoint, not the belt speed**: `/treadmill/state` speed == target in all 301 samples of G2, and it jumps
+when a console key is pressed. Measured belt speed (robot wheels - lidar dx/dt while driving) vs FTMS: 1.0 km/h -> 0.272 m/s (-2 %),
+1.5 km/h -> 0.445 (+7 %), 2.4 km/h -> 0.733-0.740 (+10-11 %). Real ramps from wheels + lidar: **up +0.13-0.22 m/s^2, down
+-0.20 / -0.21 m/s^2**. Consequences:
+* The FTMS-derived ramps in this file and on 26 Oct (accel +0.10, console stop -0.14, console decrease "~2", key "FTMS >= 0.8") are
+  setpoint ramps, not belt ramps. The safety-key value ~-0.44 m/s^2 is a stopwatch measurement and stands, but it is a single
+  measurement.
+* **Ground truth needs an independent belt-speed sensor.** Wheels + lidar works only while the robot is driving on the belt (wheels
+  rolling); it reads 0 when the robot is held or slipping. Options: a measuring wheel / encoder on the belt surface or roller, an
+  optical speed sensor under the deck, or the lidar on a belt marker with the robot off the belt. FTMS stays useful as the
+  operator's record of the setpoint.
+* Sim calibration: use ~0.15-0.2 m/s^2 both ways (wheels + lidar), not the FTMS values.
+
+## 6. Fault envelope with the real belt deceleration (~0.20 m/s^2)
+
+Since `fault_track`, the open-loop walk only runs when the estimate is lost. With a valid estimate the robot follows the belt down
+when the key is pulled. Recomputed for the walk (`analysis/robot_bringup/walk_model.py`: fault at 0, alarm at 0.5 s (hold_time),
+key pulled `key` s after the alarm, actuator delay 0.10 s / tau 0.086 s, worst over belt 0.278-0.5 m/s). Cells are forward /
+rearward travel [m] against clearances 0.416 (hood) / 0.476 (rear); `!` = outside.
+
+| walk | belt stop | key 0.5 s | 1.0 s | 1.5 s | 2.0 s |
+|---|---|---|---|---|---|
+| **1.5 s (set)** | **0.20** | 0.08 / 0.03 | 0.00 / 0.28 | 0.00 / **0.53 !** | 0.00 / **0.78 !** |
+| 1.5 s | 0.44 (stopwatch key) | 0.31 / 0 | 0.06 / 0 | 0 / 0.19 | 0 / 0.44 |
+| 2.0 s | 0.20 | 0.23 / 0 | 0.08 / 0.03 | 0 / 0.28 | 0 / **0.53 !** |
+| 2.0 s | 0.44 | **0.56 !** | 0.31 / 0 | 0.06 / 0 | 0 / 0.19 |
+| 2.5 s | 0.20 | **0.47 !** | 0.23 / 0 | 0.08 / 0.03 | 0 / 0.28 |
+
+Per belt speed with 0.20 m/s^2 and the 1.5 s walk (rearward travel, key 1.0 / 1.5 / 2.0 s): 0.278 m/s 0.06 / 0.20 / 0.34 (all inside),
+0.4 m/s 0.17 / 0.37 / **0.57**, 0.5 m/s 0.28 / **0.53** / **0.78**.
+* If the key really stops the belt at ~0.20 m/s^2, the 1.5 s walk is safe at 0.278 m/s for key pulls up to ~2.5 s. At 0.4-0.5 m/s
+  the key must come within ~1-1.5 s, or the robot goes off the rear (the tether is the mitigation).
+* No single walk time covers both 0.20 and 0.44 m/s^2 for quick and slow pulls: 2.0 s is better at 0.20 but drives into the hood
+  for a quick pull at 0.44. **Keep 1.5 s** until the key deceleration is measured against an independent belt-speed reference.
+  Until then, estimate-loss faults at 0.4-0.5 m/s rely on a quick key pull plus the tether.
