@@ -20,14 +20,12 @@ def invalid_reason(ref_points, est, est_age, last_reject=''):
     return ''
 
 
-def capture_refusal(belt_speed, belt_target, robot_speed, engaged):
-    """Refusal reason for the reference capture / estimator reset ('' = allowed)."""
+def capture_refusal(robot_speed, engaged):
+    """Refusal reason for the reference capture / estimator reset ('' = allowed).  No belt check here: FTMS reports the console
+    setpoint, not the belt (28 Oct), so it cannot tell a stopped belt; the localizer's onboard stillness check (consecutive scans
+    + IMU) refuses a capture on a moving belt or robot by itself."""
     if engaged:
         return 'controller is engaged: disengage first'
-    if belt_speed is None:
-        return 'no /treadmill/state yet'
-    if belt_speed > BELT_RUNNING or belt_target > BELT_RUNNING:
-        return f'belt is running ({belt_speed:.2f} m/s, target {belt_target:.2f}): stop it first'
     if robot_speed is None:
         return 'no robot odometry yet'
     if abs(robot_speed) > ROBOT_MOVING:
@@ -54,6 +52,14 @@ def estop_reset_refusal(sup, belt_speed):
     if sup in ('fault_track', 'fault_walk', 'fault_ramp') and (belt_speed is None or belt_speed > BELT_RUNNING):
         what = 'no /treadmill/state' if belt_speed is None else f'belt at {belt_speed:.2f} m/s'
         return f'fault walk in progress and {what}: pull the safety key first (reset would stop the robot on the moving belt)'
+    return ''
+
+
+def capture_warning(belt_setpoint):
+    """Warning only (never a refusal): the FTMS setpoint is not 0.  belt_setpoint: /treadmill/state speed (= console setpoint) or None."""
+    if belt_setpoint is not None and belt_setpoint > BELT_RUNNING:
+        return (f'note: FTMS shows {belt_setpoint:.2f} m/s, but that is the console setpoint, not the belt; '
+                'the localizer refuses the capture itself if the belt or the robot moves')
     return ''
 
 

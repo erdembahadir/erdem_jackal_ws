@@ -1,6 +1,6 @@
 from types import SimpleNamespace
 
-from erdem_treadmill_tools.console_logic import (alarm_text, capture_refusal, estop_reset_refusal, invalid_reason, parse_mode,
+from erdem_treadmill_tools.console_logic import (alarm_text, capture_refusal, capture_warning, estop_reset_refusal, invalid_reason, parse_mode,
                                                  push_wrench, status_line)
 
 
@@ -19,13 +19,16 @@ def test_invalid_reasons_in_order():
 
 
 def test_capture_refused_while_belt_runs_or_robot_moves():
-    assert capture_refusal(0.0, 0.0, 0.0, False) == ''
-    assert 'belt is running' in capture_refusal(0.3, 0.3, 0.0, False)
-    assert 'belt is running' in capture_refusal(0.0, 0.5, 0.0, False)    # target already set, belt about to move
-    assert 'robot is moving' in capture_refusal(0.0, 0.0, -0.1, False)
-    assert 'engaged' in capture_refusal(0.0, 0.0, 0.0, True)
-    assert 'state' in capture_refusal(None, 0.0, 0.0, False)
-    assert 'odometry' in capture_refusal(0.0, 0.0, None, False)
+    assert capture_refusal(0.0, False) == ''
+    assert 'robot is moving' in capture_refusal(-0.1, False)
+    assert 'engaged' in capture_refusal(0.0, True)
+    assert 'odometry' in capture_refusal(None, False)
+
+
+def test_ftms_setpoint_is_only_a_warning():
+    """28 Oct: r was refused with 'belt is running (0.28 m/s, target 0.28)' on a stopped belt (FTMS = console setpoint)."""
+    assert 'setpoint' in capture_warning(0.28)
+    assert capture_warning(0.0) == '' and capture_warning(None) == ''
 
 
 def test_parse_mode():

@@ -161,3 +161,9 @@ is excluded from the controller and fault-behaviour evaluation. The abrupt stop 
 ~0.32 m (x -0.29) at 0.245 m/s after `fault_stopped`. The final position (x -0.400, y +21 mm) is the result of the manual handling.
 The belt stop time cannot be read from wheels + lidar: from 201.6 s the wheels were still (< 2 mm/s) and the robot was held by hand,
 so "belt = wheels - dx/dt" reads 0 whether the belt ran or not.
+
+## 6. G2c / G2r with the fixes
+
+See `docs/lab_results_20261028.md` section 8. Scripts: `compare_g2c.py` (G2c 40-90 s vs G2 100-124 s -> `g2c_vs_g2.md`, `g2c_vs_g2.png`),
+`analyse_g2r.py` (segments, fault_track -> `g2r_segments.md`, `g2r_overview.png`, `g2r_fault_track.png`). Load first:
+`python3 load_g2.py <bag>` and rename `g2.npz` to `g2c.npz` / `g2r.npz` (then re-run `load_g2.py` for G2 itself).

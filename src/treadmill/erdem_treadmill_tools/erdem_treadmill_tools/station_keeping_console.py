@@ -7,7 +7,8 @@ i / k push +x / -x, j / l push +y / -y, u / o yaw kick + / -.
 The status line shows mode, pose error, belt speed estimate, why the estimate is invalid, the supervisor state and
 the last refusal.  Every service reply (success or refusal) and every local refusal is also printed in full as its
 own line above the status line.  Reads /treadmill/state (FTMS logger, operator side) only to refuse the capture while the
-belt runs and the estop reset while a fault walk is in progress on a running belt.
+belt runs (warning only: FTMS reports the console setpoint) and the estop reset while a fault phase is in progress on a running
+belt.
 Any supervisor fault (fault_* / estop) shows "!!! PULL THE SAFETY KEY !!!" in red at the start of the status line, rings
 the terminal bell once per second and prints the fault as its own line.
 """
@@ -32,7 +33,7 @@ from std_srvs.srv import SetBool, Trigger
 
 from erdem_treadmill_msgs.msg import TreadmillEstimate, TreadmillState
 from erdem_treadmill_tools.console_logic import (
-    alarm_text, capture_refusal, estop_reset_refusal, invalid_reason, PUSH_TIME, PUSHES, parse_mode, push_wrench, status_line)
+    alarm_text, capture_refusal, capture_warning, estop_reset_refusal, invalid_reason, PUSH_TIME, PUSHES, parse_mode, push_wrench, status_line)
 
 HELP = ('e engage  d disengage  r reference+estimator reset  x reset estop  q quit | sim only: i/k push +x/-x  '
         'j/l push +y/-y  u/o yaw kick +/-')
@@ -146,12 +147,13 @@ class Console(Node):
         elif k in PUSHES:
             self.push(k)
         elif k == 'r':
-            why = capture_refusal(
-                None if self.state is None else self.state.speed,
-                0.0 if self.state is None else self.state.speed_target, self.robot_speed, self.mode == 'engaged')
+            why = capture_refusal(self.robot_speed, self.mode == 'engaged')
             if why:
                 self.say('reference refused: ' + why)
                 return
+            note = capture_warning(None if self.state is None else self.state.speed)
+            if note:
+                self.say(note)
             self.call(self.capture, Trigger.Request(), 'capture reference',
                       then=lambda: self.call(self.ekf_reset, Trigger.Request(), 'estimator reset'))
 
@@ -251,9 +253,11 @@ def main():
     finally:
         restore()
         sys.stdout.write('\n')
-        node.destroy_node()
-        if rclpy.ok():
-            rclpy.shutdown()
+        try:
+            node.destroy_node()
+        except Exception:             # context already shut down by the SIGINT handler
+            pass
+        rclpy.try_shutdown()          # idempotent: no second rcl_shutdown on an already shut-down context
 
 
 if __name__ == '__main__':

@@ -131,3 +131,74 @@ Relay cost +1.0 ms mean, +1.3 ms p95: pass (BRINGUP: rise < 3 ms, p95 < 50 ms), 
 PC over the lab Wi-Fi (zenoh): cloud 17.2 kB x 5.1 Hz (1461 points) + markers 2.9 kB x 5.1 Hz + tf = **0.105 MB/s** (target < 0.5).
 ZED running: p95 46.4-46.6 ms live, vs 45.2 ms on 26 Oct without the ZED (Recording B replay). Different conditions (live vs replay),
 so treat ~+1 ms as a rough ZED effect.
+
+## 8. G2c and G2r with the fixes (lidar_time_offset 0.19, v_min_sched 0.15 + hysteresis, FF low-pass 0.3 s, fault_track)
+
+Bags copied to the PC and verified (md5 identical, every message read): `run_20261028_154011_g2c` (100 s), `run_20261028_153119_g2r`
+(356 s), latency CSVs. Analysis and plots: `analysis/lab_20261028/` (`compare_g2c.py` -> `g2c_vs_g2.md/.png`, `analyse_g2r.py` ->
+`g2r_segments.md`, `g2r_overview.png`, `g2r_fault_track.png`). x, y, yaw from the lidar pose.
+
+**G2c (clean, nobody touching): the 1.67 Hz oscillation is gone.**
+
+| | G2 steady 0.278 (100-124 s), before | **G2c steady 1.0 km/h (40-90 s), after** | G2c engaged, belt 0 (10-23 s) |
+|---|---|---|---|
+| duration [s] | 24 | 50 | 13 |
+| x err RMS / std [mm] (lidar) | 9.5 / 9.5 | 2.0 / 2.0 | 28.1 / 27.7 |
+| x err mean [mm] | +0.4 | -0.0 | +4.8 |
+| x err peak [mm] | -29.1 | -6.8 | +70.6 |
+| 1-2.5 Hz band amplitude of x [mm] | 14.38 | 2.18 | 1.30 |
+| peak frequency in 1-2.5 Hz [Hz] | 1.67 | 1.30 | 1.46 |
+| y RMS / peak [mm] | 2.7 / +6.7 | 1.5 / +4.7 | 1.9 / +5.6 |
+| yaw RMS / peak [deg] | 0.15 / -0.44 | 0.14 / -0.43 | 0.04 / -0.11 |
+| estimate x std [mm] | 22.9 | 2.1 | 27.6 |
+| estimate vs lidar x RMS [mm] | 15.6 | 1.6 | 1.1 |
+| vb_hat mean / std [m/s] | 0.273 / 0.0463 | 0.267 / 0.0057 | 0.000 / 0.0067 |
+| belt from wheels - lidar [m/s] | 0.272 | 0.267 | 0.001 |
+| v_cmd std [m/s] | 0.0510 | 0.0058 | 0.0733 |
+| w_cmd std [rad/s] | 0.0054 | 0.0046 | 0.0010 |
+| wheel speed std [m/s] | 0.0423 | 0.0063 | 0.0374 |
+| IMU acc x std [m/s^2] | 0.711 | 0.158 | 0.220 |
+| controller mode run [%] | 66 | 100 | 0 |
+| mode switches | 81 | 0 | 0 |
+| v saturated [%] | 0 | 0 | 0 |
+| estimate valid [%] | 100 | 100 | 100 |
+
+* At 1.0 km/h: x error RMS 9.5 -> 2.0 mm, peak -29 -> -7 mm. The 1-2.5 Hz band of x drops 14.4 -> 2.2 mm with no peak at 1.67 Hz.
+  vb_hat std 0.046 -> 0.006 m/s, command std 0.051 -> 0.006 m/s, IMU 0.71 -> 0.16 m/s^2 (no more shaking). Estimate vs lidar 15.6 ->
+  1.6 mm. Controller mode 100 % run with 0 switches (before: 66 %, 81 switches).
+* Belt real speed 0.267 m/s for FTMS 1.0 km/h.
+* Belt start 0 -> 0.27: peak about -57 mm (G2c) / -60 mm (G2r), settles within ~5 s. Same as G2 (-58 mm): the feed-forward lag at
+  start (EKF + 0.3 s filter) is inside the 10 cm abort but the largest error of a clean run.
+
+**New finding: integrator windup while the platform e-stop is active.** In both runs the controller was engaged while the
+robot's e-stop was latched (G2c 8.2-12.2 s, G2r 109.9-163.7 s). The mux was locked and the wheels did not move, but the PI kept
+integrating the error. In G2c (robot 35 mm behind the setpoint) the command wound up to 0.19 m/s, and when the e-stop was released
+the robot lurched ~10 cm forward (overshoot +67 mm, settled in ~4 s). G2r: small error, small jolt (-15 mm). Proposal (not
+implemented): refuse engage and freeze the integrators while  is true, and flag "command but
+no wheel motion".
+
+**G2r (with manual tests): fault_track on the real robot.** Segments from the data (`g2r_segments.md`). Steady 0.27 and 0.40 m/s:
+x RMS 1.7 / 2.2 mm, y 1.6 / 1.7 mm, yaw 0.14 deg, 100 % run mode. FTMS "2.7 km/h" was really **0.79 m/s > v_max 0.7**: saturation
+again, x error -212 mm (above the BRINGUP 1.8 km/h limit). The console decreases back to 0.27 were followed (real deceleration as
+measured before). Disturbances recovered: push at 290 s (x -32, y +21 mm, yaw -2.7 deg, back within 3 s), knocks at 302-306 s (x -26
+mm, back within 3.4 s).
+
+fault_track (18:36:14.40-18:36:43.06 local):
+* Trigger: lateral push to y -35 mm, yaw +7 deg -> `lateral_limit` at 18:36:14.40, estimate valid.
+* Station keeping continued. The supervisor forwarded the controller's command (|difference| <= 0.034 m/s, the acceleration limit;
+  w 0.0002 rad/s). y back within +-10 mm in ~0.4 s, yaw < 1.3 deg in ~1.5 s, x (peak -38 mm) in ~1.2 s. Then 18 s of normal holding
+  incl. more manual disturbances (x RMS 2-4 mm in the quiet parts). Under G2 rules the same push would have stopped the robot on
+  the running belt.
+* Belt stopped from the console (setpoint 0.417 -> 0 over 317.4-320.3 s). vb_hat and wheel speed < 0.05 m/s continuously from
+  18:36:42.06 -> `fault_stopped` exactly 1.0 s later (18:36:43.06) as designed. Final x -0.003 m (error -33 mm), y +0.1 mm. During
+  the stop the error went +49 mm (the feed-forward lagging the belt) and the PI then reversed (-0.094 m/s) to -35 mm.
+  `fault_stopped` froze that position, which is harmless with the belt stopped.
+
+## 9. Console and RViz fixes (after the session)
+
+* Console `r` was refused with "belt is running (0.28 m/s, target 0.28)" on a stopped belt, because FTMS reports the console setpoint.
+  The FTMS-based refusal is removed. It is now a warning; the localizer's onboard stillness check (consecutive scans + IMU) refuses
+  the capture itself. The reset refusal during fault phases still uses FTMS (conservative); it can only refuse more.
+* Console crash on exit (rclpy shut down twice): shutdown is now idempotent (`rclpy.try_shutdown()`, guarded destroy). The crash did not
+  reproduce on the PC (q / Ctrl-C, no zenoh), so check on the next live session. Same change in viz_relay and latency_monitor.
+* RViz `treadmill_robot.rviz`: point cloud style Points, 3 px.

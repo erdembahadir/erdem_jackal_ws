@@ -66,8 +66,7 @@ def main():
     finally:
         n.csv.close()
         n.destroy_node()
-        if rclpy.ok():
-            rclpy.shutdown()
+        rclpy.try_shutdown()
 
 
 if __name__ == '__main__':
