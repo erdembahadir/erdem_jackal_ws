@@ -65,7 +65,10 @@ treadmill:
   speed:
     min:              {value: 0.28, status: measured, note: real minimum 1 km/h = 0.278 m/s; belt is either stopped or at least this}
     max:              {value: 6.1,  status: estimated}
-    ramp:             {value: 0.5,  status: estimated, note: m/s^2}
+    # Real belt ramps for the sim calibration (not applied yet; the sim ramp below is symmetric):
+    #   accel +0.10 m/s^2 (28 Oct, 1.5 -> 9 km/h over 20 s); console speed DECREASE ~2 m/s^2 (28 Oct, 10 -> 3 km/h in ~1 s,
+    #   sharp even for small steps); console STOP -0.14 (26 Oct); safety key ~-0.44 (28 Oct, stopwatch from 0.83 m/s; FTMS >= 0.8, coarse)
+    ramp:             {value: 0.5,  status: estimated, note: "m/s^2, sim value, not yet calibrated (real ramps in the comment above)"}
 
   incline:
     min_percent:      {value: 0.0,  status: measured}

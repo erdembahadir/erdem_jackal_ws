@@ -16,8 +16,19 @@ Note on y: belt 0.50 m, robot 0.43 m, so **3.5 cm clearance per side**. The supe
 and warns at 2.0 cm, so the 5 cm abort is never reached on the belt. In practice treat **|y| > 2 cm (supervisor warning) as abort**.
 
 Parameters today: gains longitudinal wn 1.0 / zeta 0.9 (kp_x 1.8, ki_x 1.0), lateral wn 1.0 / zeta 0.8; |v| <= 0.7 m/s,
-|w| <= 0.5 rad/s, a <= 0.5 m/s^2; fault walk 3.0 s then ramp 0.5 m/s^2; belt 1.40 x 0.50 m (measured); setpoint x0 = +0.03 m.
+|w| <= 0.5 rad/s, a <= 0.5 m/s^2; fault walk 2.0 s then ramp 0.5 m/s^2; belt 1.40 x 0.50 m (measured); setpoint x0 = +0.03 m.
 Hood (console) distance still to be measured: the supervisor assumes the hood at the belt front edge (x = +0.70).
+
+**Belt speed changes (measured 28 Oct): UP-STEPS ONLY until the controller is validated.** Console speed increases ramp at
++0.10 m/s^2. Console speed DECREASES are sharp (~-2 m/s^2, about 1 s even for small steps), faster than the robot can follow
+(a_max 0.5): **never press speed-down with the robot on the belt.** The belt comes down only with the console **STOP** (-0.14 m/s^2)
+or, in an abort, the safety key (~-0.44 m/s^2). Sim calibration values: accel 0.10, console decrease ~2, console stop 0.14,
+key ~0.44 m/s^2 (treadmill.yaml comment; sim still 0.5 symmetric).
+
+**KEY timing (fault walk 2.0 s, FAULT_BEHAVIOUR.md envelope):** at belt <= 0.3 m/s any pull 0.5-2 s after the alarm keeps the robot
+on the belt. At 0.4-0.5 m/s, a pull within ~1 s of the alarm can drive the robot into the hood (the belt stops while the robot still
+walks), and a pull later than ~2.5 s lets it go off the rear. Pull on the alarm without hesitating, but do not anticipate it. The
+residual risk at 0.4-0.5 m/s is accepted for G3 / G4, or use fault_walk_time 1.5 (see FAULT_BEHAVIOUR.md).
 
 ## 0. Environment
 
@@ -54,9 +65,8 @@ stop (FAULT_BEHAVIOUR.md). Abort: any other FAIL.
     cat /etc/clearpath/platform/config/twist_mux.yaml 2>/dev/null || ros2 param dump /j100_0948/twist_mux | grep -A3 external
 
 Pass: `topics.external.topic: cmd_vel`, `priority: 1` (joy 10, marker 8, rc 12), `timeout: 0.5`. Abort: anything else (stop and
-decide on the PC). Then measure the safety key: PC `ftms_logger.sh --no-ros`, belt to 0.5 m/s on the console, KEY pulls the
-key, `ros2 run erdem_treadmill_ftms belt_accel <csv>`. Note the deceleration. If it is faster than 0.2 m/s^2, set
-`fault_walk_time` to 2.0 in `control_robot.yaml` on the PC, then re-sync (FAULT_BEHAVIOUR.md table).
+decide on the PC). Safety key: **measured 28 Oct, ~-0.44 m/s^2** (> 0.2), so `fault_walk_time` is 2.0 s in `control_robot.yaml`.
+Nothing to do here unless the key or the treadmill changed.
 
 **P3, battery >= 50 %**: `ros2 topic echo --once /j100_0948/platform/bms/state | grep -E "percentage|voltage"`.
 
@@ -109,15 +119,16 @@ above. At the end, `d`.
 
 **G2, belt 0.278 m/s (1.0 km/h), 30 s.** Engaged (`e`), recorder `label:=g2`. KEY's other hand starts the belt on the console
 at 1.0 km/h. 30 s at speed. Pass: |x err| < 5 cm, |y err| < 2 cm, no oscillation, `sup normal`, belt-speed estimate within
-0.03 m/s of FTMS. Then the belt is stopped from the console (not the key) while the robot stays engaged and follows it down, then `d`.
+0.03 m/s of FTMS. Then the belt is stopped with the console **STOP** (not speed-down, not the key) while the robot stays engaged
+and follows it down, then `d`.
 
-**G3, belt 0.3 / 0.4 / 0.5 m/s, 60 s each.** One recorder per speed (`label:=g3_030` ...). Belt up from 0 (or from the last
-speed) on the console with the robot engaged. Pass per speed: |x err| < 5 cm, |y err| < 2 cm, no oscillation, `sup normal`. Stop
-the belt from the console between the speeds only if needed.
+**G3, belt 0.3 / 0.4 / 0.5 m/s, 60 s each.** One recorder per speed (`label:=g3_030` ...). Up-steps only: 0 -> 0.3 -> 0.4 -> 0.5
+on the console speed-up key with the robot engaged. Pass per speed: |x err| < 5 cm, |y err| < 2 cm, no oscillation, `sup normal`.
+To go down (between speeds if needed, and at the end): console **STOP**, the robot engaged follows it to 0, then start again from 0.
 
-**G4, step 0.3 -> 0.5 m/s.** Recorder `label:=g4`. 30 s at 0.3, then one console step to 0.5 (the belt takes ~3 s at
-+0.064 m/s^2), 60 s. Pass: peak |x err| < 10 cm during the step, settles within 10 s, |y err| < 2 cm. Then the belt down from the
-console, `d`.
+**G4, step 0.3 -> 0.5 m/s (up-step only).** Recorder `label:=g4`. 30 s at 0.3, then one console step up to 0.5 (the belt takes
+~2 s at +0.10 m/s^2), 60 s. Pass: peak |x err| < 10 cm during the step, settles within 10 s, |y err| < 2 cm. Then console **STOP**
+(robot engaged follows it down), `d`. A down-step (0.5 -> 0.3) is NOT part of today: console decreases are ~-2 m/s^2.
 
 ## After each gate / end
 

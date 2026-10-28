@@ -18,8 +18,19 @@ yaw 0) arızaya geçer, 2.0 cm'de uyarır; bant üzerinde 5 cm kriterine hiç ul
 (süpervizör uyarısı) = İPTAL.
 
 Bugünkü parametreler: boyuna wn 1.0 / zeta 0.9 (kp_x 1.8, ki_x 1.0), yanal wn 1.0 / zeta 0.8; |v| <= 0.7 m/s,
-|w| <= 0.5 rad/s, a <= 0.5 m/s^2; arıza yürüyüşü 3.0 s, sonra 0.5 m/s^2 ile sıfıra; bant 1.40 x 0.50 m (ölçüldü);
+|w| <= 0.5 rad/s, a <= 0.5 m/s^2; arıza yürüyüşü 2.0 s, sonra 0.5 m/s^2 ile sıfıra; bant 1.40 x 0.50 m (ölçüldü);
 hedef x0 = +0.03 m. Motor kapağı (konsol) mesafesi henüz ölçülmedi: süpervizör kapağı bandın ön kenarında (x = +0.70) varsayar.
+
+BANT HIZ DEĞİŞİMLERİ (28 Ekim ölçümü): KONTROLCÜ DOĞRULANANA KADAR YALNIZCA HIZ ARTIRMA. Konsoldan hız artırma +0.10 m/s^2.
+Konsoldan hız AZALTMA çok sert (~-2 m/s^2, küçük adımlarda bile ~1 s), robotun izleyebileceğinden hızlı (a_max 0.5):
+ROBOT BANTTAYKEN HIZ AZALTMA TUŞUNA ASLA BASMA. Bant yalnızca konsolun STOP tuşuyla (-0.14 m/s^2) ya da iptalde güvenlik
+anahtarıyla (~-0.44 m/s^2) indirilir. Simülasyon kalibrasyonu için: ivmelenme 0.10, konsol azaltma ~2, konsol stop 0.14,
+anahtar ~0.44 m/s^2 (treadmill.yaml yorumu; simülasyon hâlâ simetrik 0.5).
+
+ANAHTAR ZAMANLAMASI (arıza yürüyüşü 2.0 s, FAULT_BEHAVIOUR.md zarfı): bant <= 0.3 m/s iken alarmdan 0.5-2 s sonra her çekiş
+robotu bantta tutar. 0.4-0.5 m/s'de alarmdan ~1 s içinde çekmek robotu kapağa sürebilir (bant durur, robot hâlâ yürür);
+~2.5 s'den geç çekmek arkadan düşürür. Alarmda tereddütsüz çek ama önceden çekme. 0.4-0.5 m/s'deki kalan risk G3 / G4 için
+kabul edilir ya da fault_walk_time 1.5 kullanılır (FAULT_BEHAVIOUR.md).
 
 0. ORTAM
 --------
@@ -56,9 +67,8 @@ P2, twist_mux ve güvenlik anahtarı (robot bandın DIŞINDA):
     cat /etc/clearpath/platform/config/twist_mux.yaml 2>/dev/null || ros2 param dump /j100_0948/twist_mux | grep -A3 external
 
 Geçer: topics.external.topic: cmd_vel, priority: 1 (joy 10, marker 8, rc 12), timeout: 0.5. İptal: farklı bir şey
-(dur, PC'de karar ver). Sonra güvenlik anahtarını ölç: PC'de "ftms_logger.sh --no-ros", konsoldan bant 0.5 m/s, ANAHTAR
-anahtarı çeker, "ros2 run erdem_treadmill_ftms belt_accel <csv>". Yavaşlamayı not et. 0.2 m/s^2'den hızlıysa PC'de
-control_robot.yaml içinde fault_walk_time = 2.0 yap, tekrar senkronize et (FAULT_BEHAVIOUR.md tablosu).
+(dur, PC'de karar ver). Güvenlik anahtarı: 28 Ekim'de ÖLÇÜLDÜ, ~-0.44 m/s^2 (> 0.2), bu yüzden control_robot.yaml içinde
+fault_walk_time = 2.0 s. Anahtar ya da koşu bandı değişmedikçe burada yapılacak bir şey yok.
 
 P3, batarya >= %50: ros2 topic echo --once /j100_0948/platform/bms/state | grep -E "percentage|voltage"
 
@@ -111,15 +121,17 @@ G1, bant 0'dayken devreye al. Kayıt label:=g1. Konsolda e (hedefin +-15 cm / +-
 
 G2, bant 0.278 m/s (1.0 km/sa), 30 s. Devrede (e), kayıt label:=g2. ANAHTAR diğer eliyle bandı konsoldan 1.0 km/sa hızda
 başlatır. Hızda 30 s. Geçer: |x hatası| < 5 cm, |y hatası| < 2 cm, salınım yok, "sup normal", bant hızı kestirimi FTMS'e
-0.03 m/s içinde. Sonra bant konsoldan durdurulur (anahtarla değil), robot devrede kalıp bandı izler, sonra d.
+0.03 m/s içinde. Sonra bant konsolun STOP tuşuyla durdurulur (hız azaltma değil, anahtar değil), robot devrede kalıp
+bandı izler, sonra d.
 
-G3, bant 0.3 / 0.4 / 0.5 m/s, her biri 60 s. Her hız için bir kayıt (label:=g3_030 ...). Robot devredeyken bant konsoldan
-0'dan (ya da son hızdan) çıkarılır. Her hız için geçer: |x hatası| < 5 cm, |y hatası| < 2 cm, salınım yok, "sup normal".
-Hızlar arasında bandı yalnızca gerekirse durdur.
+G3, bant 0.3 / 0.4 / 0.5 m/s, her biri 60 s. Her hız için bir kayıt (label:=g3_030 ...). Yalnızca hız artırma: robot
+devredeyken konsolun hız artırma tuşuyla 0 -> 0.3 -> 0.4 -> 0.5. Her hız için geçer: |x hatası| < 5 cm, |y hatası| < 2 cm,
+salınım yok, "sup normal". Hızı düşürmek için (gerekirse hızlar arasında, ve sonunda): konsol STOP, devredeki robot 0'a kadar
+izler, sonra 0'dan yeniden başla.
 
-G4, adım 0.3 -> 0.5 m/s. Kayıt label:=g4. 0.3'te 30 s, sonra konsoldan tek adım 0.5'e (bant +0.064 m/s^2 ile ~3 s
-sürer), 60 s. Geçer: adım sırasında tepe |x hatası| < 10 cm, 10 s içinde oturur, |y hatası| < 2 cm. Sonra bant konsoldan
-indirilir, d.
+G4, adım 0.3 -> 0.5 m/s (yalnızca artırma). Kayıt label:=g4. 0.3'te 30 s, sonra konsoldan tek adım 0.5'e (bant +0.10 m/s^2
+ile ~2 s sürer), 60 s. Geçer: adım sırasında tepe |x hatası| < 10 cm, 10 s içinde oturur, |y hatası| < 2 cm. Sonra konsol
+STOP (devredeki robot izler), d. Aşağı adım (0.5 -> 0.3) bugün YOK: konsoldan azaltma ~-2 m/s^2.
 
 HER KAPIDAN SONRA / GÜN SONU
 ----------------------------

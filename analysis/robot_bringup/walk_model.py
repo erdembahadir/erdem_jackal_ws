@@ -1,22 +1,61 @@
-# 1-D ground-frame model: x' = v_robot - v_belt.  Fault at t=0 (dropout: alarm at hold_time 0.5; limit: alarm at 0).
-# Robot walks at v0 until T_walk, then ramps at r.  Key pulled at alarm + t_r, belt decelerates at a_key.  Actuator lag ignored.
-import numpy as np
-FRONT, REAR = 0.416, 0.476     # margins at x0 = 0.03 (robot 0.508 long, belt 1.40)
-def run(v0, T, r, t_r, a_key, alarm=0.5, dt=0.005):
-    x = vr = 0.0; vr = v0; xmin = xmax = 0.0
-    for i in range(int(20/dt)):
-        t = i*dt
-        vb = v0 if t < alarm + t_r else max(0.0, v0 - a_key*(t - alarm - t_r))
-        vr = v0 if t < T else max(0.0, v0 - r*(t - T))
-        x += (vr - vb)*dt; xmin = min(xmin, x); xmax = max(xmax, x)
+#!/usr/bin/env python3
+"""Safety envelope of the supervisor's fault walk (docs/FAULT_BEHAVIOUR.md): 1-D ground-frame model x' = v_robot - v_belt.
+
+Fault at t = 0.  The console alarm comes at t = alarm (0.5 s for an estimate / controller fault = hold_time, 0 for a limit).
+Robot command: belt speed v0 until fault_walk_time, then a ramp to zero at fault_ramp_decel; the wheels follow through the measured
+actuator (26 Oct sysid, conservative: delay 0.10 s, first-order tau 0.086 s).  The safety key is pulled key s after the alarm and the
+belt then decelerates at a_key to zero.  Output: worst forward / rearward excursion over belt speeds 0.278-0.5 m/s against the
+clearances at x0 = +0.03 m (robot 0.508 m long, belt 1.40 m, hood assumed at the belt front edge): hood 0.416 m, rear 0.476 m.
+
+  python3 analysis/robot_bringup/walk_model.py [--walk 2.0] [--ramp 0.5]
+"""
+import argparse
+
+FRONT, REAR = 0.416, 0.476
+SPEEDS = (0.278, 0.3, 0.4, 0.5)
+DELAY, TAU = 0.10, 0.086
+
+
+def run(v0, walk, ramp, key, a_key, alarm, dt=0.002, t_end=20.0):
+    x = xmin = xmax = 0.0
+    vw = v0                                     # wheel speed
+    hist = []
+    for i in range(int(t_end / dt)):
+        t = i * dt
+        t_key = alarm + key
+        vb = v0 if t < t_key else max(0.0, v0 - a_key * (t - t_key))
+        cmd = v0 if t < walk else max(0.0, v0 - ramp * (t - walk))
+        hist.append(cmd)
+        cmd_d = hist[max(0, len(hist) - 1 - int(DELAY / dt))]
+        vw += (cmd_d - vw) * dt / TAU
+        x += (vw - vb) * dt
+        xmin, xmax = min(xmin, x), max(xmax, x)
     return xmax, -xmin
-for a_key in (0.14, 0.3, 0.5):
-  print(f'--- key decel {a_key} m/s^2: worst over belt 0.278..0.5 m/s; cells = forward / rearward excursion [m] (limits {FRONT} / {REAR})')
-  for T, r in ((3.0, 0.5), (2.0, 0.5), (1.5, 0.14), (2.0, 0.14), (3.0, 0.14)):
-    row = []
-    for t_r in (0.5, 1.0, 2.0, 3.0):
-        f = max(run(v, T, r, t_r, a_key)[0] for v in (0.278, 0.3, 0.4, 0.5))
-        b = max(run(v, T, r, t_r, a_key)[1] for v in (0.278, 0.3, 0.4, 0.5))
-        mark = '!' if f > FRONT or b > REAR else ' '
-        row.append(f'{f:.2f}/{b:.2f}{mark}')
-    print(f'walk {T:.1f} s ramp {r:.2f}:  key after ' + '  '.join(f'{t}s: {c}' for t, c in zip((0.5,1,2,3), row)))
+
+
+def envelope(walk, ramp, a_key, alarm, key):
+    fwd = max(run(v, walk, ramp, key, a_key, alarm)[0] for v in SPEEDS)
+    back = max(run(v, walk, ramp, key, a_key, alarm)[1] for v in SPEEDS)
+    return fwd, back
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--walk', type=float, nargs='+', default=[2.0])
+    ap.add_argument('--ramp', type=float, default=0.5)
+    ap.add_argument('--a-key', type=float, nargs='+', default=[0.44, 0.8])
+    ap.add_argument('--keys', type=float, nargs='+', default=[0.5, 1.0, 1.5, 2.0, 2.5, 3.0])
+    a = ap.parse_args()
+    print(f'cells: forward / rearward excursion [m], limits hood {FRONT} / rear {REAR}; ! = off the belt or into the hood')
+    for walk in a.walk:
+        for a_key in a.a_key:
+            for alarm, what in ((0.5, 'estimate/controller fault'), (0.0, 'limit fault')):
+                cells = []
+                for key in a.keys:
+                    f, b = envelope(walk, a.ramp, a_key, alarm, key)
+                    cells.append(f'{key:.1f}s {f:.2f}/{max(b, 0):.2f}{"!" if f > FRONT or b > REAR else " "}')
+                print(f'walk {walk:.1f} ramp {a.ramp:.2f} a_key {a_key:.2f} {what:26s} key after alarm: ' + '  '.join(cells))
+
+
+if __name__ == '__main__':
+    main()
