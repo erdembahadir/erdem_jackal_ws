@@ -1,6 +1,6 @@
 """Supervisor limits are margins between the robot footprint and the belt end / hood / side edges (control.yaml geometry).
 
-Robot 0.508 x 0.43 m, belt rear end x = -0.70, hood x = +0.70, side edges y = +-0.26; estop below 5 cm (x) / 5 mm (y) margin, warn below 10 cm / 15 mm.
+Robot 0.508 x 0.43 m, belt rear end x = -0.70, hood x = +0.70, side edges y = +-0.25 (measured belt 0.50 m); estop below 5 cm (x) / 5 mm (y) margin, warn below 10 cm / 15 mm.
 Starts the real safety_supervisor with the defaults, a controlled /clock, and the test playing controller and estimator."""
 import math
 import os
@@ -45,7 +45,7 @@ def estops(h):
 
 def test_centre_and_small_offsets_ok(h):
     play(h, 0.0, 0.0)
-    play(h, 0.30, 0.02)                                   # margins: hood 0.70-0.554 = 0.146, side 0.26-0.215-0.02 = 0.025
+    play(h, 0.30, 0.02)                                   # margins: hood 0.70-0.554 = 0.146, side 0.25-0.215-0.02 = 0.015
     assert not estops(h), h.events
 
 
@@ -65,10 +65,10 @@ def test_rear_belt_end_estop_is_asymmetric_free(h):
 
 
 def test_side_edge_estop(h):
-    play(h, 0.0, 0.042)                                   # side margin 0.26 - 0.215 - 0.042 = 0.003 < 0.005
+    play(h, 0.0, 0.042)                                   # side margin 0.25 - 0.215 - 0.042 = -0.007 < 0.005
     assert 'estop,lateral_limit' in h.events, h.events
 
 
 def test_yaw_rotates_the_footprint(h):
-    play(h, 0.0, 0.03, math.radians(5.0))                 # side margin 0.26 - (0.254 sin5 + 0.215 cos5 + 0.03) = -0.0004... < 0.005
+    play(h, 0.0, 0.03, math.radians(5.0))                 # side margin 0.25 - (0.254 sin5 + 0.215 cos5 + 0.03) = -0.010 < 0.005
     assert 'estop,lateral_limit' in h.events, h.events

@@ -15,8 +15,8 @@ treadmill:
   name: erdem_treadmill
 
   belt:
-    width:            {value: 0.52, status: measured}
-    length:           {value: 1.40, status: measured}
+    width:            {value: 0.50, status: measured, note: walking surface, re-measured 2026-10-28 (was 0.52)}
+    length:           {value: 1.40, status: measured, note: walking surface, re-measured 2026-10-28}
     surface_height:   {value: 0.16, status: measured, note: belt top above floor at 0 % incline}
     thickness:        {value: 0.02, status: estimated, note: collision slab under the surface; only affects the pivot geometry}
     friction_mu:      {value: 1.0,  status: estimated, note: lateral friction (along fdir1)}
@@ -95,5 +95,5 @@ robot_reference:
   wheel_track:        {value: 0.376, status: measured}
   outer_width:        {value: 0.43,  status: measured}
   outer_length:       {value: 0.508, status: estimated, note: Jackal J100 with fenders (Clearpath datasheet); base_link at the centre}
-  margin_per_side_on_belt: {value: 0.045, status: derived}
+  margin_per_side_on_belt: {value: 0.035, status: derived, note: (0.50 - 0.43) / 2}
   free_longitudinal_travel: {value: 0.44, status: derived, note: +/- around the belt centre}

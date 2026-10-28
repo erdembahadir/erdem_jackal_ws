@@ -1,0 +1,30 @@
+# Real robot j100_0948, first station-keeping bring-up (docs/BRINGUP.md).  Loaded AFTER control.yaml by
+# launch/control_robot.launch.py; only the differences are here.  Gains from the 26 Oct delay margins
+# (docs/lab_results_20261026.md section 5: wn 1.0 -> PM ~54 deg nominal, ~48 deg conservative).
+controller_node:
+  ros__parameters:
+    limits:
+      v_min: -0.2
+      v_max: 0.7                     # [m/s]  conservative first bring-up (belt runs <= 0.5 m/s in G3/G4)
+      w_max: 0.5                     # [rad/s]
+    pid:
+      kp_x: 1.8        # [1/s]   s^2 + kp s + ki = 0 with wn 1.0, zeta 0.9: kp = 2 zeta wn = 1.8
+      ki_x: 1.0        # [1/s^2] ki = wn^2 = 1.0
+      kd_x: 0.0
+      wn: 1.0          # [rad/s] lateral / heading loop
+      zeta: 0.8
+safety_supervisor:
+  ros__parameters:
+    limits:
+      v_min: -0.2
+      v_max: 0.7
+      w_max: 0.5
+      a_max: 0.5                     # [m/s^2]
+    # fault behaviour on the real belt (docs/FAULT_BEHAVIOUR.md): never zero velocity on a running belt.  On an estimate /
+    # controller fault (after hold_time) or a position limit the robot walks at the belt-speed estimate, heading held by the
+    # platform gyro, until fault_walk_time after the fault started, then ramps to zero at fault_ramp_decel.
+    fault_mode: walk
+    fault_walk_time: 3.0             # [s]
+    fault_ramp_decel: 0.5            # [m/s^2]
+    heading_kp: 1.0                  # [1/s]
+    hold_time: 0.5                   # [s] recoverable hold (a late scan) before the fault latches

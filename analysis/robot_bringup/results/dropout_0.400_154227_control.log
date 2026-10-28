@@ -1,0 +1,23 @@
+[INFO] [launch]: All log files can be found below /home/erdem/.ros/log/2026-10-28-15-42-48-075775-erdem-10022
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [controller_node-1]: process started with pid [10025]
+[INFO] [safety_supervisor-2]: process started with pid [10026]
+[controller_node-1] [INFO] [1793191368.181721301] [controller_node]: controller_node: pid, input /treadmill/estimate, setpoint (0.030, 0.000, 0.000)
+[controller_node-1] [WARN] [1793191368.273796475] [controller_node]: clock jumped forward by 11.176 s: treated as an estimate outage
+[safety_supervisor-2] [WARN] [1793191368.475625409] [safety_supervisor]: clock jumped forward by 11.342 s: held data is stale
+[controller_node-1] [INFO] [1793191373.784769494] [controller_node]: engaged
+[safety_supervisor-2] [INFO] [1793191373.816022263] [safety_supervisor]: supervisor active
+[safety_supervisor-2] [WARN] [1793191424.554375393] [safety_supervisor]: HOLD [lidar_outage]: holding v = 0.399 m/s, w = 0 for up to 0.50 s
+[safety_supervisor-2] [ERROR] [1793191425.116641321] [safety_supervisor]: ESTOP requested [hold_timeout_lidar_outage]: no valid estimate / command for more than hold_time -> FAULT WALK at the belt-speed estimate, then ramp to zero: PULL THE SAFETY KEY
+[safety_supervisor-2] [ERROR] [1793191425.116757302] [safety_supervisor]: fault_walk [hold_timeout_lidar_outage] 0.52 s after the fault: v 0.399 m/s
+[safety_supervisor-2] [ERROR] [1793191428.103030700] [safety_supervisor]: fault_ramp [hold_timeout_lidar_outage] 3.00 s after the fault: v 0.389 m/s
+[safety_supervisor-2] [ERROR] [1793191428.951484371] [safety_supervisor]: fault_stopped [hold_timeout_lidar_outage] 3.80 s after the fault: v 0.000 m/s
+[WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+[INFO] [safety_supervisor-2]: sending signal 'SIGINT' to process[safety_supervisor-2]
+[INFO] [controller_node-1]: sending signal 'SIGINT' to process[controller_node-1]
+[controller_node-1] [INFO] [1793191438.309733501] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[safety_supervisor-2] [INFO] [1793191438.309741715] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[safety_supervisor-2] [INFO] [1793191438.312961645] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[controller_node-1] [INFO] [1793191438.313337428] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[INFO] [safety_supervisor-2]: process has finished cleanly [pid 10026]
+[INFO] [controller_node-1]: process has finished cleanly [pid 10025]

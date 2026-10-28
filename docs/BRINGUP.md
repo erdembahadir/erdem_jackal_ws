@@ -1,0 +1,128 @@
+# First real-robot station keeping on the running treadmill (j100_0948)
+
+Turkish copy: `docs/BRINGUP_TR.txt` (also on the desktop as `BRINGUP.txt`). Fault behaviour: `docs/FAULT_BEHAVIOUR.md`.
+The robot rules of `docs/LAB_DAY.md` apply. Every robot motion is started by hand by the operator.
+
+**Roles, all the time.** KEY: one person at the treadmill safety key, hand on it, eyes on the robot. Does nothing else.
+PC: one person at the PC (console, recorder, gates), with the Jackal joystick within reach. Nobody on the belt while the robot or the
+belt moves. Robot e-stop within reach of KEY.
+
+**Abort (any gate), immediately:** |x error| > 10 cm, |y error| > 5 cm, visible oscillation, an estimate fault (console
+`est INVALID`), or the console alarm `!!! PULL THE SAFETY KEY !!!`.
+Abort action: **KEY pulls the safety key first.** PC does NOT press `d` while the belt still runs (the robot would stand still and
+the belt would carry it off). While the estimate is valid the controller follows the belt down. Once the belt has stopped, PC presses
+`d`. Joystick only if the robot heads for an edge.
+Note on y: belt 0.50 m, robot 0.43 m, so **3.5 cm clearance per side**. The supervisor faults at |y| ~ 3.0 cm (5 mm margin, yaw 0)
+and warns at 2.0 cm, so the 5 cm abort is never reached on the belt. In practice treat **|y| > 2 cm (supervisor warning) as abort**.
+
+Parameters today: gains longitudinal wn 1.0 / zeta 0.9 (kp_x 1.8, ki_x 1.0), lateral wn 1.0 / zeta 0.8; |v| <= 0.7 m/s,
+|w| <= 0.5 rad/s, a <= 0.5 m/s^2; fault walk 3.0 s then ramp 0.5 m/s^2; belt 1.40 x 0.50 m (measured); setpoint x0 = +0.03 m.
+Hood (console) distance still to be measured: the supervisor assumes the hood at the belt front edge (x = +0.70).
+
+## 0. Environment
+
+PC terminals (zenoh client to the robot's router). Find the robot first: it was 192.168.1.6 on 26 Oct and is not there now (robot off):
+
+    ping -c 3 cpr-j100-0948 || ping -c 3 cpr-j100-0948.local      # or the router's DHCP list; ssh robot@<ip> hostname -> cpr-j100-0948
+    export ROBOT_IP=192.168.1.6                                    # the address found above
+    source /opt/ros/jazzy/setup.bash && source ~/erdem_jackal_ws/install/setup.bash
+    export RMW_IMPLEMENTATION=rmw_zenoh_cpp ROS_DOMAIN_ID=0
+    export ZENOH_CONFIG_OVERRIDE="mode=\"client\";connect/endpoints=[\"tcp/$ROBOT_IP:7447\"]"
+
+Robot: one tmux session, windows `est`, `ctl`, `rec`, `chk`:
+
+    ssh robot@$ROBOT_IP
+    tmux new -s erdem          # reattach: tmux attach -t erdem ; new window Ctrl-b c ; switch Ctrl-b <n>
+    # in every window:
+    source /etc/clearpath/setup.bash && source ~/erdem_jackal_ws/install/setup.bash && export ROS_LOG_DIR=~/erdem_jackal_data/ros_log
+
+## Pre-gates (no motion of the robot on the belt)
+
+**P0, sim validation on the PC (done before the lab day, repeat after any change):**
+
+    sim_mode && cd ~/erdem_jackal_ws && python3 analysis/robot_bringup/validate_robot_launch.py --case dropout
+
+Pass: every line `PASS` except the dropout "stayed on the belt" line. That one fails by design with the sim's 0.5 m/s^2 belt
+stop (FAULT_BEHAVIOUR.md). Abort: any other FAIL.
+
+**P1, sync and build on the robot**: only after the go (item 8, LAB_DAY "Sync and build", with
+`--packages-up-to erdem_treadmill_control erdem_treadmill_estimator erdem_treadmill_tools`), logged in `~/CHANGES_BY_ERDEM.md`.
+
+**P2, twist_mux and the safety key (robot OFF the belt):**
+
+    # robot, window chk, read-only: the controller's input must be 'external' cmd_vel, priority 1, timeout 0.5
+    cat /etc/clearpath/platform/config/twist_mux.yaml 2>/dev/null || ros2 param dump /j100_0948/twist_mux | grep -A3 external
+
+Pass: `topics.external.topic: cmd_vel`, `priority: 1` (joy 10, marker 8, rc 12), `timeout: 0.5`. Abort: anything else (stop and
+decide on the PC). Then measure the safety key: PC `ftms_logger.sh --no-ros`, belt to 0.5 m/s on the console, KEY pulls the
+key, `ros2 run erdem_treadmill_ftms belt_accel <csv>`. Note the deceleration. If it is faster than 0.2 m/s^2, set
+`fault_walk_time` to 2.0 in `control_robot.yaml` on the PC, then re-sync (FAULT_BEHAVIOUR.md table).
+
+**P3, battery >= 50 %**: `ros2 topic echo --once /j100_0948/platform/bms/state | grep -E "percentage|voltage"`.
+
+## Start the stack (in this order)
+
+Robot, window `est`, estimator live (publishes `/treadmill/estimate`, no TF into the robot tree, latency summary every 10 s
+and per-scan CSV in `~/erdem_jackal_data/estimator/latency_<time>.csv`):
+
+    systemctl is-active clearpath-sensors          # ZED driver up? note it (latency is compared with / without the ZED)
+    ros2 launch erdem_treadmill_estimator estimator_robot.launch.py auto_capture_delay:=-1
+
+Robot, window `ctl`, controller + supervisor (start DISENGAGED; the supervisor publishes nothing until engaged):
+
+    ros2 launch erdem_treadmill_control control_robot.launch.py
+
+PC terminal 1, FTMS logger publishing `/treadmill/state` onto the robot graph (recording and console checks only):
+
+    $(ros2 pkg prefix erdem_treadmill_ftms)/lib/erdem_treadmill_ftms/ftms_logger.sh --zenoh tcp/$ROBOT_IP:7447
+
+Robot, window `chk`, live belt-data guard (estimator, controller and supervisor must not subscribe to belt data):
+
+    for n in lidar_localizer treadmill_ekf controller_node safety_supervisor; do ros2 node info /$n | sed -n '/Subscribers/,/Publishers/p'; done \
+      | grep -iE 'treadmill/state|treadmill/cmd_|ftms|TreadmillState' && echo "BELT GUARD VIOLATION: STOP" || echo "belt guard clean"
+
+PC terminal 2, console (`r` reference + estimator reset, `e` engage, `d` disengage, `x` reset fault; push keys are refused on the
+real robot):
+
+    ros2 run erdem_treadmill_tools station_keeping_console --ros-args -p robot_ns:=j100_0948
+
+PC terminal 3, teleop fallback (the joystick is primary; this one publishes on joy_teleop, priority 10, so it overrides the
+controller and ends a fault walk; do NOT use erdem_jackal_teleop keyboard_teleop, which publishes on the controller's own input):
+
+    ros2 run teleop_twist_keyboard teleop_twist_keyboard --ros-args -r cmd_vel:=/j100_0948/joy_teleop/cmd_vel -p stamped:=true -p speed:=0.15
+
+Robot, window `rec`, one bag per gate (Ctrl-C stops and verifies the bag; add `-p raw_lidar:=true` for an offline replay, ~2 GB/min):
+
+    ros2 run erdem_treadmill_tools run_recorder --ros-args -p label:=g0
+
+## Gates (each needs PASS before the next; at any abort criterion: abort action above, then stop for the day or fix on the PC)
+
+**G0, estimator live, belt stopped, robot at the mark, 2 min.** Robot placed by hand on the x0 tape and the centre line, facing the
+console. Belt off. Nobody touches the robot or the treadmill. Recorder `label:=g0`. Console `r` (reference + estimator reset;
+refused if `/treadmill/state` shows the belt running or the robot moving). Watch 2 min.
+Pass: console `est OK` for the full 2 min; x within 1 mm of +0.030, y within 1 mm of 0; `est` window latency p95 < 50 ms, valid
+100 %. Abort: `est INVALID`, any drift > 2 mm, latency p95 >= 50 ms (then source_voxel 0.03 is the fallback, decided on the PC).
+
+**G1, engage with the belt at 0.** Recorder `label:=g1`. Console `e` (refused outside +-15 cm / +-8 cm / +-20 deg of the setpoint).
+60 s. Pass: the robot stays put: |x err| < 1 cm, |y err| < 1 cm, no audible / visible wheel hunting, `sup normal`. Abort: criteria
+above. At the end, `d`.
+
+**G2, belt 0.278 m/s (1.0 km/h), 30 s.** Engaged (`e`), recorder `label:=g2`. KEY's other hand starts the belt on the console
+at 1.0 km/h. 30 s at speed. Pass: |x err| < 5 cm, |y err| < 2 cm, no oscillation, `sup normal`, belt-speed estimate within
+0.03 m/s of FTMS. Then the belt is stopped from the console (not the key) while the robot stays engaged and follows it down, then `d`.
+
+**G3, belt 0.3 / 0.4 / 0.5 m/s, 60 s each.** One recorder per speed (`label:=g3_030` ...). Belt up from 0 (or from the last
+speed) on the console with the robot engaged. Pass per speed: |x err| < 5 cm, |y err| < 2 cm, no oscillation, `sup normal`. Stop
+the belt from the console between the speeds only if needed.
+
+**G4, step 0.3 -> 0.5 m/s.** Recorder `label:=g4`. 30 s at 0.3, then one console step to 0.5 (the belt takes ~3 s at
++0.064 m/s^2), 60 s. Pass: peak |x err| < 10 cm during the step, settles within 10 s, |y err| < 2 cm. Then the belt down from the
+console, `d`.
+
+## After each gate / end
+
+* Bag check on the robot: `ros2 bag info ~/erdem_jackal_data/bags/run_<time>_<label>` shows estimate, control_debug, cmd_vel,
+  platform/cmd_vel, joint_states, imu, odom, bms, supervisor_event, `/treadmill/state` with messages.
+* ZED effect on the estimator latency: compare the `est` window summary lines with `ZED up` and `ZED down`. If the ZED is down and
+  should be up, `sudo systemctl restart clearpath-sensors` is an operator decision.
+* End: Ctrl-C in every window, `tmux kill-session -t erdem`, robot on the charger, PC `ros2 run erdem_treadmill_sim sim_kill`.

@@ -320,7 +320,7 @@ private:
     }
     const bool fresh = have && (t - t_est).seconds() < max_age_;
     d.valid = fresh && e.valid;
-    const bool holding = sup == "hold" || sup == "estop";
+    const bool holding = sup == "hold" || sup == "estop" || sup.rfind("fault", 0) == 0;
     const bool h_freeze = get_parameter("hardening.freeze").as_bool();
     const bool h_cond = get_parameter("hardening.conditional").as_bool();
     const bool h_bumpless = get_parameter("hardening.bumpless").as_bool();

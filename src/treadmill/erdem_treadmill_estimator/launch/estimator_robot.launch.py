@@ -1,6 +1,8 @@
-"""Lidar localizer + EKF on the real robot j100_0948, record-only / offline (nothing commands the robot, no tf output).
+"""Lidar localizer + EKF on the real robot j100_0948 (nothing commands the robot, no tf output).  Live it publishes
+/treadmill/estimate, the controller's input (control_robot.launch.py), and logs the per-scan latency (latency_log:=true,
+erdem_treadmill_tools latency_monitor: CSV in ~/erdem_jackal_data/estimator, a summary line every 10 s with the ZED state).
 
-  live, on the robot:   ros2 launch erdem_treadmill_estimator estimator_robot.launch.py [record:=true]
+  live, on the robot:   ros2 launch erdem_treadmill_estimator estimator_robot.launch.py [record:=true] [latency_log:=false]
   offline, on a bag:    ros2 launch erdem_treadmill_estimator estimator_robot.launch.py bag:=~/erdem_jackal_data/bags/<bag> [rate:=1.0]
 
 Parameters: config/estimator.yaml, then config/estimator_robot.yaml (real topics, extrinsics from the real robot.yaml).
@@ -50,6 +52,9 @@ def launch_setup(context):
         actions.append(ExecuteProcess(cmd=['ros2', 'bag', 'record', '-o', out, '--topics'] + OUTPUT_TOPICS
                                       + ([] if offline else [f'/{ns}/{t}' for t in SENSOR_TOPICS]) + (['/clock'] if offline else []),
                                       output='screen'))
+    if not offline and arg('latency_log').lower() == 'true':
+        actions.append(Node(package='erdem_treadmill_tools', executable='latency_monitor', name='latency_monitor',
+                            parameters=[{'robot_ns': ns}], output='screen'))
     if offline:
         play = ['ros2', 'bag', 'play', bag, '--clock', '100', '--rate', arg('rate'), '--topics'] + [f'/{ns}/{t}' for t in SENSOR_TOPICS]
         actions.append(TimerAction(period=3.0, actions=[ExecuteProcess(cmd=play, output='screen')]))   # nodes subscribed first
@@ -64,6 +69,8 @@ def generate_launch_description():
         DeclareLaunchArgument('auto_capture_delay', default_value='2.0',
                               description='capture the reference this many seconds after the first scan; <0 = only via service'),
         DeclareLaunchArgument('reference_file', default_value=''),
+        DeclareLaunchArgument('latency_log', default_value='true', choices=['true', 'false'],
+                              description='live: per-scan latency CSV + 10 s summary (erdem_treadmill_tools latency_monitor)'),
         DeclareLaunchArgument('record', default_value='false', description='record the estimator outputs to ~/erdem_jackal_data/bags'),
         OpaqueFunction(function=launch_setup),
     ])

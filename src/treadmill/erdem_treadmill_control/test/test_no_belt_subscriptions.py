@@ -1,6 +1,8 @@
 """Runtime guard: the estimator and controller nodes, started with their real configuration, must not subscribe to any
 belt / treadmill source (/treadmill/state, /treadmill/cmd_*, /treadmill/gz/*, FTMS, TreadmillState).  The static check
-(erdem_treadmill_estimator/test/test_no_belt_inputs.py) reads the sources; this one asks the ROS graph."""
+(erdem_treadmill_estimator/test/test_no_belt_inputs.py) reads the sources; this one asks the ROS graph.
+Two configuration sets: sim (estimator.yaml, control.yaml) and robot (+ estimator_robot.yaml, control_robot.yaml and the
+parameters control_robot.launch.py adds: gyro and teleop inputs of j100_0948)."""
 import os
 import random
 import re
@@ -17,21 +19,36 @@ NODES = [  # (package, executable, node name, config)
     ('erdem_treadmill_control', 'controller_node', 'controller_node', 'control.yaml'),
     ('erdem_treadmill_control', 'safety_supervisor', 'safety_supervisor', 'control.yaml'),
 ]
+ROBOT_CONFIG = {'estimator.yaml': 'estimator_robot.yaml', 'control.yaml': 'control_robot.yaml'}
+TELEOP = '["/j100_0948/joy_teleop/cmd_vel","/j100_0948/twist_marker_server/cmd_vel","/j100_0948/rc_teleop/cmd_vel"]'
+ROBOT_ARGS = {  # as control_robot.launch.py / estimator_robot.launch.py set them
+    'controller_node': ['-p', f'teleop_topics:={TELEOP}'],
+    'safety_supervisor': ['-p', f'teleop_topics:={TELEOP}', '-p', 'imu_topic:=/j100_0948/sensors/imu_0/data',
+                          '-p', 'robot_ns:=j100_0948'],
+    'lidar_localizer': ['-p', 'robot_ns:=j100_0948'],
+    'treadmill_ekf': ['-p', 'robot_ns:=j100_0948'],
+}
 FORBIDDEN_TOPIC = re.compile(r'^/treadmill/(state|cmd_(?!vel_raw$)|gz/)|ftms|fitness', re.I)
 FORBIDDEN_TYPE = re.compile(r'TreadmillState|ftms', re.I)
 
 
-@pytest.fixture(scope='module')
-def graph():
+@pytest.fixture(scope='module', params=['sim', 'robot'])
+def graph(request):
+    robot = request.param == 'robot'
     env = dict(os.environ, ROS_DOMAIN_ID=str(random.randint(150, 200)), ROS_AUTOMATIC_DISCOVERY_RANGE='LOCALHOST')
     env.pop('ZENOH_CONFIG_OVERRIDE', None)
     os.environ.update(env)
     procs = []
     for pkg, exe, name, cfg in NODES:
-        params = os.path.join(get_package_share_directory(pkg), 'config', cfg)
+        share = os.path.join(get_package_share_directory(pkg), 'config')
+        files = [cfg] + ([ROBOT_CONFIG[cfg]] if robot else [])
+        args = [a for f in files for a in ('--params-file', os.path.join(share, f))]
+        if robot:
+            args += ROBOT_ARGS[name] + ['-p', 'use_sim_time:=false']
+        else:
+            args += ['-p', 'teleop_topics:=["/j100_0000/joy_teleop/cmd_vel"]' if exe == 'controller_node' else 'use_sim_time:=false']
         procs.append(subprocess.Popen(
-            [os.path.join(get_package_prefix(pkg), 'lib', pkg, exe), '--ros-args', '--params-file', params,
-             '-p', 'teleop_topics:=["/j100_0000/joy_teleop/cmd_vel"]' if exe == 'controller_node' else 'use_sim_time:=false'],
+            [os.path.join(get_package_prefix(pkg), 'lib', pkg, exe), '--ros-args'] + args,
             env=env, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT))
     rclpy.init()
     node = rclpy.create_node('belt_guard_probe')

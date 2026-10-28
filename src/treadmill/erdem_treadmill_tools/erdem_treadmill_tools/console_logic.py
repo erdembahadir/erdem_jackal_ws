@@ -35,6 +35,27 @@ def capture_refusal(belt_speed, belt_target, robot_speed, engaged):
     return ''
 
 
+ALARM = '!!! PULL THE SAFETY KEY !!!'
+
+
+def alarm_text(sup):
+    """Loud alarm for a supervisor fault ('' = none).  Any latched fault: the belt must be stopped by hand (safety key)."""
+    if sup.startswith('fault') or sup == 'estop':
+        detail = {'fault_walk': 'robot walking at the belt speed estimate, then ramps to zero',
+                  'fault_ramp': 'robot ramping to zero', 'fault_stopped': 'robot stopped',
+                  'fault_teleop': 'teleop has the robot', 'estop': 'zero command'}.get(sup, sup)
+        return f'{ALARM} supervisor {sup}: {detail}'
+    return ''
+
+
+def estop_reset_refusal(sup, belt_speed):
+    """The reset ends the fault walk: refused while the robot still walks / ramps on a belt not known to be stopped."""
+    if sup in ('fault_walk', 'fault_ramp') and (belt_speed is None or belt_speed > BELT_RUNNING):
+        what = 'no /treadmill/state' if belt_speed is None else f'belt at {belt_speed:.2f} m/s'
+        return f'fault walk in progress and {what}: pull the safety key first (reset would stop the robot on the moving belt)'
+    return ''
+
+
 def parse_mode(text):
     """'engaged' | 'disengaged,<reason>' -> (engaged, reason)."""
     if text == 'engaged':
@@ -67,7 +88,8 @@ def status_line(mode, est, valid_reason, setpoint, sup, message, width=0, peaks=
         pose = (f'x {est.x:+.3f} y {1000 * est.y:+.1f}mm yaw {yaw_err:+.1f}deg vb {est.belt_speed:.2f}')
         if peaks is not None:
             pose += f' | peak y {peaks[0]:.1f}mm yaw {peaks[1]:.1f}deg'
-    parts = [mode.upper(), pose, 'est OK' if not valid_reason else 'est INVALID: ' + valid_reason, f'sup {sup or "?"}']
+    alarm = alarm_text(sup)
+    parts = ([alarm] if alarm else []) + [mode.upper(), pose, 'est OK' if not valid_reason else 'est INVALID: ' + valid_reason, f'sup {sup or "?"}']
     if message:
         parts.append('>> ' + message)
     line = ' | '.join(parts)

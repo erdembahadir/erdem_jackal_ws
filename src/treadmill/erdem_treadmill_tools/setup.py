@@ -24,6 +24,8 @@ setup(
             'sysid = erdem_treadmill_tools.sysid:main',
             'bag2csv = erdem_treadmill_tools.bag2csv:main',
             'record_b = erdem_treadmill_tools.record_b:main',
+            'run_recorder = erdem_treadmill_tools.run_recorder:main',
+            'latency_monitor = erdem_treadmill_tools.latency_monitor:main',
         ],
     },
 )

@@ -1,13 +1,22 @@
 // Safety supervisor between the controller and the robot: limits, hold-then-estop on invalid estimate or
 // silent controller, lateral / longitudinal position limits. Publishes /treadmill/estop_request.
-// It reads the estimate (pose, validity, feed-forward belt speed estimate) and the controller output only.
+// It reads the estimate (pose, validity, feed-forward belt speed estimate), the controller output, and in fault_mode walk
+// the platform gyro and the teleop inputs (never belt data).
+//
+// fault_mode stop (sim evaluation): a latched fault commands zero velocity (the simulated belt stops on the estop request).
+// fault_mode walk (real robot, the belt cannot be stopped from the PC): a fault while engaged keeps the robot walking at the
+// belt-speed estimate (live while the estimate stays valid, otherwise the last valid one) with the heading held by the gyro,
+// fault_walk_time after the fault started, then ramps to zero at fault_ramp_decel.  Teleop or the reset service ends the walk
+// (docs/FAULT_BEHAVIOUR.md).
 #include <chrono>
 #include <cmath>
 #include <mutex>
 #include <optional>
+#include <vector>
 
 #include <geometry_msgs/msg/twist_stamped.hpp>
 #include <rclcpp/rclcpp.hpp>
+#include <sensor_msgs/msg/imu.hpp>
 #include <std_msgs/msg/bool.hpp>
 #include <std_msgs/msg/string.hpp>
 #include <std_srvs/srv/trigger.hpp>
@@ -36,15 +45,43 @@ public:
     // and clear of the motor hood.  Limits are margins between the (yaw-rotated) footprint and these edges.
     rear_edge_x_ = declare_parameter("geometry.rear_edge_x", -0.70);          // [m] rear belt end
     front_x_ = declare_parameter("geometry.front_obstacle_x", 0.70);          // [m] first obstacle in front: the motor hood
-    side_y_ = declare_parameter("geometry.side_edge_y", 0.26);                // [m] belt side edges at +-y
+    side_y_ = declare_parameter("geometry.side_edge_y", 0.25);                // [m] belt side edges at +-y
     half_l_ = 0.5 * declare_parameter("geometry.robot_length", 0.508);        // [m] incl. fenders
     half_w_ = 0.5 * declare_parameter("geometry.robot_width", 0.43);
     x_warn_ = declare_parameter("margins.x_warn", 0.10);                      // [m] footprint to belt end / hood
     x_estop_ = declare_parameter("margins.x_estop", 0.05);
-    y_warn_ = declare_parameter("margins.y_warn", 0.015);                     // [m] footprint to belt side edge (4.5 cm nominal per side)
+    y_warn_ = declare_parameter("margins.y_warn", 0.015);                     // [m] footprint to belt side edge (3.5 cm nominal per side)
     y_estop_ = declare_parameter("margins.y_estop", 0.005);
     const double rate = declare_parameter("rate", 50.0);
+    const auto mode = declare_parameter<std::string>("fault_mode", "stop");     // stop | walk
+    if (mode != "stop" && mode != "walk") throw std::invalid_argument("fault_mode must be stop or walk, got '" + mode + "'");
+    walk_mode_ = mode == "walk";
+    fault_walk_time_ = declare_parameter("fault_walk_time", 3.0);             // [s] from the start of the fault (hold start)
+    fault_ramp_decel_ = declare_parameter("fault_ramp_decel", 0.5);           // [m/s^2] ramp to zero after the walk
+    heading_kp_ = declare_parameter("heading_kp", 1.0);                       // [1/s] w = -kp * heading change since the fault
+    const auto imu_topic = declare_parameter<std::string>("imu_topic", "");   // platform gyro (walk mode heading hold)
+    const auto teleop_topics = declare_parameter<std::vector<std::string>>("teleop_topics", std::vector<std::string>{});
     subscribe(topic);
+    if (!imu_topic.empty()) {
+      sub_imu_ = create_subscription<sensor_msgs::msg::Imu>(
+        imu_topic, rclcpp::SensorDataQoS(), [this](sensor_msgs::msg::Imu::ConstSharedPtr m) {
+          std::lock_guard<std::mutex> l(mtx_);
+          gyro_z_ = m->angular_velocity.z;
+          gyro_time_ = now();
+          have_gyro_ = true;
+        });
+    }
+    // any teleop message ends a fault walk: the operator has taken over (the twist_mux already lets teleop win)
+    for (const auto & tp : teleop_topics) {
+      teleop_subs_.push_back(create_subscription<geometry_msgs::msg::TwistStamped>(
+        tp, 10, [this](geometry_msgs::msg::TwistStamped::ConstSharedPtr) {
+          std::lock_guard<std::mutex> l(mtx_);
+          if (walking_ && !teleop_took_over_) {
+            teleop_took_over_ = true;
+            RCLCPP_WARN(get_logger(), "teleop during the fault walk: walk ended, zero command at the lowest priority");
+          }
+        }));
+    }
     sub_cmd_ = create_subscription<geometry_msgs::msg::TwistStamped>(
       "/treadmill/cmd_vel_raw", 10, [this](geometry_msgs::msg::TwistStamped::ConstSharedPtr m) {
         std::lock_guard<std::mutex> l(mtx_);
@@ -124,15 +161,20 @@ private:
         est_ = *m;
         est_time_ = now();
         have_est_ = true;
-        if (m->valid) last_ff_ = m->belt_speed;
+        if (m->valid) {
+          last_ff_ = m->belt_speed;
+          gyro_bias_ = m->gyro_bias;
+        }
       });
   }
 
   void reset_locked()
   {
+    if (walking_) event("fault_reset", fault_cause_);
     state_ = State::WAITING;
     hold_start_.reset();
     have_cmd_ = false;
+    walking_ = teleop_took_over_ = false;
     out_v_ = out_w_ = 0.0;
     std_msgs::msg::Bool b;
     b.data = false;
@@ -153,9 +195,19 @@ private:
   void estop_locked(const std::string & cause, const std::string & why)
   {
     if (state_ == State::ESTOP) return;
+    // walk mode, engaged: the fault walk starts at the hold start (estimate / controller fault) or now (limit)
+    walking_ = walk_mode_ && engaged_;
+    if (walking_) {
+      fault_start_ = hold_start_ ? *hold_start_ : now();
+      if (!hold_start_) yaw_dev_ = 0.0;      // heading reference = heading now (after a hold: at the hold start)
+      teleop_took_over_ = false;
+      fault_cause_ = cause;
+      fault_phase_.clear();
+    }
     state_ = State::ESTOP;
     event("estop", cause);
-    RCLCPP_ERROR(get_logger(), "ESTOP requested [%s]: %s", cause.c_str(), why.c_str());
+    RCLCPP_ERROR(get_logger(), "ESTOP requested [%s]: %s%s", cause.c_str(), why.c_str(),
+      walking_ ? " -> FAULT WALK at the belt-speed estimate, then ramp to zero: PULL THE SAFETY KEY" : "");
     std_msgs::msg::Bool b;
     b.data = true;
     pub_estop_->publish(b);
@@ -223,6 +275,10 @@ private:
     const bool est_ok = have_est_ && est_.valid && (t - est_time_).seconds() < 0.3;
     const bool cmd_ok = have_cmd_ && (t - cmd_time_).seconds() < watchdog_;
     double v = 0.0, w = 0.0;
+    if (walking_) {                         // fault walk runs whatever the controller's mode (teleop / reset end it)
+      fault_cycle_locked(t, dt);
+      return;
+    }
     if (!engaged_) {                        // monitor only
       if (state_ != State::ESTOP && est_ok) check_limits_locked();
       std_msgs::msg::String s;
@@ -251,6 +307,10 @@ private:
       }
     }
     if (state_ != State::ESTOP && est_ok) check_limits_locked();
+    if (walking_) {                         // a limit fault started the walk in this cycle
+      fault_cycle_locked(t, dt);
+      return;
+    }
     if (state_ != State::ESTOP) {
       if (est_ok && cmd_ok) {
         state_ = State::NORMAL;
@@ -265,6 +325,7 @@ private:
         // hold the last feed-forward belt speed: zero wheel speed on a moving belt carries the robot away
         if (!hold_start_) {
           hold_start_ = t;
+          yaw_dev_ = 0.0;                   // heading reference for the gyro heading hold
           hold_cause_ = hold_cause(est_ok);
           event("hold", hold_cause_);
           RCLCPP_WARN(get_logger(), "HOLD [%s]: holding v = %.3f m/s, w = 0 for up to %.2f s", hold_cause_.c_str(),
@@ -273,9 +334,13 @@ private:
         if ((t - *hold_start_).seconds() <= hold_time_) {
           state_ = State::HOLD;
           v = last_ff_;
-          w = 0.0;
+          w = walk_mode_ ? heading_hold_locked(t, dt) : 0.0;
         } else {
           estop_locked("hold_timeout_" + hold_cause_, "no valid estimate / command for more than hold_time");
+          if (walking_) {
+            fault_cycle_locked(t, dt);
+            return;
+          }
         }
       }
     }
@@ -298,7 +363,57 @@ private:
     pub_status_->publish(s);
   }
 
+  // gyro heading hold (mtx_ held): integrates the bias-corrected gyro since the fault / hold start, returns w.  No fresh gyro: w = 0.
+  double heading_hold_locked(const rclcpp::Time & t, double dt)
+  {
+    if (!have_gyro_ || (t - gyro_time_).seconds() > 0.2) return 0.0;
+    yaw_dev_ += (gyro_z_ - gyro_bias_) * dt;
+    return std::min(std::max(-heading_kp_ * yaw_dev_, -w_max_), w_max_);
+  }
+
+  // one fault-walk cycle (mtx_ held): walk at the belt-speed estimate for fault_walk_time, then ramp to zero; teleop ends it
+  void fault_cycle_locked(const rclcpp::Time & t, double dt)
+  {
+    const double since = (t - fault_start_).seconds();
+    double v = 0.0, w = 0.0, a = fault_ramp_decel_;
+    std::string phase;
+    if (teleop_took_over_) {
+      phase = "fault_teleop";
+      a = a_max_;
+    } else if (since < fault_walk_time_) {
+      phase = "fault_walk";
+      v = std::min(std::max(last_ff_, v_min_), v_max_);
+      w = heading_hold_locked(t, dt);
+      a = a_max_;
+    } else {
+      phase = std::abs(out_v_) > 1e-3 ? "fault_ramp" : "fault_stopped";
+    }
+    out_v_ = limit_accel(out_v_, v, a, dt);
+    out_w_ = w;
+    geometry_msgs::msg::TwistStamped o;
+    o.header.stamp = t;
+    o.header.frame_id = "base_link";
+    o.twist.linear.x = out_v_;
+    o.twist.angular.z = out_w_;
+    pub_->publish(o);
+    if (phase != fault_phase_) {
+      fault_phase_ = phase;
+      event(phase, fault_cause_);
+      RCLCPP_ERROR(get_logger(), "%s [%s] %.2f s after the fault: v %.3f m/s", phase.c_str(), fault_cause_.c_str(), since, out_v_);
+    }
+    std_msgs::msg::String s;
+    s.data = phase;
+    pub_status_->publish(s);
+  }
+
   std::string ns_;
+  bool walk_mode_ = false, walking_ = false, teleop_took_over_ = false, have_gyro_ = false;
+  double fault_walk_time_ = 3.0, fault_ramp_decel_ = 0.5, heading_kp_ = 1.0;
+  double gyro_z_ = 0.0, gyro_bias_ = 0.0, yaw_dev_ = 0.0;
+  rclcpp::Time fault_start_{0, 0, RCL_ROS_TIME}, gyro_time_{0, 0, RCL_ROS_TIME};
+  std::string fault_cause_, fault_phase_;
+  rclcpp::Subscription<sensor_msgs::msg::Imu>::SharedPtr sub_imu_;
+  std::vector<rclcpp::Subscription<geometry_msgs::msg::TwistStamped>::SharedPtr> teleop_subs_;
   double v_min_, v_max_, w_max_, a_max_, hold_time_, watchdog_, y_warn_, y_estop_, x_warn_, x_estop_;
   double rear_edge_x_, front_x_, side_y_, half_l_, half_w_;
   std::mutex mtx_;

@@ -6,7 +6,10 @@ Simulator only (refused otherwise): disturbances like the experiment runner's pu
 i / k push +x / -x, j / l push +y / -y, u / o yaw kick + / -.
 The status line shows mode, pose error, belt speed estimate, why the estimate is invalid, the supervisor state and
 the last refusal.  Every service reply (success or refusal) and every local refusal is also printed in full as its
-own line above the status line.  Reads /treadmill/state only to refuse the capture while the belt runs.
+own line above the status line.  Reads /treadmill/state (FTMS logger, operator side) only to refuse the capture while the
+belt runs and the estop reset while a fault walk is in progress on a running belt.
+Any supervisor fault (fault_* / estop) shows "!!! PULL THE SAFETY KEY !!!" in red at the start of the status line, rings
+the terminal bell once per second and prints the fault as its own line.
 """
 import atexit
 import math
@@ -29,7 +32,7 @@ from std_srvs.srv import SetBool, Trigger
 
 from erdem_treadmill_msgs.msg import TreadmillEstimate, TreadmillState
 from erdem_treadmill_tools.console_logic import (
-    capture_refusal, invalid_reason, PUSH_TIME, PUSHES, parse_mode, push_wrench, status_line)
+    alarm_text, capture_refusal, estop_reset_refusal, invalid_reason, PUSH_TIME, PUSHES, parse_mode, push_wrench, status_line)
 
 HELP = ('e engage  d disengage  r reference+estimator reset  x reset estop  q quit | sim only: i/k push +x/-x  '
         'j/l push +y/-y  u/o yaw kick +/-')
@@ -64,7 +67,8 @@ class Console(Node):
         self.create_subscription(PointCloud2, '/treadmill/reference_cloud',
                                  lambda m: setattr(self, 'ref_points', m.width * m.height), LATCHED)
         self.create_subscription(String, '/treadmill/lidar_rejects', lambda m: setattr(self, 'reject', m.data), 10)
-        self.create_subscription(String, '/treadmill/supervisor_status', lambda m: setattr(self, 'sup', m.data), 10)
+        self.create_subscription(String, '/treadmill/supervisor_status', self.on_sup, 10)
+        self.create_subscription(String, '/treadmill/supervisor_event', lambda m: self.say('supervisor event: ' + m.data), 50)
         self.create_subscription(String, '/treadmill/controller/status', self.on_mode, LATCHED)
         self.create_subscription(Odometry, f'/{ns}/platform/odom/filtered',
                                  lambda m: setattr(self, 'robot_speed', m.twist.twist.linear.x), 10)
@@ -94,6 +98,14 @@ class Console(Node):
             elif reason == 'teleop':
                 self.say('disengaged by teleop: engage again with e')
         self.mode_reason = reason
+
+    def on_sup(self, m):
+        if alarm_text(m.data) and m.data != self.sup:
+            self.say(alarm_text(m.data))
+        self.sup = m.data
+
+    def alarm(self):
+        return alarm_text(self.sup)
 
     def valid_reason(self):
         age = 1e9 if self.est_t is None else self.now_s() - self.est_t
@@ -126,6 +138,10 @@ class Console(Node):
         elif k == 'd':
             self.call(self.engage, SetBool.Request(data=False), 'disengage')
         elif k == 'x':
+            why = estop_reset_refusal(self.sup, None if self.state is None else self.state.speed)
+            if why:
+                self.say('reset estop refused: ' + why)
+                return
             self.call(self.estop_reset, Trigger.Request(), 'reset estop')
         elif k in PUSHES:
             self.push(k)
@@ -208,6 +224,7 @@ def main():
     node = Console()
     tty.setcbreak(fd)
     print(HELP + '\r')
+    last_bell = 0.0
     try:
         while rclpy.ok():
             rclpy.spin_once(node, timeout_sec=0.05)
@@ -222,7 +239,12 @@ def main():
             for text in node.log_lines:
                 sys.stdout.write('\r\x1b[K' + text + '\r\n')
             node.log_lines.clear()
-            sys.stdout.write('\r\x1b[K' + node.line())
+            line = node.line()
+            if node.alarm():
+                line = '\x1b[1;37;41m' + line + '\x1b[0m'
+                if time.monotonic() - last_bell > 1.0:
+                    line, last_bell = '\a' + line, time.monotonic()
+            sys.stdout.write('\r\x1b[K' + line)
             sys.stdout.flush()
     except KeyboardInterrupt:
         pass

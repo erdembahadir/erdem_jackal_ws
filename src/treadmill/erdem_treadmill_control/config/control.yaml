@@ -34,16 +34,16 @@ safety_supervisor:
       a_max: 1.0
     hold_time: 0.5
     watchdog: 0.2
-    # geometry in the treadmill frame (treadmill.yaml: belt 1.40 x 0.52, hood directly in front of the belt, robot_reference);
+    # geometry in the treadmill frame (treadmill.yaml: belt 1.40 x 0.50 measured, hood directly in front of the belt, robot_reference);
     # the limits are margins between the yaw-rotated robot footprint and these edges
     geometry:
       rear_edge_x: -0.70       # [m] rear belt end (-belt length / 2)
       front_obstacle_x: 0.70   # [m] first obstacle in front: the motor hood (belt front edge)
-      side_edge_y: 0.26        # [m] belt side edges (+- belt width / 2)
+      side_edge_y: 0.25        # [m] belt side edges (+- belt width / 2)
       robot_length: 0.508      # [m] Jackal J100 with fenders
       robot_width: 0.43
     margins:
       x_warn: 0.10             # [m] footprint to belt end / hood
       x_estop: 0.05
-      y_warn: 0.015            # [m] footprint to belt side edge (4.5 cm nominal per side)
+      y_warn: 0.015            # [m] footprint to belt side edge (3.5 cm nominal per side)
       y_estop: 0.005

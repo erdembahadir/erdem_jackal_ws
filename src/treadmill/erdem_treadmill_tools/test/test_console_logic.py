@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 
-from erdem_treadmill_tools.console_logic import capture_refusal, invalid_reason, parse_mode, push_wrench, status_line
+from erdem_treadmill_tools.console_logic import (alarm_text, capture_refusal, estop_reset_refusal, invalid_reason, parse_mode,
+                                                 push_wrench, status_line)
 
 
 def est(valid=True, lidar_age=0.0, x=0.031, y=0.001, yaw=0.0, vb=0.5):
@@ -50,3 +51,19 @@ def test_push_wrench():
     assert push_wrench('k')[1:] == (-120.0, 0.0, 0.0)
     text, fx, fy, tz = push_wrench('o')
     assert (fx, fy) == (0.0, 0.0) and tz < 0 and 'yaw' in text
+
+
+def test_alarm_on_every_fault():
+    for sup in ('fault_walk', 'fault_ramp', 'fault_stopped', 'fault_teleop', 'estop'):
+        assert 'PULL THE SAFETY KEY' in alarm_text(sup), sup
+        assert status_line('engaged', est(), '', (0.03, 0, 0), sup, '').startswith('!!! PULL THE SAFETY KEY !!!')
+    for sup in ('normal', 'hold', 'monitor', ''):
+        assert alarm_text(sup) == '', sup
+
+
+def test_estop_reset_refused_while_walking_on_a_running_belt():
+    assert 'safety key' in estop_reset_refusal('fault_walk', 0.3)
+    assert 'safety key' in estop_reset_refusal('fault_ramp', None)
+    assert estop_reset_refusal('fault_walk', 0.0) == ''            # belt stopped (FTMS)
+    assert estop_reset_refusal('fault_stopped', 0.3) == ''
+    assert estop_reset_refusal('estop', 0.3) == ''

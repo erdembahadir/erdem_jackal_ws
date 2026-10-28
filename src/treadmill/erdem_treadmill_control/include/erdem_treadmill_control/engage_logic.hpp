@@ -12,7 +12,7 @@ struct EngageInput
 {
   bool estimate_valid = false;   // fresh (< max age) and flagged valid
   double ex = 0.0, ey = 0.0, eyaw = 0.0;   // pose minus setpoint [m, m, rad]
-  std::string supervisor;        // "", "normal", "hold", "estop", "monitor"
+  std::string supervisor;        // "", "normal", "hold", "estop", "monitor", "fault_walk|ramp|stopped|teleop"
 };
 
 struct EngageLimits
@@ -26,6 +26,7 @@ inline std::string engage_refusal(const EngageInput & in, const EngageLimits & l
   char buf[160];
   if (!in.estimate_valid) return "estimate not valid";
   if (in.supervisor == "estop") return "supervisor estop active (reset it first)";
+  if (in.supervisor.rfind("fault", 0) == 0) return "supervisor fault (" + in.supervisor + ", reset it first)";
   if (in.supervisor == "hold") return "supervisor in hold";
   if (std::abs(in.ex) > lim.max_ex) {
     std::snprintf(buf, sizeof buf, "outside the safe zone: x error %+.3f m (limit %.2f m)", in.ex, lim.max_ex);
