@@ -13,3 +13,5 @@ analysis/stage3b/probes/
 *.npz
 analysis/baseline_v1/**/csv/*.csv
 .venv_ftms/
+analysis/lab_20261028/*.npz
+analysis/lab_20261028/*.npy
