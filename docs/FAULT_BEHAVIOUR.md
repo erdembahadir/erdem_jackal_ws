@@ -23,7 +23,7 @@ After the fault latches (only if the controller was engaged), the supervisor sta
 1. `fault_walk`: v = belt-speed estimate. While the estimate is still valid (limit and watchdog faults) this is the live EKF value,
    so it follows the belt down when the key is pulled. With the estimate invalid it is the last valid value. w = -heading_kp *
    (gyro-integrated heading change since the fault start), using the platform IMU minus the EKF gyro bias, clamped to w_max.
-   No gyro for 0.2 s gives w = 0. Lasts until `fault_walk_time` (2.0 s since 28 Oct) after the fault start.
+   No gyro for 0.2 s gives w = 0. Lasts until `fault_walk_time` (1.5 s since 28 Oct) after the fault start.
 2. `fault_ramp`: v ramps to 0 at `fault_ramp_decel` (0.5 m/s^2), w = 0.
 3. `fault_stopped`: zero command at the lowest twist_mux priority.
 
@@ -42,7 +42,8 @@ After the fault latches (only if the controller was engaged), the supervisor sta
 
 Belt ramps: safety key **~-0.44 m/s^2** (stopwatch 1.88 s from 0.83 m/s; FTMS says >= 0.8, coarse), console stop -0.14,
 console speed decrease ~-2 (sharp, so down-steps are not allowed in BRINGUP), acceleration +0.10. The key is above 0.2 m/s^2,
-so per BRINGUP P2 **fault_walk_time = 2.0 s** (was 3.0).
+so `fault_walk_time` was set to 2.0 s (BRINGUP P2 rule) and then, from the envelope below, to **1.5 s** (decision 28 Oct; was 3.0).
+The rear risk of a late key pull is mitigated physically by a slack tether from the robot to the treadmill handrail.
 
 `analysis/robot_bringup/walk_model.py` is a 1-D model, x' = v_robot - v_belt. The fault starts at t = 0. The alarm comes at
 0.5 s for an estimate or controller fault (hold_time) and at 0 s for a limit fault. The robot walks at the frozen belt speed v0 and
@@ -50,7 +51,7 @@ then ramps at 0.5 m/s^2, through the measured actuator (delay 0.10 s, tau 0.086 
 the belt then decelerates at a_key. Cells are worst forward / rearward travel in metres. Clearances at x0 = +0.03: **hood 0.416,
 rear 0.476** (hood assumed at the belt front edge, not yet measured). `!` = out of the clearance.
 
-Estimate / controller fault (open loop, the realistic worst case), fault_walk_time **2.0 s**:
+Estimate / controller fault (open loop, the realistic worst case), fault_walk_time 2.0 s (previous setting):
 
 | belt v0 | a_key | key 0.5 s | 1.0 s | 1.5 s | 2.0 s |
 |---|---|---|---|---|---|
@@ -63,7 +64,7 @@ Estimate / controller fault (open loop, the realistic worst case), fault_walk_ti
 | 0.5 | 0.44 | **0.56 !** | 0.31 / 0 | 0.06 / 0 | 0 / 0.19 |
 | 0.5 | 0.8 | **0.69 !** | **0.44 !** | 0.19 / 0 | 0 / 0.07 |
 
-Same with fault_walk_time **1.5 s** (alternative, not set):
+Same with fault_walk_time **1.5 s (current setting)**:
 
 | belt v0 | a_key | key 0.5 s | 1.0 s | 1.5 s | 2.0 s |
 |---|---|---|---|---|---|
@@ -92,6 +93,14 @@ Reading:
   reached x = +0.471, 2.5 cm past the hood limit. That matches the model's 3 s row. The sim belt ramp (0.5 symmetric) is not
   calibrated yet: real accel +0.10, console decrease ~-2, console stop -0.14, key ~-0.44 m/s^2 (treadmill.yaml comment).
 * An estimate fault walks open loop on the frozen belt-speed estimate, so its error adds up at (v_b error) x walk time.
+
+## Open items
+
+* **IMU-based belt-slowing detection** (later, not built): during the walk the belt's deceleration accelerates the robot forward
+  over the ground at a_key (0.44 m/s^2 for the key), which the platform accelerometer can see. End the walk (ramp to zero) when it is
+  detected. This removes the dependence on the key timing that no fixed walk time can cover at 0.5 m/s.
+* Hood distance not measured (hood assumed at the belt front edge, x = +0.70).
+* Lag of the EKF belt-speed estimate under a fast belt deceleration (assumed 0.3 s in the engaged-abort numbers).
 
 ## Tests
 

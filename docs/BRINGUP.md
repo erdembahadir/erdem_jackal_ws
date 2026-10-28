@@ -16,7 +16,7 @@ Note on y: belt 0.50 m, robot 0.43 m, so **3.5 cm clearance per side**. The supe
 and warns at 2.0 cm, so the 5 cm abort is never reached on the belt. In practice treat **|y| > 2 cm (supervisor warning) as abort**.
 
 Parameters today: gains longitudinal wn 1.0 / zeta 0.9 (kp_x 1.8, ki_x 1.0), lateral wn 1.0 / zeta 0.8; |v| <= 0.7 m/s,
-|w| <= 0.5 rad/s, a <= 0.5 m/s^2; fault walk 2.0 s then ramp 0.5 m/s^2; belt 1.40 x 0.50 m (measured); setpoint x0 = +0.03 m.
+|w| <= 0.5 rad/s, a <= 0.5 m/s^2; fault walk 1.5 s then ramp 0.5 m/s^2; belt 1.40 x 0.50 m (measured); setpoint x0 = +0.03 m.
 Hood (console) distance still to be measured: the supervisor assumes the hood at the belt front edge (x = +0.70).
 
 **Belt speed changes (measured 28 Oct): UP-STEPS ONLY until the controller is validated.** Console speed increases ramp at
@@ -25,10 +25,11 @@ Hood (console) distance still to be measured: the supervisor assumes the hood at
 or, in an abort, the safety key (~-0.44 m/s^2). Sim calibration values: accel 0.10, console decrease ~2, console stop 0.14,
 key ~0.44 m/s^2 (treadmill.yaml comment; sim still 0.5 symmetric).
 
-**KEY timing (fault walk 2.0 s, FAULT_BEHAVIOUR.md envelope):** at belt <= 0.3 m/s any pull 0.5-2 s after the alarm keeps the robot
-on the belt. At 0.4-0.5 m/s, a pull within ~1 s of the alarm can drive the robot into the hood (the belt stops while the robot still
-walks), and a pull later than ~2.5 s lets it go off the rear. Pull on the alarm without hesitating, but do not anticipate it. The
-residual risk at 0.4-0.5 m/s is accepted for G3 / G4, or use fault_walk_time 1.5 (see FAULT_BEHAVIOUR.md).
+**KEY timing (fault walk 1.5 s, FAULT_BEHAVIOUR.md envelope):** with the key at ~0.44 m/s^2, any pull 0.5-2 s after the alarm
+keeps the robot on the belt at every speed up to 0.5 m/s. Pull on the alarm without hesitating, but not before it. A pull later than
+~2 s at 0.5 m/s (~2.5 s at 0.3) lets the belt carry the robot off the rear: **a slack tether from the robot to the treadmill
+handrail is attached for every gate with the belt running** (slack enough not to pull the robot during station keeping, short
+enough to stop it before its rear wheels leave the belt).
 
 ## 0. Environment
 
@@ -65,8 +66,8 @@ stop (FAULT_BEHAVIOUR.md). Abort: any other FAIL.
     cat /etc/clearpath/platform/config/twist_mux.yaml 2>/dev/null || ros2 param dump /j100_0948/twist_mux | grep -A3 external
 
 Pass: `topics.external.topic: cmd_vel`, `priority: 1` (joy 10, marker 8, rc 12), `timeout: 0.5`. Abort: anything else (stop and
-decide on the PC). Safety key: **measured 28 Oct, ~-0.44 m/s^2** (> 0.2), so `fault_walk_time` is 2.0 s in `control_robot.yaml`.
-Nothing to do here unless the key or the treadmill changed.
+decide on the PC). Safety key: **measured 28 Oct, ~-0.44 m/s^2** (> 0.2), so `fault_walk_time` was set to 2.0 s in `control_robot.yaml`;
+`fault_walk_time` was then set to 1.5 s (envelope). Nothing to do here unless the key or the treadmill changed.
 
 **P3, battery >= 50 %**: `ros2 topic echo --once /j100_0948/platform/bms/state | grep -E "percentage|voltage"`.
 
@@ -110,6 +111,7 @@ Robot, window `rec`, one bag per gate (Ctrl-C stops and verifies the bag; add `-
 **G0, estimator live, belt stopped, robot at the mark, 2 min.** Robot placed by hand on the x0 tape and the centre line, facing the
 console. Belt off. Nobody touches the robot or the treadmill. Recorder `label:=g0`. Console `r` (reference + estimator reset;
 refused if `/treadmill/state` shows the belt running or the robot moving). Watch 2 min.
+Tether: attach the slack tether to the handrail before G2 (belt running).
 Pass: console `est OK` for the full 2 min; x within 1 mm of +0.030, y within 1 mm of 0; `est` window latency p95 < 50 ms, valid
 100 %. Abort: `est INVALID`, any drift > 2 mm, latency p95 >= 50 ms (then source_voxel 0.03 is the fallback, decided on the PC).
 
@@ -117,7 +119,7 @@ Pass: console `est OK` for the full 2 min; x within 1 mm of +0.030, y within 1 m
 60 s. Pass: the robot stays put: |x err| < 1 cm, |y err| < 1 cm, no audible / visible wheel hunting, `sup normal`. Abort: criteria
 above. At the end, `d`.
 
-**G2, belt 0.278 m/s (1.0 km/h), 30 s.** Engaged (`e`), recorder `label:=g2`. KEY's other hand starts the belt on the console
+**G2, belt 0.278 m/s (1.0 km/h), 30 s.** Tether attached. Engaged (`e`), recorder `label:=g2`. KEY's other hand starts the belt on the console
 at 1.0 km/h. 30 s at speed. Pass: |x err| < 5 cm, |y err| < 2 cm, no oscillation, `sup normal`, belt-speed estimate within
 0.03 m/s of FTMS. Then the belt is stopped with the console **STOP** (not speed-down, not the key) while the robot stays engaged
 and follows it down, then `d`.
@@ -137,3 +139,8 @@ To go down (between speeds if needed, and at the end): console **STOP**, the rob
 * ZED effect on the estimator latency: compare the `est` window summary lines with `ZED up` and `ZED down`. If the ZED is down and
   should be up, `sudo systemctl restart clearpath-sensors` is an operator decision.
 * End: Ctrl-C in every window, `tmux kill-session -t erdem`, robot on the charger, PC `ros2 run erdem_treadmill_sim sim_kill`.
+
+## Open items (not for today)
+
+* IMU-based belt-slowing detection: end the fault walk when the accelerometer sees the belt decelerate (FAULT_BEHAVIOUR.md).
+* Hood distance; sim belt ramp calibration (values above); lag of the belt-speed estimate under the key deceleration.
