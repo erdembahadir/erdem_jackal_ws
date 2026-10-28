@@ -13,6 +13,9 @@ controller_node:
       kd_x: 0.0
       wn: 1.0          # [rad/s] lateral / heading loop
       zeta: 0.8
+      v_min_sched: 0.15  # [m/s] below: low-speed mode; 0.25 made the mode flap at the minimum belt speed 0.278 (G2, 28 Oct)
+      v_sched_hyst: 0.05 # [m/s] run mode is left only below 0.10
+      ff_filter_tau: 0.3 # [s]  low-pass of the belt-speed feed-forward (G2: +-0.05 m/s 1.7 Hz fluctuation of the estimate)
 safety_supervisor:
   ros__parameters:
     limits:

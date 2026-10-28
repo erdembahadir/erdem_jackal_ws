@@ -1,0 +1,41 @@
+[INFO] [launch]: All log files can be found below /home/erdem/.ros/log/2026-10-28-17-43-45-021210-erdem-24077
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [controller_node-1]: process started with pid [24080]
+[INFO] [safety_supervisor-2]: process started with pid [24081]
+[controller_node-1] [INFO] [1793198625.180646167] [controller_node]: controller_node: pid, input /treadmill/estimate, setpoint (0.030, 0.000, 0.000)
+[safety_supervisor-2] [WARN] [1793198625.354757077] [safety_supervisor]: clock jumped forward by 12.978 s: held data is stale
+[controller_node-1] [WARN] [1793198625.355501450] [controller_node]: clock jumped forward by 12.980 s: treated as an estimate outage
+[controller_node-1] [INFO] [1793198630.642651158] [controller_node]: engaged
+[safety_supervisor-2] [INFO] [1793198630.677669938] [safety_supervisor]: supervisor active
+[controller_node-1] [INFO] [1793198637.895354574] [controller_node]: estimate jump 20.5 mm / 0.00 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198639.218880219] [controller_node]: estimate jump 20.1 mm / 0.00 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198641.238539408] [controller_node]: estimate jump 21.6 mm / 0.00 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198642.536826556] [controller_node]: estimate jump 20.0 mm / 0.00 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198644.937134976] [controller_node]: estimate jump 20.2 mm / 0.00 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198646.102495642] [controller_node]: estimate jump 22.9 mm / 0.00 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198651.018563014] [controller_node]: estimate jump 21.9 mm / 0.00 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198658.494406336] [controller_node]: estimate jump 21.3 mm / 0.01 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198660.781538068] [controller_node]: estimate jump 22.8 mm / 0.00 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198661.135890593] [controller_node]: estimate jump 29.1 mm / 0.01 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198661.223782952] [controller_node]: estimate jump 24.7 mm / 0.01 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198661.336223335] [controller_node]: estimate jump 24.7 mm / 0.01 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198663.316769765] [controller_node]: estimate jump 21.0 mm / 0.01 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198663.439627728] [controller_node]: estimate jump 26.4 mm / 0.02 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198664.759232959] [controller_node]: estimate jump 20.9 mm / 0.00 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198664.871395538] [controller_node]: estimate jump 21.9 mm / 0.01 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198671.331392948] [controller_node]: estimate jump 22.1 mm / 0.01 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198672.453973077] [controller_node]: estimate jump 21.8 mm / 0.00 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198674.625728785] [controller_node]: estimate jump 25.6 mm / 0.01 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198676.108964030] [controller_node]: estimate jump 22.1 mm / 0.00 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198676.219106183] [controller_node]: estimate jump 21.9 mm / 0.00 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198679.941825728] [controller_node]: estimate jump 22.2 mm / 0.01 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793198680.037318854] [controller_node]: estimate jump 20.5 mm / 0.01 deg: rate-limiting feedback for 0.5 s
+[WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+[INFO] [safety_supervisor-2]: sending signal 'SIGINT' to process[safety_supervisor-2]
+[INFO] [controller_node-1]: sending signal 'SIGINT' to process[controller_node-1]
+[safety_supervisor-2] [INFO] [1793198681.008303132] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[controller_node-1] [INFO] [1793198681.008344870] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[safety_supervisor-2] [INFO] [1793198681.011727836] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[controller_node-1] [INFO] [1793198681.012173242] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[INFO] [safety_supervisor-2]: process has finished cleanly [pid 24081]
+[INFO] [controller_node-1]: process has finished cleanly [pid 24080]
