@@ -1,0 +1,61 @@
+// Control block diagram of the real-robot station-keeping loop (j100-0948). Hand-placed layout: render with
+//   neato -n2 -Tpng control_block.dot      (build.sh does this; positions are in points, "x,y!" = pinned)
+// Values (parameter table in the report, section 4): control.yaml + control_robot.yaml, estimator*.yaml, controllers.cpp,
+// controller_node.cpp, safety_supervisor_node.cpp, treadmill_ekf_node.cpp, clearpath diff_4wd.yaml, sysid 26 Oct, lab results.
+digraph control {
+  graph [fontname="DejaVu Sans", fontsize=13, splines=true, sep="+6", esep="+3", pad=0.3, outputorder=edgesfirst,
+         label="Forward path left to right, measurement path right to left. Rates in [ ]. Red dashed: the loop closed by the lidar timestamp offset m (0.19 s in G2, 0 since 28 Oct): the EKF books m x' as belt speed, which is fed forward with gain 1.",
+         labelloc=b, labeljust=l];
+  node  [fontname="DejaVu Sans", fontsize=12, shape=box, style="rounded,filled", fillcolor="#ffffff", color="#555555", penwidth=1.2, margin="0.12,0.06"];
+  edge  [fontname="DejaVu Sans", fontsize=11, color="#333333", arrowsize=0.8];
+
+  // ---- controller_node [50 Hz] (left column)
+  ctrl_t  [label="controller_node, PID plugin [50 Hz]", pos="235,560!", shape=plaintext, style="", fontsize=13, fontcolor="#a0522d"];
+  ff   [pos="130,490!", label="Feed-forward\nv_ff = LP_0.3s(v_b_hat)", fillcolor="#fdf2ee", color="#c96f4a"];
+  pi   [pos="130,400!", label="PI on e_x\nanti-windup (back-calc.)", fillcolor="#fdf2ee", color="#c96f4a"];
+  lat  [pos="130,300!", label="Lateral law, gain-scheduled\nrun / low_speed (|v_ff| < 0.15)", fillcolor="#fdf2ee", color="#c96f4a"];
+  vsum [pos="400,410!", label="v = (v_ff + u_x) / cos(yaw)\nlimits |v|, |w|", fillcolor="#fdf2ee", color="#c96f4a"];
+  sp   [pos="80,600!", label="setpoint\n(0.03, 0, 0)", shape=note];
+
+  // ---- safety and platform input
+  sup  [pos="670,410!", label="safety_supervisor\nevent-driven, a_max 0.5 m/s^2\nhold / fault phases", fillcolor="#f6f2fa", color="#8e6bb8"];
+  mux  [pos="940,410!", label="twist_mux\ncmd_vel prio 1, teleop 8-12\ne-stop lock 255", fillcolor="#f6f2fa", color="#8e6bb8"];
+
+  // ---- plant
+  act  [pos="1210,410!", label="Actuator (platform loop)\nK e^(-Ts)/(tau_m s+1)\nsat., rate limit, deadband", fillcolor="#eef3fb", color="#5b7fb5"];
+  robot[pos="1490,410!", label="Robot kinematics\nx' = v cos(yaw) - v_b\ny' = v sin(yaw),  yaw' = w", fillcolor="#eef3fb", color="#5b7fb5"];
+  belt [pos="1490,580!", label="Belt\nv_b(t)", fillcolor="#e3e8ef", color="#5b7fb5"];
+
+  // ---- sensors (bottom right) and estimator (bottom middle)
+  lidar[pos="1490,170!", label="Lidar + localizer [10 Hz]\nlatency ~43 ms, noise 0.4 mm\nstamp 0.19 s early", fillcolor="#f0f8f4", color="#4d9a77"];
+  wheel[pos="1210,260!", label="Wheel speed [50 Hz]\n(joint_states)", fillcolor="#f0f8f4", color="#4d9a77"];
+  gyro [pos="1210,90!", label="Gyro z [50 Hz]\n(platform IMU)", fillcolor="#f0f8f4", color="#4d9a77"];
+  ekf  [pos="760,170!", label="treadmill_ekf [100 Hz]\nstate [x, y, yaw, v_b]\nlidar fused at stamp + lidar_time_offset", fillcolor="#fbf7ef", color="#c9a85a"];
+
+  // forward path
+  ff   -> vsum  [label="v_ff", color="#c0392b", fontcolor="#c0392b", style=dashed, penwidth=2];
+  pi   -> vsum  [label="u_x"];
+  lat  -> vsum  [label="w"];
+  vsum -> sup   [label="cmd_vel_raw\n[50 Hz]"];
+  sup  -> mux   [label="cmd_vel"];
+  mux  -> act   [label="platform/cmd_vel\n[50 Hz update]"];
+  act  -> robot [label="v, w"];
+  belt -> robot [label="v_b (disturbance)", color="#5b7fb5", fontcolor="#5b7fb5"];
+  sp   -> pi    [style=dotted];
+  sp   -> lat   [style=dotted];
+
+  // measurement path
+  robot -> lidar [label="x, y, yaw"];
+  act   -> wheel [label="v"];
+  robot -> gyro  [label="yaw'"];
+  lidar -> ekf   [label="LidarPose [10 Hz]"];
+  wheel -> ekf   [label="v_wheel"];
+  gyro  -> ekf   [label="w_gyro"];
+  ekf   -> ff    [label="v_b_hat [100 Hz]", color="#c0392b", fontcolor="#c0392b", style=dashed, penwidth=2];
+  ekf   -> pi    [label="x_hat"];
+  ekf   -> lat   [label="y_hat, yaw_hat"];
+
+  // the offset loop annotation
+  off [pos="760,60!", label="timestamp offset m: innovation ~ m x' -> v_b_hat", shape=plaintext, style="", fontcolor="#c0392b", fontsize=12];
+  lidar -> ekf [style=invis];
+}

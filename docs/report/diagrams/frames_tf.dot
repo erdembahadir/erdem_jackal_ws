@@ -1,0 +1,17 @@
+// TF trees: real robot (live station keeping) vs simulator. estimator_robot.yaml publish_tf: false; viz_relay.py; estimator.yaml
+// base_height; robot.yaml lidar extrinsics (tf_static check 26 Oct: z 0.3445, yaw 1.57079, tilt 0.00 deg).
+digraph tf {
+  graph [rankdir=TB, fontname="DejaVu Sans", fontsize=12, nodesep=0.35, ranksep=0.35, pad=0.15,
+         label="The estimate itself is a message (/treadmill/estimate: x, y, yaw of base_link in the treadmill frame), not TF. On the robot nothing is added to the\nClearpath tree; RViz on the PC uses the relay's separate viz/ branch. In the sim the EKF publishes treadmill -> odom and the ground truth is base_link_gt.",
+         labelloc=b, labeljust=l];
+  node [fontname="DejaVu Sans", fontsize=11, shape=box, style="rounded,filled", fillcolor="#ffffff", color="#666666"];
+  edge [fontname="DejaVu Sans", fontsize=9, arrowsize=0.6];
+  subgraph cluster_r { label="Real robot /tf (Clearpath)"; style=rounded; color="#5b7fb5";
+    odom [label="odom"]; bl [label="base_link"]; lid [label="lidar3d_0_laser\n(z 0.3445, yaw +90 deg)"]; imu [label="imu_0_link"];
+    odom -> bl [label="platform (wheels + IMU)"]; bl -> lid [label="tf_static"]; bl -> imu [label="tf_static"]; }
+  subgraph cluster_v { label="/treadmill/viz/tf (viz_relay, PC RViz only)"; style=rounded; color="#c96f4a";
+    vt [label="viz/treadmill"]; vb [label="viz/base_link"]; vt -> vb [label="from /treadmill/estimate\n(z = base_height 0.0635)"]; }
+  subgraph cluster_s { label="Simulator /tf"; style="rounded,dashed"; color="#888888";
+    st [label="treadmill"]; so [label="odom"]; sb [label="base_link"]; sg [label="base_link_gt"]; sd [label="treadmill_deck"];
+    st -> so [label="treadmill_ekf (estimate)\nor treadmill_tf (ground truth)"]; so -> sb; st -> sg [label="Gazebo pose"]; st -> sd [label="incline"]; }
+}

@@ -1,0 +1,37 @@
+// Deployment: where things run and where data lands (docs/BRINGUP.md, docs/LAB_DAY.md, src/treadmill/README.md,
+// erdem_treadmill_tools/README.md, robot tmux seen in the 28 Oct screenshots). Sim on the same PC, isolated network.
+digraph deployment {
+  graph [rankdir=TB, fontname="DejaVu Sans", fontsize=12, nodesep=0.3, ranksep=0.5, pad=0.2, compound=true,
+         label="Real robot and PC talk over zenoh (robot router tcp/7447, PC client) on the lab Wi-Fi; bulk copies (Recording B) over the ethernet link 192.168.131.1.\nThe simulator runs on the PC in a separate world: sim_mode = ROS_DOMAIN_ID 42, discovery LOCALHOST, default RMW (no zenoh); one sim per domain (sim_kill cleans up).",
+         labelloc=b, labeljust=l];
+  node [fontname="DejaVu Sans", fontsize=11, shape=box, style="rounded,filled", fillcolor="#ffffff", color="#666666"];
+  edge [fontname="DejaVu Sans", fontsize=10];
+
+  subgraph cluster_robot {
+    label="Robot j100-0948 (Clearpath Jackal, i7-13700TE 24 threads, ROS 2 Jazzy)"; style="rounded,filled"; fillcolor="#f3f6fb"; color="#5b7fb5";
+    r_sys  [label="systemd (Clearpath): platform, twist_mux, sensors\nclearpath-sensors.service: ZED\nHesai XT32: pros01_bringup hesai_xt32.launch.py\n(how it is started on boot: not confirmed)", fillcolor="#e9e9e9"];
+    r_tmux [label="tmux session 'erdem'\nest: estimator_robot.launch.py (localizer, EKF, latency_monitor)\nctl: control_robot.launch.py (controller_node, safety_supervisor)\nrec: run_recorder label:=g<N>\nchk: belt-data guard, bag checks\nviz: viz_relay (optional)"];
+    r_ws   [label="~/erdem_jackal_ws (synced from the PC, built on the robot)\n~/CHANGES_BY_ERDEM.md (change log on the robot)", shape=folder, fillcolor="#ffffff"];
+    r_data [label="~/erdem_jackal_data/\n bags/run_<time>_<label>/  (mcap)\n estimator/treadmill_reference.pcd, latency_<time>.csv\n ros_log/, logs/build_<time>.log", shape=folder];
+  }
+  subgraph cluster_pc {
+    label="Lab PC (i9-14900HX 32 threads, RTX 4070)"; style="rounded,filled"; fillcolor="#fdf6f2"; color="#c96f4a";
+    p_term [label="terminals (zenoh env, ROS_DOMAIN_ID 0)\n1 ftms_logger.sh --zenoh   2 station_keeping_console\n3 teleop_twist_keyboard   4 rviz2 (viz topics only)"];
+    p_ws   [label="~/erdem_jackal_ws (git, github)\n~/treadmill_matlab (git, github; MATLAB R2026b)", shape=folder];
+    p_data [label="~/erdem_jackal_data/ (not in git)\n bags/ (copies + csv exports), ftms/ftms_<time>.csv\n baseline_v1/, estimator_eval/, sim_bags/", shape=folder];
+    subgraph cluster_sim {
+      label="Simulator (sim_mode: domain 42, LOCALHOST, no zenoh)"; style="rounded,dashed"; color="#888888"; fillcolor="#ffffff";
+      s_gz  [label="Gazebo Harmonic + treadmill model\n(lidar rendered on the RTX 4070, RTF ~0.8)"];
+      s_ros [label="same estimator / controller nodes\n+ treadmill_interface, oracle_estimate, eval runners"];
+    }
+  }
+  tm [label="Voit Pro Z10 treadmill\n(console, safety key, FTMS BLE)", fillcolor="#eeeeee"];
+
+  r_tmux -> p_term [label="zenoh / lab Wi-Fi\n(viz ~0.1 MB/s, console, teleop)", dir=both, color="#c96f4a"];
+  tm -> p_term [label="BLE (read-only)", color="#c0392b"];
+  p_ws -> r_ws [label="rsync + colcon build\n(LAB_DAY procedure)", style=dashed];
+  r_data -> p_data [label="copy after the session\n(md5 checked)", style=dashed];
+  r_sys -> r_tmux -> r_ws [style=invis]; r_tmux -> r_data [style=dotted, label="bags, logs"]; r_ws -> r_data [style=invis];
+  p_term -> p_ws [style=invis]; p_ws -> p_data [style=invis]; p_data -> s_ros [style=invis];
+  s_ros -> s_gz [dir=both];
+}

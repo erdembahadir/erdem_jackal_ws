@@ -1,0 +1,24 @@
+// Simplified linear lateral loop at yaw = 0, belt v_b0 (run mode). Numbers: robot configuration, actuator from the 26 Oct yaw_osc.
+digraph lateral {
+  graph [rankdir=LR, fontname="DejaVu Sans", fontsize=12, nodesep=0.35, ranksep=0.35, pad=0.2,
+         label="Lateral axis (linearized at yaw = 0, belt v_b0). Plant: yaw = Gw(s) w / s, y = v_b0 yaw / s; Gw(s) = K e^(-T s)/(tau_m s + 1) (K 0.82, tau_m 0.11 s, T 0).\nLaw (run mode): w = -2 zeta wn yaw - (wn^2 / v_ff) y (wn 1.0, zeta 0.8); with v_ff ~ v_b0 the loop is L(s) = Gw(s) (2 zeta wn s + wn^2) / s^2, independent of v_b0.\nAt v_b0 -> 0 the y channel loses controllability (rank of [B AB] drops to 1): low_speed mode below 0.15 m/s holds yaw only.",
+         labelloc=b, labeljust=l];
+  node  [fontname="DejaVu Sans", fontsize=12, shape=box, style="rounded,filled", fillcolor="#ffffff", color="#555555"];
+  edge  [fontname="DejaVu Sans", fontsize=11, arrowsize=0.75];
+  s1  [label="-\n-", shape=circle, width=0.35, fixedsize=true, fontsize=10];
+  Gw  [label="Gw(s)\nK e^(-Ts)/(tau_m s+1)", fillcolor="#eef3fb"];
+  I1  [label="1/s", fillcolor="#eef3fb"];
+  vb  [label="v_b0 / s", fillcolor="#eef3fb"];
+  y   [label="y", shape=plaintext, style=""];
+  kt  [label="2 zeta wn", fillcolor="#fdf2ee"];
+  ky  [label="wn^2 / v_ff\n(scheduled)", fillcolor="#fdf2ee"];
+  est [label="lidar + EKF\n(y_hat, yaw_hat)", fillcolor="#fbf7ef"];
+  s1 -> Gw [label="w"];
+  Gw -> I1 [label="yaw'"];
+  I1 -> vb [label="yaw"];
+  vb -> y;
+  y -> est; I1 -> est [style=dashed, label="yaw"];
+  est -> ky [label="y_hat", constraint=false];
+  est -> kt [label="yaw_hat", constraint=false];
+  ky -> s1 [constraint=false]; kt -> s1 [constraint=false];
+}

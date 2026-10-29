@@ -1,0 +1,35 @@
+// Simplified linear longitudinal loop at steady station keeping (yaw = 0, belt v_b0), as linearized in
+// ~/treadmill_matlab/simulink/linear_analysis.m. Numbers: robot configuration, actuator from the 26 Oct sine sweep.
+digraph longitudinal {
+  graph [rankdir=LR, fontname="DejaVu Sans", fontsize=12, nodesep=0.35, ranksep=0.35, pad=0.2,
+         label="Longitudinal axis (linearized at yaw = 0). C(s) = kp + ki/s (kp 1.8, ki 1.0); F(s) = 1/(0.3 s + 1) (none in G2);\nGa(s) = K e^(-T s)/(tau_m s + 1) (K 1.00, tau_m 0.028 s, T 0.08 s); lidar e^(-L s), L ~ 0.04 s + 10 Hz hold;\nE(s): steady-state EKF (x, v_b) with fusion lag. Offset m: v_b_hat picks up ~ m s x (red). Loop broken at v_cmd for the margins.",
+         labelloc=b, labeljust=l];
+  node  [fontname="DejaVu Sans", fontsize=12, shape=box, style="rounded,filled", fillcolor="#ffffff", color="#555555"];
+  edge  [fontname="DejaVu Sans", fontsize=11, arrowsize=0.75];
+  r    [label="x_sp", shape=plaintext, style=""];
+  s1   [label="+\n-", shape=circle, width=0.35, fixedsize=true, fontsize=10];
+  C    [label="C(s)\nkp + ki/s", fillcolor="#fdf2ee"];
+  s2   [label="+\n+", shape=circle, width=0.35, fixedsize=true, fontsize=10];
+  Ga   [label="Ga(s)\nK e^(-Ts)/(tau_m s+1)", fillcolor="#eef3fb"];
+  s3   [label="+\n-", shape=circle, width=0.35, fixedsize=true, fontsize=10];
+  I    [label="1/s", fillcolor="#eef3fb"];
+  x    [label="x", shape=plaintext, style=""];
+  vb   [label="v_b", shape=plaintext, style=""];
+  Ld   [label="lidar\ne^(-L s)", fillcolor="#f0f8f4"];
+  E    [label="EKF E(s)\n[x_hat; v_b_hat]", fillcolor="#fbf7ef"];
+  F    [label="F(s)\n1/(0.3 s+1)", fillcolor="#fdf2ee"];
+  off  [label="offset m:\n+ m s x", shape=box, style="rounded,dashed", color="#c0392b", fontcolor="#c0392b"];
+  r -> s1 -> C -> s2 -> Ga [label=""];
+  Ga -> s3 [label="v"];
+  vb -> s3;
+  s3 -> I [label="x'"];
+  I -> x;
+  x -> Ld;
+  Ld -> E;
+  Ga -> E [label="v_wheel", style=dashed];
+  E -> s1 [label="x_hat", constraint=false];
+  E -> F [label="v_b_hat", constraint=false];
+  F -> s2 [label="v_ff", constraint=false];
+  x -> off [color="#c0392b", style=dashed];
+  off -> E [color="#c0392b", style=dashed];
+}

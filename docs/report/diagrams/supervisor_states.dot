@@ -1,0 +1,43 @@
+// safety_supervisor state machine (erdem_treadmill_control/src/safety_supervisor_node.cpp, control_robot.yaml: fault_mode walk).
+// Status strings on /treadmill/supervisor_status; events on /treadmill/supervisor_event.
+digraph supervisor {
+  graph [rankdir=TB, fontname="DejaVu Sans", fontsize=12, nodesep=0.5, ranksep=0.5, pad=0.2,
+         label="Thresholds: estimate valid and newer than 0.3 s; command newer than 0.2 s (watchdog); hold_time 0.5 s; position limits = footprint within 5 cm of hood / rear belt end or 5 mm of a side edge;\nfault_walk_time 1.5 s from the fault start; fault_ramp_decel 0.5 m/s^2; belt seen stopped = |v_b_hat| and |v_wheel| < 0.05 m/s for 1 s. Fault phases (orange) run only with fault_mode walk and the controller engaged;\nwith fault_mode stop (sim default) or while disengaged a fault is ESTOP (zero command). Every fault phase shows the console alarm PULL THE SAFETY KEY.",
+         labelloc=b, labeljust=l];
+  node [fontname="DejaVu Sans", fontsize=12, shape=box, style="rounded,filled", fillcolor="#ffffff", color="#555555", penwidth=1.2];
+  edge [fontname="DejaVu Sans", fontsize=10, arrowsize=0.75];
+
+  monitor [label="monitor\n(disengaged: limits watched,\nnothing published)", fillcolor="#eef2f7"];
+  waiting [label="WAITING\n(engaged, nothing published\nuntil estimate + command)"];
+  normal  [label="normal\nforward controller command\nclamp + a_max 0.5 m/s^2", fillcolor="#eaf6ef", color="#4d9a77"];
+  hold    [label="hold (recoverable)\nv = last v_b_hat\nw = heading hold (walk mode)", fillcolor="#fff6e0", color="#c9a85a"];
+  estop   [label="ESTOP\nzero command, estop_request\n(stop mode / disengaged)", fillcolor="#fbe9e7", color="#c0392b"];
+  track   [label="fault_track\nstation keeping continues\n(controller cmd, or fallback law\nif the controller is silent)", fillcolor="#fdf2ee", color="#eb6834"];
+  walk    [label="fault_walk\nopen loop at last v_b_hat,\nheading -> setpoint yaw (gyro)", fillcolor="#fdf2ee", color="#eb6834"];
+  ramp    [label="fault_ramp\nv -> 0 at 0.5 m/s^2", fillcolor="#fdf2ee", color="#eb6834"];
+  stopped [label="fault_stopped\nzero command, latched", fillcolor="#fdf2ee", color="#eb6834"];
+  teleop  [label="fault_teleop\nzero at lowest priority\n(operator has taken over)", fillcolor="#fdf2ee", color="#eb6834"];
+  latch   [label="fault latches\n(event estop,<cause>)", shape=diamond, style="filled", fillcolor="#fbe9e7", color="#c0392b", fontsize=11];
+
+  monitor -> waiting [label="engage (controller/status = engaged)"];
+  waiting -> normal  [label="estimate valid + command fresh\n(v starts from the wheel speed)"];
+  normal  -> hold    [label="estimate invalid / stale > 0.3 s\nor controller silent > 0.2 s"];
+  hold    -> normal  [label="valid again within 0.5 s\n(event resume)"];
+  hold    -> latch   [label="0.5 s elapsed\n(hold_timeout_<cause>)"];
+  normal  -> latch   [label="position limit\n(lateral / longitudinal_limit)"];
+  monitor -> estop   [label="position limit", style=dashed];
+  latch   -> estop   [label="stop mode or disengaged"];
+  latch   -> track   [label="walk mode, estimate valid"];
+  latch   -> walk    [label="walk mode, estimate invalid"];
+  track   -> walk    [label="estimate lost"];
+  walk    -> track   [label="estimate valid again"];
+  ramp    -> track   [label="estimate valid again"];
+  walk    -> ramp    [label="1.5 s after the fault start"];
+  ramp    -> stopped [label="|v| < 1e-3"];
+  track   -> stopped [label="belt seen stopped for 1 s"];
+  {track walk ramp} -> teleop [label="any teleop message", style=dashed, color="#7f8c8d", fontcolor="#555555"];
+  reset [label="reset\n(console x,\n~/reset_estop)", shape=circle, style="filled", fillcolor="#f2f2f2", fontsize=10];
+  {estop stopped teleop} -> reset [style=dotted, arrowhead=none];
+  reset -> waiting [style=dotted, constraint=false];
+  normal -> monitor [label="disengage (also from hold)", style=dotted, constraint=false, color="#7f8c8d", fontcolor="#555555"];
+}

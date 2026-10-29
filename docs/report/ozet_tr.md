@@ -1,0 +1,137 @@
+---
+title: "Koşu bandında kayma-yönlendirmeli robotun konum tutması"
+subtitle: "Proje özeti (yaşayan belge), 29 Ekim 2026 itibarıyla"
+author: "Erdem Bahadır"
+date: "29 Ekim 2026"
+lang: tr
+figure-prefix: Şekil
+table-prefix: Tablo
+toc-title: İçindekiler
+---
+
+# Amaç ve çerçeve
+
+Bir Clearpath Jackal (j100-0948), çalışan bir koşu bandının üzerinde yere göre sabit bir konumu ve yönü tutmaktadır. Bant hızı
+ölçülmez ve koşu bandından okunmaz; yalnızca robotun kendi algılayıcılarıyla (başlangıç konumunda öğretilen referansa göre
+lidar konumlandırma, tekerlek hızları ve platform jiroskopu) bir EKF içinde kestirilir. Problem, gemilerdeki dinamik konum
+tutmanın (DP) kara robotu karşılığıdır: bant akıntının, tekerlek hızı iticinin, lidar konumu ise konum referansının yerini alır.
+
+**Bant verisi kuralı.** Dış bant hızı kaynakları (FTMS Bluetooth servisi, konsol, simülatörün komut hızı) yalnızca
+değerlendirme için kullanılabilir; kestiriciye, denetleyiciye veya denetçiye asla girdi olamaz. Kural üç yolla korunur: statik
+test (`test_no_belt_inputs.py`), çalışma zamanı abonelik testi (`test_no_belt_subscriptions.py`) ve her robot oturumundan önce
+`ros2 node info` ile canlı kontrol. FTMS kaydedicisi salt okunurdur.
+
+Durum işaretleri: **[ölçüldü]** robot veya simülatör verisinden; **[ön sonuç]** tek koşu, bağımsız referans yok veya çıkarımla
+bulunmuş bir parametre; **[doğrulanmadı]** tasarlandı/uygulandı ama gereken yerde test edilmedi. Saatler aksi belirtilmedikçe
+UTC'dir.
+
+# Sistem
+
+Robot: Jackal J100 (çamurluklarla 0.508 x 0.43 m), Hesai XT32 lidar (10 Hz, ~128 000 nokta), platform IMU (50 Hz), robot
+bilgisayarı i7-13700TE, ROS 2 Jazzy, zenoh. Koşu bandı: Voit Pro Z10, yürüme yüzeyi 1.40 x 0.50 m (yanlarda 3.5 cm boşluk).
+Yazılım yedi ROS 2 paketinden oluşur: model, mesajlar, kestirici (lidar konumlandırıcı + EKF), kontrol (PID eklentisi +
+güvenlik denetçisi), araçlar (operatör konsolu, kayıt, sistem tanılama, görselleştirme aktarıcısı), salt okunur FTMS
+kaydedicisi ve simülatör. Denetleyici çıkışı robotun `twist_mux`'ının en düşük öncelikli girişine gider; joystick ve diğer
+teleop girişleri onu ezer, platform acil stopu kilitler. Koordinat sistemi: orijin bant yüzeyinde, bant merkezinin altında; +x
+konsola doğru. Ayar noktası $x_0 = +0.03$ m'dir ve referans robot bu noktadayken öğretilir.
+
+![Robottaki kontrol döngüsü. Kırmızı kesikli yol: lidar zaman damgası kaymasının bant hızı kestirimi ve ileri besleme üzerinden kapattığı ikinci döngü.](figures/diag_control_block.png){#fig:blok width=100%}
+
+# Kestirim
+
+Konumlandırıcı, robot hareketsizken ve bant dururken 20 taramadan bir referans bulutu yakalar (hareketsizlik yalnızca robot
+algılayıcılarıyla denetlenir) ve sonraki her taramayı buna 3 serbestlik dereceli (x, y, sapma) GICP ile kaydeder. EKF'nin durumu
+$[x, y, \psi, v_b]$'dir; tahmin 100 Hz'de tekerlek hızı ve jiroskopla yapılır, lidar konumları 3 s'lik bir geçmiş içinde kendi
+zaman damgalarına (artı `lidar_time_offset`) uygulanır ve sonraki adımlar yeniden yayılır.
+
+**Voksel sapması.** Simülasyonda kestirim hatasının kaynağı, kaynak bulutunun voksel ızgarasından gelen ve robot konumuna göre
+periyodik (periyot = voksel boyu) bir kayıt sapmasıydı: 0.08 m'de 9 mm genlik. Voksel 0.02 m'ye indirildi; simülasyonda
+kestirici hatası 9.0 mm'den 2.1 mm'ye düştü [ölçüldü, sim]. Robotta tarama başına gecikme p95 45.2 ms'dir (ölçüt 50 ms).
+
+**Gerçek robot doğruluğu.** Recording B'de (26 Ekim, bant duruyor, robot elle bant işaretlerine konuldu) durağan gürültü ve
+kayma milimetrenin altındadır (x std 0.38 mm, y 0.33 mm, sapma 0.003°). Elle verilen kaydırmalar kestirici hatasını yerleştirme
+hatasından ayıramaz; mutlak doğruluk **doğrulanmadı**. G0 kapısının **geçerli kaydı yoktur**: kayıt, referans yakalanmadan önce
+bitmiştir; dolaylı kanıt Recording B, G1b (x std 0.79 mm) ve gecikme ölçümleridir.
+
+# Kontrol tasarımı
+
+Boylamsal eksende ileri besleme + PI kullanılır: $v = (\hat v_b + u_x)/\cos\hat\psi$, $u_x = -k_p e_x - I$, geri hesaplamalı
+doyma önleme; robot ayarı $\omega_n$ = 1.0 rad/s, $\zeta$ = 0.9. Yanal eksen doğrusallaştırıldığında $\dot y = v_b\psi$,
+$\dot\psi = \omega$ olur; kontrol edilebilirlik matrisi $v_b = 0$'da birinci derecedendir: bant durunca yanal konum düzgün geri
+beslemeyle kontrol edilemez. Yanal yasa $\omega = -2\zeta\omega_n e_\psi - (\omega_n^2/|v_{ff}|) e_y$ bant hızıyla
+programlanır; 0.15 m/s'nin altında (0.05 histerezisle) düşük hız kipine geçilir ve yalnızca x ile yön tutulur. 26 Ekim sistem
+tanılamasında ölçülen eyleyiciyle ($K e^{-Ts}/(\tau_m s+1)$, basamaklarda $\tau_m$ 0.083 s, T 0.08 s) $\omega_n$ = 1.0'da faz
+payı ~54°, gecikme payı ~0.5 s'dir.
+
+**Arıza davranışı.** Çalışan bant üzerinde durmak güvenli değildir: tekerlekler durunca bant robotu geriye taşır. Kestirim
+geçerliyken `fault_track` konum tutmaya devam eder; kestirim yoksa robot son bant hızı kestirimiyle açık döngüde 1.5 s "yürür",
+ardından yavaşlar. Bandı yalnızca güvenlik anahtarı veya konsol durdurabilir.
+
+# Simulink modeli ve doğrulama
+
+`~/treadmill_matlab/simulink/` altındaki model programla kurulur ve parametrelerini kurulu robot ayarlarından okur. EKF ve
+denetleyici portları robot kayıtlarına karşı açık döngüde denetlendi: bant hızı kestiriminde 0.2–1.7 mm/s RMS, komutta
+0.2–1.2 mm/s RMS fark. Kapalı döngüde, yalnızca gerçek bant hızıyla sürülen model G2c'de robotla x'te 1.5 mm RMS farkla örtüşür;
+bant kalkışında tepe hata robotta −64.3 mm, modelde −63.9 mm'dir. G2r'de 0.79 m/s'deki doyma (robot −212 mm, model −211 mm) ve
+yanal itme yeniden üretilir; itmelerin boylamsal bileşeni üretilemez.
+
+::: {#tbl:salinim}
+Table: G2 sınır çevrimi (100–124 s, bant 0.278 m/s): model ve robot.
+
+| durum | x genliği 1–2.5 Hz [mm] | tepe [Hz] | bant hızı kestirimi std [m/s] | kip değişimi |
+|---|---|---|---|---|
+| robot G2 (kayma telafisi yok) | 13.1 | 1.67 | 0.047 | 81 |
+| model, G2 denetleyicisi, telafi yok | 6.6 | 1.67 | 0.031 | 80 |
+| model, G2 denetleyicisi, telafi 0.19 s | 0.4 | yok | 0.003 | 0 |
+| robot G2c (telafi 0.19 s, güncel denetleyici) | 2.0 | çevrim yok | 0.006 | 0 |
+:::
+
+**Doğrusal analiz.** Simulink Control Design ile, EKF kararlı hal doğrusal eşdeğeriyle değiştirilerek yapılan doğrusallaştırma:
+kestiricisiz döngüde faz payı 70°; telafili EKF ile 61° ve 16.4 dB kazanç payı; **telafisiz EKF ile kazanç payı −1.7 dB, kapalı
+döngü 1.94 Hz'de kararsız**. Neden: 0.19 s erken damgalanan lidar konumu, EKF'nin 0.19 s önceki tahminiyle karşılaştırılır; aradaki
+fark $m\,\dot x$ bant hızı olarak yazılır ve ileri besleme bunu kazanç 1 ile komuta ekler. Bu yol bir türev alıcı gibi davranır
+($|L_{ff}| \approx 0.18\,\omega$). Robottaki yeniden giriş hız sınırı ve 0.5 m/s² ivme sınırı genliği sınırlayarak çevrimi
+1.67 Hz'de tutmuştur. Yalnız 0.3 s'lik ileri besleme süzgeci de döngüyü kararlı yapar (1.8 dB, 27°), ancak robotta **denenmedi**.
+
+![G2 sınır çevrimi: telafili ve telafisiz model, robotla karşılaştırma.](figures/slx_oscillation.png){#fig:osc width=90%}
+
+# Laboratuvar çalışmaları
+
+* **26 Ekim:** sistem tanılama, robotta zamanlama, Recording B, ZED sürücüsünün çökmesi (döngü ZED'i kullanmaz).
+* **FTMS ayar noktasını bildirir**, bant hızını değil. Tekerlek + lidardan bulunan gerçek hızlar FTMS'den −%2 ile +%11 arasında
+  farklıdır (yüksek hızlarda FTMS ~%11 düşük okur); gerçek rampalar +0.13..0.22 / −0.20 m/s²'dir.
+* **Güvenlik anahtarı** bandı 0.83 m/s'den 1.88 s'de durdurdu (~−0.44 m/s²) [ön sonuç: tek kronometre ölçümü]. Arıza zarfı
+  1-B modelle hesaplandı; 1.5 s yürüme süresi seçildi, bant çalışırken gevşek bir emniyet ipi takılır.
+* **Kapılar (28 Ekim):** G1 geçersiz (robotun acil stopu açıktı), G1b geçti; G2'de 1.67 Hz sınır çevrimi, v_max üstünde doyma ve
+  kestirim geçerliyken robotu durduran yanal arıza görüldü. Kök neden: EKF'de lidar ile tekerlek/IMU verisi arasında 0.19 s zaman
+  kayması. Çevrimdışı tekrar oynatma, simülatör ve Simulink modeli bunu doğruladı. `lidar_time_offset` = 0.19 s, 0.3 s ileri
+  besleme süzgeci ve histerezisli kip eşiği birlikte uygulandı; **G2c'de çevrim kayboldu** (x RMS 9.5 → 2.0 mm). Düzeltmeler
+  birlikte uygulandığı için robot verisi hangisinin çevrimi kaldırdığını ayıramaz.
+* **G2r:** `fault_track` robotta çalıştı (yanal itmeden sonra y ~0.4 s'de 10 mm içine döndü); 0.79 m/s'de yine doyma.
+* **Acil stop sırasında integratör birikmesi:** robotun acil stopu kilitliyken denetleyici devredeydi; PI biriktirdi ve bırakılınca
+  robot ~10 cm ileri sıçradı. Önerilen düzeltme **uygulanmadı**.
+
+# İlgili çalışmalar ve özgünlük
+
+Claude Science ile yapılan literatür taraması (`sources/novelty_check_treadmill_dp.md`; [V] doğrulandı, [UNVERIFIED]
+doğrulanmadı) en yakın çalışmaları şöyle sıralar: hareketli montaj hatlarında tekerlekli robotlar (Unhelkar vd. [V]; hat hızı
+dışarıdan ölçülüyor), koşu bandı ve eylemsiz olmayan zeminde **bacaklı** robotlar, yol simülatörlerinde ölçekli araçlar ve gemi
+DP'si. Eski notlara düzeltmeler: 2026 taraması (arXiv 2604.20990) **yalnızca bacaklı robotları** kapsar; T-Mech'teki değişmez
+süzgeç makalesi **Gao, Yuan ve Gu 2022**'dir ve o da bacaklı robotlar içindir. İki sensörden kaynaşmış bir bozucu kestiriminin
+ileri beslenmesinde sensörler arası zaman kaymasının yarattığı kararsızlık için yayımlanmış bir kararlılık koşulu bulunamadı.
+
+# Planlanan makale
+
+Çerçeve: "Yüzeyi ölçmeden hareketli yüzeyde dinamik konum tutma". Ana katkı: kestirime dayalı ileri beslemede zaman kaymasının
+yol açtığı kararsızlık; kayma için bir kararlılık sınırı, kaymanın çevrimiçi kestirimi ve konum tutma altında gözlenebilirliği
+(iyi konum tutma kaymayı gözlenemez kılar). İkincil katkı: IMU ile bant ivmesi (kalkış hatasını azaltmak için). Hedef dergi:
+Control Engineering Practice. Hakemlerin soracağı eksikler: bağımsız referans (bant hızı algılayıcısı, dış konum ölçümü),
+robotta kayma taraması (0–0.25 s) ve tekrarlı denemeler (şu an her robot sonucu tek koşudur).
+
+# Açık konular
+
+Bağımsız referans; geçerli G0 kaydı, G3/G4 ve tekrarlar; robotta kayma taraması ve çevrimiçi kestirim; acil stop birikmesi
+düzeltmesi; IMU ile bant yavaşlaması algılama; güvenlik anahtarının bağımsız ölçümü ve kaput mesafesi; simülatörde bant
+rampasının kalibrasyonu ve v1.3 temel matrisi; Simulink modelinde yanal bozucu ve itme kuvveti modeli.
+
+Ayrıntılar ve kaynak dosyalar için İngilizce rapora (`report_en.pdf`) bakınız.

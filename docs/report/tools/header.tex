@@ -1,0 +1,10 @@
+% LaTeX additions for the PDF build (build.sh)
+\usepackage{pdflscape}
+\usepackage{caption}
+\captionsetup{labelformat=empty,font=small,justification=raggedright,singlelinecheck=false}
+\usepackage{float}
+\floatplacement{figure}{H}
+\usepackage{etoolbox}
+\AtBeginEnvironment{longtable}{\small}
+\setlength{\emergencystretch}{3em}
+\usepackage{xurl}
