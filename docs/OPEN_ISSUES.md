@@ -11,3 +11,7 @@ Pressing `q` sometimes left the sim belt target at 0.5 m/s instead of 0, in a li
 * The km/h version was reverted, so the tool is back at its 0.28 m/s behaviour. That does not prove the committed version is free of the problem.
 
 **Rule until resolved: use space to zero the belt, not `q`.**
+
+## Run recorder: topics missing from the bags (found 2 Nov 2026)
+
+`platform/safety_stop` and `rc_teleop/cmd_vel` are requested by `run_recorder` but absent from all `run_*` bags; check topic names/QoS before the next robot session.
