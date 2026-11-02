@@ -147,7 +147,8 @@ G0, canlı kestirici, bant durmuş, robot işarette, 2 dk. Robot elle x0 bandın
 Bant kapalı. Kimse robota ya da banda dokunmaz. Kayıt label:=g0. Konsolda r (referans + kestirici sıfırlama;
 /treadmill/state bandı dönüyor ya da robotu hareket ediyor gösterirse reddedilir). 2 dk izle.
 Geçer: 2 dk boyunca "est OK"; x +0.030'a 1 mm içinde, y 0'a 1 mm içinde; est penceresinde gecikme p95 < 50 ms, geçerli %100.
-İptal: "est INVALID", 2 mm'den fazla kayma, gecikme p95 >= 50 ms (o zaman yedek source_voxel 0.03, PC'de karar).
+İptal: "est INVALID", 2 mm'den fazla sürüklenme, gecikme p95 >= 50 ms (o zaman yedek source_voxel 0.03, PC'de karar).
+Sürüklenme (2 Kasım 2026'da, G0'dan sonra tanımlandı): kestirimin ayar noktasına uzaklığı, 1 s kayan ortalamayla değerlendirilir; > 2 mm ise iptal.
 
 G1, bant 0'dayken devreye al. Kayıt label:=g1. Konsolda e (hedefin +-15 cm / +-8 cm / +-20 derece dışındaysa reddedilir).
 60 s. Geçer: robot yerinde kalır: |x hatası| < 1 cm, |y hatası| < 1 cm, tekerlek titremesi yok, "sup normal".

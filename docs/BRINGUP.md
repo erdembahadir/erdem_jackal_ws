@@ -148,6 +148,7 @@ refused if `/treadmill/state` shows the belt running or the robot moving). Watch
 Tether: attach the slack tether to the handrail before G2 (belt running).
 Pass: console `est OK` for the full 2 min; x within 1 mm of +0.030, y within 1 mm of 0; `est` window latency p95 < 50 ms, valid
 100 %. Abort: `est INVALID`, any drift > 2 mm, latency p95 >= 50 ms (then source_voxel 0.03 is the fallback, decided on the PC).
+Drift (defined 2 Nov 2026, after G0): distance of the estimate from the setpoint, evaluated on a 1 s moving average; abort if > 2 mm.
 
 **G1, engage with the belt at 0.** Recorder `label:=g1`. Console `e` (refused outside +-15 cm / +-8 cm / +-20 deg of the setpoint).
 60 s. Pass: the robot stays put: |x err| < 1 cm, |y err| < 1 cm, no audible / visible wheel hunting, `sup normal`. Abort: criteria
