@@ -24,4 +24,4 @@ Localizer levelling: x/y wander of ~1.5-1.9 mm at rest correlates with accelerom
 
 ## ZED body tracking
 
-ZED body tracking is ON: robot.yaml has bt_enabled: true since 21 Oct (set back to true on 21 Oct (backup filename robot.yaml.before_yusuf_restore_20261021; who made the change is not logged)). It was ON during the 28 Oct runs (clearpath-sensors journal). The ZED container uses ~140 % CPU (whole container; tracking share not measured). Disabling it on 19 Oct crashed the ZED container twice. Optional A/B test (runtime service call, after G2c-rep) in LAB_20261102.md section 1b.
+ZED body tracking is ON: robot.yaml has bt_enabled: true, set back to true on 21 Oct (backup filename robot.yaml.before_yusuf_restore_20261021; who made the change is not logged). It was ON during the 28 Oct runs (clearpath-sensors journal). The ZED container uses ~140 % CPU (whole container; tracking share not measured). Disabling it on 19 Oct crashed the ZED container twice. Optional A/B test (runtime service call, after G2c-rep) in LAB_20261102.md section 1b.

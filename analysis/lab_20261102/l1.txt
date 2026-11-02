@@ -1,0 +1,83 @@
+
+=========== G0: run_20261028_133125_g0, window 116.8 s, e-stop {True}, FTMS {0.0}
+-- a. drift metric, separately per axis [mm] (1 s MA against its first-2 s mean):
+  lidar    x peak 1.73 (std of MA 0.53), y peak 0.84 (std of MA 0.27), 2-D peak 1.76; raw std x 0.60 y 0.35
+  estimate x peak 1.91 (std of MA 0.56), y peak 0.80 (std of MA 0.27), 2-D peak 1.93; raw std x 0.71 y 0.30
+  lidar x: scan-to-scan noise (diff std / sqrt 2) 0.20 mm -> white noise alone would give a 1 s MA std 0.06 mm; measured 0.53 mm
+  lidar y: scan-to-scan noise 0.19 mm -> white 1 s MA std 0.06 mm; measured 0.27 mm
+-- c. x_estimate - x_lidar against v_b_hat and its integral:
+  RMS (x_est - x_lidar) 0.30 mm (mean -0.00); v_b_hat mean +0.00 std 1.19 mm/s; integral of v_b_hat over the window +0.1 mm, range 3.5 mm
+  corr(x_est - x_lidar, detrended integral of v_b_hat) -0.230; residual RMS 0.29 mm
+  corr(x_est - x_lidar, v_b_hat) -0.661, slope -0.173 s; residual RMS 0.22 mm
+  corr(x_estimate, -integral of v_b_hat, both detrended) +0.708; corr(x_estimate, x_lidar) raw +0.909, 1 s MA +0.987
+  replay of the filter on the lidar x alone: RMS against the bag estimate x 0.18 mm, v_b_hat 0.16 mm/s; corr x +0.973, v_b +0.991; replay x std 0.62 mm
+-- d. spectrum 0.01-5 Hz (linear detrend, Hann):
+  lidar x   : largest bin 0.026 Hz, 210 x the median bin; power below 0.1 Hz 15 %, 0.1-1 Hz 67 %, 1-5 Hz 18 %
+  estimate x: largest bin 0.326 Hz, 209 x the median bin; power below 0.1 Hz 9 %, 0.1-1 Hz 65 %, 1-5 Hz 25 %
+-- e. yaw and levelling (lidar pose, wander = 1 s MA):
+  lever arm in the config: laser_x 0, laser_y 0, laser_z 0.3445 m (no horizontal lever). yaw wander std 0.0029 deg
+  corr(x wander, yaw wander) -0.834, y +0.046; lever arm needed for the x wander std: 10.5 m, y: 5.4 m; a 0.3 m lever gives 0.015 mm
+  levelling (low-passed accelerometer, tau 0.5 s): pitch wander std 0.0493 deg, roll 0.0185 deg; x from pitch at 0.3445 m would be 0.296 mm, y from roll 0.111 mm; measured wander std x 0.533, y 0.274 mm; corr(x, pitch) -0.890, corr(y, roll) +0.807
+  slope x on pitch -9.62 mm/deg = effective height 0.55 m, y on roll +11.97 mm/deg = 0.69 m
+  with pitch / roll removed (own slope): x wander std 0.533 -> 0.243 mm, y 0.274 -> 0.162 mm; x drift peak 1.71 -> 1.09 mm, y 0.83 -> 0.74 mm
+  corr(x, pitch) at lags -3..+3 s: largest -0.892 at -0.1 s (positive = pitch later than x)
+  corr(yaw wander, pitch wander) +0.799, corr(yaw wander, roll wander) +0.142
+  accelerometer x: raw std 0.0511 m/s^2, sample-to-sample noise 0.0502; white noise through the 0.5 s low-pass gives pitch std 0.0360 deg (raw low-passed pitch measured 0.0583 deg)
+  spectrum of the pitch: largest bin 0.326 Hz, below 0.1 Hz 14 %, 0.1-1 Hz 69 %, 1-5 Hz 18 %
+-- H1 / H2 evidence:
+  corr(x wander, fitness 1 s MA) -0.186, y +0.054; fitness mean 0.01764 std 0.000505
+  corr(x wander, inlier_ratio 1 s MA) -0.186, y +0.191; inlier_ratio mean 0.9984 std 0.000718
+  corr(x wander, num_inliers 1 s MA) +0.492, y -0.384; num_inliers mean 2.019e+04 std 73.5
+  corr(x wander, num_source 1 s MA) +0.517, y -0.417; num_source mean 2.022e+04 std 75.1
+  wheels: max |v| 0.00 mm/s, net from positions +0.00 mm
+  IMU acc x std 0.051 m/s^2; a 2 mm wander at 0.05 Hz needs only 0.197 mm/s^2, so the IMU cannot see or exclude it
+
+=========== L1: run_20261102_161823_l1, window 250.6 s, e-stop {False}, FTMS set()
+-- a. drift metric, separately per axis [mm] (1 s MA against its first-2 s mean):
+  lidar    x peak 1.68 (std of MA 0.55), y peak 1.27 (std of MA 0.42), 2-D peak 2.03; raw std x 0.62 y 0.47
+  estimate x peak 1.76 (std of MA 0.55), y peak 1.27 (std of MA 0.41), 2-D peak 2.07; raw std x 0.63 y 0.44
+  lidar x: scan-to-scan noise (diff std / sqrt 2) 0.22 mm -> white noise alone would give a 1 s MA std 0.07 mm; measured 0.55 mm
+  lidar y: scan-to-scan noise 0.20 mm -> white 1 s MA std 0.06 mm; measured 0.42 mm
+-- c. x_estimate - x_lidar against v_b_hat and its integral:
+  RMS (x_est - x_lidar) 0.32 mm (mean +0.00); v_b_hat mean +0.01 std 1.15 mm/s; integral of v_b_hat over the window +2.3 mm, range 3.3 mm
+  corr(x_est - x_lidar, detrended integral of v_b_hat) -0.259; residual RMS 0.30 mm
+  corr(x_est - x_lidar, v_b_hat) -0.356, slope -0.098 s; residual RMS 0.30 mm
+  corr(x_estimate, -integral of v_b_hat, both detrended) +0.827; corr(x_estimate, x_lidar) raw +0.872, 1 s MA +0.996
+  replay of the filter on the lidar x alone: RMS against the bag estimate x 0.16 mm, v_b_hat 0.71 mm/s; corr x +0.969, v_b +0.808; replay x std 0.63 mm
+-- d. spectrum 0.01-5 Hz (linear detrend, Hann):
+  lidar x   : largest bin 0.156 Hz, 171 x the median bin; power below 0.1 Hz 10 %, 0.1-1 Hz 67 %, 1-5 Hz 23 %
+  estimate x: largest bin 0.156 Hz, 235 x the median bin; power below 0.1 Hz 9 %, 0.1-1 Hz 71 %, 1-5 Hz 21 %
+-- e. yaw and levelling (lidar pose, wander = 1 s MA):
+  lever arm in the config: laser_x 0, laser_y 0, laser_z 0.3445 m (no horizontal lever). yaw wander std 0.0046 deg
+  corr(x wander, yaw wander) +0.163, y -0.657; lever arm needed for the x wander std: 6.8 m, y: 5.2 m; a 0.3 m lever gives 0.024 mm
+  levelling (low-passed accelerometer, tau 0.5 s): pitch wander std 0.0633 deg, roll 0.0220 deg; x from pitch at 0.3445 m would be 0.381 mm, y from roll 0.132 mm; measured wander std x 0.548, y 0.416 mm; corr(x, pitch) -0.924, corr(y, roll) +0.821
+  slope x on pitch -8.00 mm/deg = effective height 0.46 m, y on roll +15.57 mm/deg = 0.89 m
+  with pitch / roll removed (own slope): x wander std 0.548 -> 0.210 mm, y 0.416 -> 0.237 mm; x drift peak 1.86 -> 0.89 mm, y 1.40 -> 0.96 mm
+  corr(x, pitch) at lags -3..+3 s: largest -0.925 at -0.1 s (positive = pitch later than x)
+  corr(yaw wander, pitch wander) -0.355, corr(yaw wander, roll wander) -0.328
+  accelerometer x: raw std 0.0542 m/s^2, sample-to-sample noise 0.0502; white noise through the 0.5 s low-pass gives pitch std 0.0360 deg (raw low-passed pitch measured 0.0700 deg)
+  spectrum of the pitch: largest bin 0.204 Hz, below 0.1 Hz 15 %, 0.1-1 Hz 67 %, 1-5 Hz 18 %
+-- H1 / H2 evidence:
+  corr(x wander, fitness 1 s MA) -0.371, y +0.706; fitness mean 0.02072 std 0.00147
+  corr(x wander, inlier_ratio 1 s MA) +0.326, y -0.680; inlier_ratio mean 0.9889 std 0.00468
+  corr(x wander, num_inliers 1 s MA) +0.349, y -0.681; num_inliers mean 1.909e+04 std 186
+  corr(x wander, num_source 1 s MA) +0.367, y -0.672; num_source mean 1.93e+04 std 104
+  wheels: max |v| 0.00 mm/s, net from positions +0.00 mm
+  IMU acc x std 0.054 m/s^2; a 2 mm wander at 0.05 Hz needs only 0.197 mm/s^2, so the IMU cannot see or exclude it
+
+--- out of sample: G0 slopes x/pitch -9.62 mm/deg, y/roll +11.97 mm/deg; L1 own -8.00, +15.57 mm/deg
+  L1 x wander std 0.548 -> 0.234 mm with the G0 slope, -> 0.210 with its own; corr +0.924
+  L1 y wander std 0.416 -> 0.250 mm with the G0 slope, -> 0.237 with its own; corr +0.821
+  stability within L1, x/pitch slope first half -5.80, second half -8.49 mm/deg; corr -0.734, -0.876
+
+--- L1 facts: e-stop Counter({False: 284}); cmd_vel 0; first pose 34.0 s; reference_cloud [33.91] s
+  wheels max |v| 0.00 mm/s; net +0.00 mm
+  tf_static 2 msgs; tf 33194; points 2846; imu 14222; poses 2506
+
+--- replay, 2506 of 2506 poses; converged live 100.0 %, frozen 100.0 %; iterations live 1.9, frozen 2.0; fitness live 20.72, frozen 20.64 mm
+  fidelity, replay as recorded minus the pose in the bag: x RMS 0.035 mean -0.000 max 0.331 mm; y RMS 0.027 max 0.296 mm; yaw RMS 0.0002 deg; 1 s MA of the difference: std x 0.011, y 0.008 mm
+  bag pose                      : x raw 0.617 s2s 0.222 MA std 0.548 (white 0.070) drift peak 1.70; y raw 0.472 s2s 0.200 MA std 0.416 (white 0.063) drift peak 1.27 mm; x power 0.02-0.1 9 %, 0.1-1 62 %, 1-5 29 %; largest bin 0.156 Hz
+  replay, levelling as recorded : x raw 0.618 s2s 0.222 MA std 0.549 (white 0.070) drift peak 1.68; y raw 0.471 s2s 0.200 MA std 0.416 (white 0.063) drift peak 1.26 mm; x power 0.02-0.1 9 %, 0.1-1 62 %, 1-5 29 %; largest bin 0.156 Hz
+  replay, levelling frozen      : x raw 0.159 s2s 0.111 MA std 0.116 (white 0.035) drift peak 0.50; y raw 0.256 s2s 0.145 MA std 0.215 (white 0.046) drift peak 0.72 mm; x power 0.02-0.1 3 %, 0.1-1 19 %, 1-5 78 %; largest bin 2.040 Hz
+  frozen minus as-recorded, 1 s MA: x std 0.564, y std 0.274 mm; corr with the wander as recorded x +0.978, y +0.884
+  corr with pitch, x wander as recorded -0.925, frozen +0.222; with roll, y as recorded +0.820, frozen +0.424

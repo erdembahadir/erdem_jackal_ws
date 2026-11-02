@@ -1,0 +1,22 @@
+16:57:12.304 UTC  ** Enable Body Tracking service called **
+16:57:12.304 UTC  Stopping Body Tracking
+16:57:12.304 UTC  === Stopping Body Tracking ===
+16:58:44.672 UTC  ** Enable Body Tracking service called **
+16:58:44.672 UTC  Starting Body Tracking
+16:58:44.672 UTC  === Starting Body Tracking ===
+16:59:00.083 UTC  ** Enable Body Tracking service called **
+16:59:00.083 UTC  Starting Body Tracking
+16:59:00.083 UTC  Body Tracking is already running
+16:59:35.953 UTC  ** Enable Body Tracking service called **
+16:59:35.954 UTC  Starting Body Tracking
+16:59:35.954 UTC  Body Tracking is already running
+disable call 16:57:12.304, first enable call 16:58:44.672: tracking commanded off for 92.4 s
+on: bag 16:55:50.759 .. 16:57:06.152 (75.4 s); before disable by +6.2 s, after disable by -81.5 s, before enable by +98.5 s
+  all       n 755 (10.02 Hz): stamp-to-receive mean 145.5 p95 150.7 max 162.8 ms; latency_ms mean 41.8 p95 46.1; x scan-to-scan 0.289 mm, raw std 0.504; 1 s MA std 0.386 (white 0.091), peak 1.52; y s2s 0.210, MA std 0.190; estimate x std 0.512
+  first 60 s n 601 (10.02 Hz): stamp-to-receive mean 145.6 p95 150.8 max 162.8 ms; latency_ms mean 41.9 p95 46.3; x scan-to-scan 0.280 mm, raw std 0.528; 1 s MA std 0.419 (white 0.088), peak 1.52; y s2s 0.209, MA std 0.195; estimate x std 0.538
+  e-stop topic {False}; wheels max |v| 0.19 mm/s; cmd_vel messages 0; imu 3766 msgs; estimate valid 100.0 %; x mean 31.71, y mean 0.00 mm
+off: bag 16:57:35.039 .. 16:58:37.655 (62.6 s); before disable by -85.4 s, after disable by +22.7 s, before enable by +7.0 s
+  all       n 627 (10.02 Hz): stamp-to-receive mean 143.7 p95 147.3 max 163.2 ms; latency_ms mean 40.4 p95 43.3; x scan-to-scan 0.308 mm, raw std 0.426; 1 s MA std 0.262 (white 0.098), peak 0.83; y s2s 0.196, MA std 0.190; estimate x std 0.429
+  first 60 s n 601 (10.02 Hz): stamp-to-receive mean 143.8 p95 147.4 max 163.2 ms; latency_ms mean 40.4 p95 43.4; x scan-to-scan 0.310 mm, raw std 0.418; 1 s MA std 0.254 (white 0.098), peak 0.83; y s2s 0.193, MA std 0.187; estimate x std 0.421
+  e-stop topic {False}; wheels max |v| 0.27 mm/s; cmd_vel messages 0; imu 3127 msgs; estimate valid 100.0 %; x mean 31.50, y mean -0.00 mm
+Lowest frequency a 63-75 s window resolves: bin 1/T = 0.016 / 0.013 Hz; 0.03 Hz is about 2 cycles of the off run. One run each, in order on then off, no repeat.
