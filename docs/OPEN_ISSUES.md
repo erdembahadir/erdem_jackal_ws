@@ -15,3 +15,7 @@ Pressing `q` sometimes left the sim belt target at 0.5 m/s instead of 0, in a li
 ## Run recorder: topics missing from the bags (found 2 Nov 2026)
 
 `platform/safety_stop` and `rc_teleop/cmd_vel` are requested by `run_recorder` but absent from all `run_*` bags; check topic names/QoS before the next robot session.
+
+## Localizer levelling and EKF lidar noise (found 2 Nov 2026)
+
+Localizer levelling: x/y wander of ~1.5-1.9 mm at rest correlates with accelerometer-based pitch/roll (corr up to -0.89); mechanism to be confirmed by a Recording B replay with levelling frozen. Lidar R in the EKF (5.11 mm) is ~25x the scan-to-scan noise; reason for the 5 mm floor to be checked before any change.
