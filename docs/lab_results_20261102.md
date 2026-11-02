@@ -146,7 +146,7 @@ From the journal copy `~/erdem_jackal_data/zed_journal_20261102.txt` and the bag
 
 [measured, one run each, on then off, no repeat, robot on the belt with no commands]
 
-**Does not show:** any conclusion about the 0.03-0.1 Hz wander. 63-75 s holds about 2 cycles at 0.03 Hz, and L1's own 1 s average std ranges 0.26-0.34 mm across consecutive 62.6 s stretches with no change, which covers both A/B values. The 3 ms latency difference is measured on one pair, and order and tracking state cannot be separated.
+**Does not show:** any conclusion about the 0.03-0.1 Hz wander. 63-75 s holds about 2 cycles at 0.03 Hz, and L1, a different run with tracking on, gives a 1 s average std of 0.29, 0.26, 0.34 mm in 3 consecutive 62.6 s stretches, so the run-to-run spread at this length is not known well enough to judge 0.39 against 0.26 mm. The 3 ms latency difference is measured on one pair, and order and tracking state cannot be separated.
 
 ## Summary against the earlier runs
 
