@@ -4,6 +4,7 @@ Bags, ~/erdem_jackal_data/bags/ (checksums: docs/bag_archive.md): run_20261028_1
 Source topics:
   G0   /treadmill/lidar_pose: max |x|, |y|, std, drift, latency_ms, seconds of poses, yaw noise; /treadmill/estimate: validity, x std;
        /j100_0948/platform/emergency_stop: e-stop state; platform/joint_states: wheels still
+  Drift, G0 and G1x: /treadmill/estimate (valid samples, x and y), window = from the first valid estimate (G0) or the engaged window (G1x)
   G1x  /treadmill/control_debug: errors (ex, ey, eyaw; same values as /treadmill/estimate), mode, saturation, v_cmd, w_cmd, engaged window
        (active cycles); /treadmill/lidar_pose: same errors for comparison, yaw noise; /treadmill/cmd_vel_raw, /j100_0948/cmd_vel,
        platform/cmd_vel: counts, ranges; platform/joint_states: wheels still, net travel; platform/emergency_stop, /treadmill/estop_request
@@ -62,6 +63,24 @@ def window(rows, t0, a, b):
     return [(t - t0, m) for t, m in rows if a <= t - t0 <= b]
 
 
+def drift_report(est, label):
+    """est: valid /treadmill/estimate samples of the gate window, as (t [s], msg).  Two separate quantities on the 1 s moving average:
+    drift = distance from its mean over the first 2 s of the window (BRINGUP, limit 2 mm); offset = distance from the setpoint."""
+    t = np.array([x for x, _ in est])
+    xy = 1e3 * np.array([[m.x, m.y] for _, m in est])
+    n = int(round(1.0 / np.median(np.diff(t))))
+    k = np.ones(n) / n
+    ma = np.column_stack([np.convolve(xy[:, i], k, 'valid') for i in (0, 1)])
+    tm = t[n - 1:]                     # time of the newest sample in each average
+    ref = xy[t < t[0] + 2.0].mean(axis=0)
+    drift = np.hypot(*(ma - ref).T)
+    i = int(np.argmax(drift))
+    off = np.hypot(ma[:, 0] - 1e3 * SP, ma[:, 1])
+    print(f'{label}: window {t[-1] - t[0]:.1f} s, {n}-sample 1 s MA; DRIFT peak {drift[i]:.2f} mm at +{tm[i] - t[0]:.1f} s, margin to 2 mm {2 - drift[i]:+.2f} mm, '
+          f'first-2 s mean x {ref[0]:+.2f} y {ref[1]:+.2f} mm')
+    print(f'{label}: DISTANCE FROM SETPOINT (not drift) peak of the 1 s MA {off.max():.2f} mm')
+
+
 def g1x(name):
     d, n, t0 = read(name)
     section(name, d, n, t0)
@@ -81,6 +100,7 @@ def g1x(name):
     print('-- errors, estimate [mm, deg]:')
     print(' x', stats([1e3 * (m.x - SP) for _, m in est])); print(' y', stats([1e3 * m.y for _, m in est])); print(' yaw', stats([math.degrees(m.yaw) for _, m in est]))
     print(f'estimate valid {100 * np.mean([m.valid for _, m in est]):.1f} %')
+    drift_report([(t, m) for t, m in est if m.valid], name[-3:].strip('_'))
     print(f'yaw noise, lidar std {np.degrees(np.std([m.yaw for _, m in lp])):.4f} deg; estimate yaw std {np.degrees(np.std([m.yaw for _, m in est])):.4f} deg')
     print('-- commands:')
     print(f' control_debug v {min(m.v_cmd for _, m in act):+.4f} .. {max(m.v_cmd for _, m in act):+.4f}, w {min(m.w_cmd for _, m in act):+.4f} .. {max(m.w_cmd for _, m in act):+.4f}')
@@ -128,6 +148,7 @@ def g0():
     print(' lidar x', stats([1e3 * m.x for _, m in lp])); print(' lidar y', stats([1e3 * m.y for _, m in lp])); print(' lidar yaw', stats([math.degrees(m.yaw) for _, m in lp]))
     xs = np.array([1e3 * (m.x - SP) for _, m in lp]); ys = np.array([1e3 * m.y for _, m in lp])
     print(f' |x - x0| max {np.abs(xs).max():.2f} mm, |y| max {np.abs(ys).max():.2f} mm; drift x {xs[-20:].mean() - xs[:20].mean():+.2f} y {ys[-20:].mean() - ys[:20].mean():+.2f} mm (last vs first 2 s)')
+    drift_report([(t - t0, m) for t, m in val], 'g0')
     lat = np.array([m.latency_ms for _, m in lp])
     print(f' latency_ms mean {lat.mean():.1f} p95 {np.percentile(lat, 95):.1f} max {lat.max():.1f}')
     print(' fitness', stats([m.fitness * 1e3 for _, m in lp]) if hasattr(lp[0][1], 'fitness') else '')
