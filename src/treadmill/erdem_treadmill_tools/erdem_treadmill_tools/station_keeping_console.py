@@ -11,6 +11,8 @@ belt runs (warning only: FTMS reports the console setpoint) and the estop reset 
 belt.
 Any supervisor fault (fault_* / estop) shows "!!! PULL THE SAFETY KEY !!!" in red at the start of the status line, rings
 the terminal bell once per second and prints the fault as its own line.
+The robot e-stop (platform/emergency_stop) shows as ROBOT E-STOP.  A controller command without wheel motion for > 1 s shows
+as COMMAND BUT NO WHEEL MOTION (yellow, printed once per occurrence): the wheels are not following for a reason the console cannot see.
 """
 import atexit
 import math
@@ -26,14 +28,15 @@ import tty
 import rclpy
 from nav_msgs.msg import Odometry
 from rclpy.node import Node
-from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
+from rclpy.qos import DurabilityPolicy, qos_profile_sensor_data, QoSProfile, ReliabilityPolicy
 from sensor_msgs.msg import PointCloud2
-from std_msgs.msg import String
+from std_msgs.msg import Bool, String
 from std_srvs.srv import SetBool, Trigger
 
-from erdem_treadmill_msgs.msg import TreadmillEstimate, TreadmillState
+from erdem_treadmill_msgs.msg import ControlDebug, TreadmillEstimate, TreadmillState
 from erdem_treadmill_tools.console_logic import (
-    alarm_text, capture_refusal, capture_warning, estop_reset_refusal, invalid_reason, PUSH_TIME, PUSHES, parse_mode, push_wrench, status_line)
+    alarm_text, capture_refusal, capture_warning, estop_reset_refusal, estop_text, ESTIMATE_STALE, invalid_reason, no_motion_text, NoMotionFlag,
+    PUSH_TIME, PUSHES, parse_mode, push_wrench, status_line)
 
 HELP = ('e engage  d disengage  r reference+estimator reset  x reset estop  q quit | sim only: i/k push +x/-x  '
         'j/l push +y/-y  u/o yaw kick +/-')
@@ -63,6 +66,10 @@ class Console(Node):
         self.gz_tried = False
         self.t_start = self.now_s()
         self.peak_y = self.peak_yaw = 0.0
+        self.platform_estop = None
+        self.v_cmd, self.v_cmd_t = None, None
+        self.no_motion = NoMotionFlag()
+        self.no_motion_on = False
         self.create_subscription(TreadmillEstimate, '/treadmill/estimate', self.on_est, 10)
         self.create_subscription(TreadmillState, '/treadmill/state', lambda m: setattr(self, 'state', m), 10)
         self.create_subscription(PointCloud2, '/treadmill/reference_cloud',
@@ -73,6 +80,9 @@ class Console(Node):
         self.create_subscription(String, '/treadmill/controller/status', self.on_mode, LATCHED)
         self.create_subscription(Odometry, f'/{ns}/platform/odom/filtered',
                                  lambda m: setattr(self, 'robot_speed', m.twist.twist.linear.x), 10)
+        # best effort: that is how the platform publishes it
+        self.create_subscription(Bool, f'/{ns}/platform/emergency_stop', self.on_platform_estop, qos_profile_sensor_data)
+        self.create_subscription(ControlDebug, '/treadmill/control_debug', self.on_debug, 10)
         self.engage = self.create_client(SetBool, '/treadmill/controller/engage')
         self.capture = self.create_client(Trigger, '/lidar_localizer/capture_reference')
         self.ekf_reset = self.create_client(Trigger, '/treadmill_ekf/reset')
@@ -104,6 +114,26 @@ class Console(Node):
         if alarm_text(m.data) and m.data != self.sup:
             self.say(alarm_text(m.data))
         self.sup = m.data
+
+    def on_platform_estop(self, m):
+        if m.data != bool(self.platform_estop):
+            self.say(estop_text(m.data, self.mode == 'engaged'))
+        self.platform_estop = m.data
+
+    def on_debug(self, m):
+        self.v_cmd, self.v_cmd_t = m.v_cmd, self.now_s()
+
+    def tick_no_motion(self):
+        now = self.now_s()
+        v_cmd = self.v_cmd if self.v_cmd_t is not None and now - self.v_cmd_t < ESTIMATE_STALE else None
+        v_wheel = self.est.v_wheel if self.est_t is not None and now - self.est_t < ESTIMATE_STALE else None
+        on = self.no_motion.update(now, v_cmd, v_wheel)
+        if on and not self.no_motion_on:
+            self.say(no_motion_text(v_cmd))
+        self.no_motion_on = on
+
+    def flags(self):
+        return (['ROBOT E-STOP'] if self.platform_estop else []) + ([no_motion_text(self.v_cmd)] if self.no_motion_on else [])
 
     def alarm(self):
         return alarm_text(self.sup)
@@ -208,7 +238,7 @@ class Console(Node):
         if self.message and self.now_s() - self.message_t > 15.0 and not self.pending:
             self.message = ''
         return status_line(self.mode, self.est, self.valid_reason(), self.setpoint, self.sup, self.message,
-                           shutil.get_terminal_size().columns, (self.peak_y, self.peak_yaw))
+                           shutil.get_terminal_size().columns, (self.peak_y, self.peak_yaw), self.flags())
 
 
 def main():
@@ -232,6 +262,7 @@ def main():
             rclpy.spin_once(node, timeout_sec=0.05)
             node.poll()
             node.tick_push()
+            node.tick_no_motion()
             if select.select([fd], [], [], 0)[0]:
                 keys = os.read(fd, 32).decode(errors='ignore')
                 if 'q' in keys:
@@ -246,6 +277,8 @@ def main():
                 line = '\x1b[1;37;41m' + line + '\x1b[0m'
                 if time.monotonic() - last_bell > 1.0:
                     line, last_bell = '\a' + line, time.monotonic()
+            elif node.no_motion_on:
+                line = '\x1b[1;30;43m' + line + '\x1b[0m'
             sys.stdout.write('\r\x1b[K' + line)
             sys.stdout.flush()
     except KeyboardInterrupt:

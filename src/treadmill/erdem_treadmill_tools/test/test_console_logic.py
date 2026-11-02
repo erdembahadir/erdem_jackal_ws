@@ -1,7 +1,7 @@
 from types import SimpleNamespace
 
-from erdem_treadmill_tools.console_logic import (alarm_text, capture_refusal, capture_warning, estop_reset_refusal, invalid_reason, parse_mode,
-                                                 push_wrench, status_line)
+from erdem_treadmill_tools.console_logic import (alarm_text, capture_refusal, capture_warning, estop_reset_refusal, estop_text, invalid_reason,
+                                                 no_motion_text, NoMotionFlag, parse_mode, push_wrench, status_line)
 
 
 def est(valid=True, lidar_age=0.0, x=0.031, y=0.001, yaw=0.0, vb=0.5):
@@ -71,3 +71,34 @@ def test_estop_reset_refused_while_walking_on_a_running_belt():
     assert estop_reset_refusal('fault_walk', 0.0) == ''            # belt stopped (FTMS)
     assert estop_reset_refusal('fault_stopped', 0.3) == ''
     assert estop_reset_refusal('estop', 0.3) == ''
+
+
+def test_no_motion_flag_only_after_one_second():
+    f = NoMotionFlag()
+    assert not f.update(0.0, 0.19, 0.0)
+    assert not f.update(1.0, 0.19, 0.0)
+    assert f.update(1.01, 0.19, 0.0)
+    assert 'NO WHEEL MOTION' in no_motion_text(0.19) and '+0.19' in no_motion_text(0.19)
+
+
+def test_no_motion_flag_negative_command():
+    f = NoMotionFlag()
+    f.update(0.0, -0.1, 0.0)
+    assert f.update(1.5, -0.1, 0.0)
+
+
+def test_no_motion_flag_clears_on_motion_zero_command_or_no_data():
+    for args in ((0.19, 0.1), (0.01, 0.0), (None, 0.0), (0.19, None)):
+        f = NoMotionFlag()
+        f.update(0.0, 0.19, 0.0)
+        assert not f.update(2.0, *args), args      # cleared
+        assert not f.update(2.1, 0.19, 0.0), args  # the second counts again from here
+        assert not f.update(3.1, 0.19, 0.0), args
+        assert f.update(3.2, 0.19, 0.0), args
+
+
+def test_estop_text_and_flags_in_status_line():
+    assert 'frozen' in estop_text(True, True) and 'refused' in estop_text(True, False)
+    assert 'bumpless' in estop_text(False, True) and estop_text(False, False) == 'robot e-stop released'
+    s = status_line('engaged', est(), '', (0.03, 0, 0), 'normal', '', flags=('ROBOT E-STOP',))
+    assert s.startswith('ROBOT E-STOP | ENGAGED')

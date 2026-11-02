@@ -1,4 +1,5 @@
-// Engage gate of the controller: engage is refused unless the estimate is valid and the robot is inside the safe zone.
+// Engage gate of the controller: engage is refused unless the robot's e-stop is known to be off, the estimate is valid and the
+// robot is inside the safe zone.  EstopGate: what the controller does each engaged cycle with the robot's e-stop.
 #pragma once
 
 #include <cmath>
@@ -11,6 +12,8 @@ namespace erdem_treadmill_control
 struct EngageInput
 {
   bool estimate_valid = false;   // fresh (< max age) and flagged valid
+  bool estop_known = true;       // false: the e-stop topic is monitored but no message has arrived yet
+  bool estop_active = false;     // robot e-stop (platform/emergency_stop): twist_mux locked, motors off
   double ex = 0.0, ey = 0.0, eyaw = 0.0;   // pose minus setpoint [m, m, rad]
   std::string supervisor;        // "", "normal", "hold", "estop", "monitor", "fault_walk|ramp|stopped|teleop"
 };
@@ -24,6 +27,8 @@ struct EngageLimits
 inline std::string engage_refusal(const EngageInput & in, const EngageLimits & lim)
 {
   char buf[160];
+  if (!in.estop_known) return "robot e-stop state unknown (no message on platform/emergency_stop yet)";
+  if (in.estop_active) return "robot e-stop is active (platform/emergency_stop is true): release it, then engage again";
   if (!in.estimate_valid) return "estimate not valid";
   if (in.supervisor == "estop") return "supervisor estop active (reset it first)";
   if (in.supervisor.rfind("fault", 0) == 0) return "supervisor fault (" + in.supervisor + ", reset it first)";
@@ -43,5 +48,32 @@ inline std::string engage_refusal(const EngageInput & in, const EngageLimits & l
   }
   return "";
 }
+
+enum class EstopAction
+{
+  RUN,        // normal control cycle
+  HOLD_ZERO,  // e-stop active: integrators frozen, command zero
+  RESTART     // first cycle after the release: integrators reset, bumpless re-entry, then a normal cycle
+};
+
+class EstopGate
+{
+public:
+  EstopAction update(bool estop_active)
+  {
+    if (estop_active) {
+      held_ = true;
+      return EstopAction::HOLD_ZERO;
+    }
+    if (held_) {
+      held_ = false;
+      return EstopAction::RESTART;
+    }
+    return EstopAction::RUN;
+  }
+
+private:
+  bool held_ = false;
+};
 
 }  // namespace erdem_treadmill_control

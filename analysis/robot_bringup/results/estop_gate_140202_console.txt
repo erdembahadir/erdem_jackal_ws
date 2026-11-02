@@ -1,0 +1,13 @@
+14:02:31 robot e-stop ACTIVE: engage is refused until it is released
+14:02:32 engage ...
+14:02:32 engage refused: robot e-stop is active (platform/emergency_stop is true): release it, then engage again
+14:02:32 engage refused: robot e-stop is active (platform/emergency_stop is true): release it, then engage again
+14:02:34 robot e-stop released
+14:02:35 engage ...
+14:02:35 engaged
+14:02:39 robot e-stop ACTIVE: integrators frozen, command held at zero
+14:02:44 robot e-stop released: bumpless restart, integrators reset
+14:03:12 robot e-stop ACTIVE: integrators frozen, command held at zero
+14:03:13 robot e-stop released: bumpless restart, integrators reset
+14:03:30 disengage ...
+14:03:30 disengaged

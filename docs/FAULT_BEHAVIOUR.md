@@ -42,6 +42,7 @@ estimate had stopped the robot on the running belt, and the walk had held the he
   The alarm starts when the fault latches: immediately for a limit fault, after `hold_time` (0.5 s) for an estimate or controller
   fault. `hold` is shown in the status line but is not an alarm.
 * While disengaged (monitor) a limit only latches the estop with a zero command, as before. The robot is then not under our control.
+* Robot e-stop (`platform/emergency_stop`, mux locked), not a supervisor fault: engage refused; while engaged the controller holds zero with its integrators frozen, the supervisor output is zero in every state including the fault phases (their timers keep running), and after the release control restarts from the wheel speed with the integrators reset (lab_results_20261028.md section 10).
 * `/treadmill/estop_request` is still published. Nothing on the real robot acts on it; the sim belt stops on it.
 * `fault_mode: stop` (default, control.yaml) is the old behaviour (hold, then zero). The sim evaluations use it.
 

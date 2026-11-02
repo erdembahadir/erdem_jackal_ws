@@ -1,0 +1,7 @@
+14:04:05 engage ...
+14:04:05 engaged
+14:04:09 robot e-stop ACTIVE: integrators frozen, command held at zero
+14:04:11 COMMAND BUT NO WHEEL MOTION (v_cmd +0.10 m/s)
+14:04:13 robot e-stop released: bumpless restart, integrators reset
+14:04:29 disengage ...
+14:04:29 disengaged

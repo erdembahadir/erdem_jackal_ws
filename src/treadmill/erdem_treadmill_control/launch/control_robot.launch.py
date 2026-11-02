@@ -29,11 +29,12 @@ def launch_setup(context):
     ctrl = dict(common, controller='pid', engage_on_start=False, teleop_topics=teleop)
     sup = dict(common, robot_ns=ns, teleop_topics=teleop, imu_topic=f'/{ns}/sensors/imu_0/data')
     remap = [('/treadmill/estop_request', arg('estop_request_topic'))]
+    estop = {'platform_estop_topic': f'/{ns}/platform/emergency_stop' if arg('estop_gate').lower() == 'true' else ''}
     return [
         Node(package='erdem_treadmill_control', executable='controller_node', name='controller_node',
-             parameters=cfgs + [ctrl], output='screen'),
+             parameters=cfgs + [ctrl, estop], output='screen'),
         Node(package='erdem_treadmill_control', executable='safety_supervisor', name='safety_supervisor',
-             parameters=cfgs + [sup], remappings=remap, output='screen'),
+             parameters=cfgs + [sup, estop], remappings=remap, output='screen'),
     ]
 
 
@@ -44,5 +45,8 @@ def generate_launch_description():
         DeclareLaunchArgument('estop_request_topic', default_value='/treadmill/estop_request',
                               description='sim validation: point it elsewhere so the simulated belt keeps running like the real '
                                           'one (nothing on the robot can stop the real belt)'),
+        DeclareLaunchArgument('estop_gate', default_value='true', choices=['true', 'false'],
+                              description='false only for the sim before/after comparison (analysis/robot_bringup/validate_estop.py): '
+                                          'the controller and the supervisor ignore the robot e-stop'),
         OpaqueFunction(function=launch_setup),
     ])

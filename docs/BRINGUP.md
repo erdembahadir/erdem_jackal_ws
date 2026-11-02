@@ -25,6 +25,17 @@ Hood (console) distance still to be measured: the supervisor assumes the hood at
 or, in an abort, the safety key (~-0.44 m/s^2). Sim calibration values: accel 0.10, console decrease ~2, console stop 0.14,
 key ~0.44 m/s^2 (treadmill.yaml comment; sim still 0.5 symmetric).
 
+**Belt speed limit: never exceed 1.8 km/h on the console until `v_max` is raised (FTMS reads up to 11 % low).** The console value is
+not the belt speed (lab_results_20261028.md section 5): 1.8 km/h can really be ~0.56 m/s. On 28 Oct "2.7 km/h" was really 0.79 m/s, above
+`v_max` 0.7: the command saturated and the x error reached -212 mm.
+
+**Robot e-stop (`/j100_0948/platform/emergency_stop`).** Console `e` is refused while it is active or before its state is known; the
+console shows `ROBOT E-STOP` and prints the reason. Pressed while engaged: integrators frozen, command held at zero; the wheels stop, so
+on a running belt the robot is carried back. After the release the controller restarts by itself: integrators reset, output from the
+current wheel speed. The topic comes at ~1 Hz, so the controller can see a change up to ~1 s late. Console `COMMAND BUT NO WHEEL MOTION`
+(yellow): the controller has commanded > 0.05 m/s for > 1 s with the wheels still, so something other than the e-stop is stopping them
+(`platform/safety_stop`, motors, a stall): treat it as an abort. Active on the robot only after the next P1 sync.
+
 **KEY timing (fault walk 1.5 s, FAULT_BEHAVIOUR.md envelope):** with the key at ~0.44 m/s^2, any pull 0.5-2 s after the alarm
 keeps the robot on the belt at every speed up to 0.5 m/s. Pull on the alarm without hesitating, but not before it. A pull later than
 ~2 s at 0.5 m/s (~2.5 s at 0.3) lets the belt carry the robot off the rear: **a slack tether from the robot to the treadmill

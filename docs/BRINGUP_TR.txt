@@ -27,6 +27,17 @@ ROBOT BANTTAYKEN HIZ AZALTMA TUŞUNA ASLA BASMA. Bant yalnızca konsolun STOP tu
 anahtarıyla (~-0.44 m/s^2) indirilir. Simülasyon kalibrasyonu için: ivmelenme 0.10, konsol azaltma ~2, konsol stop 0.14,
 anahtar ~0.44 m/s^2 (treadmill.yaml yorumu; simülasyon hâlâ simetrik 0.5).
 
+BANT HIZ SINIRI: v_max YÜKSELTİLENE KADAR KONSOLDA ASLA 1.8 km/h'Yİ GEÇME (FTMS %11'e kadar düşük okur). Konsol değeri bant hızı
+değildir (lab_results_20261028.md bölüm 5): 1.8 km/h gerçekte ~0.56 m/s olabilir. 28 Ekim'de "2.7 km/h" gerçekte 0.79 m/s idi, v_max 0.7'nin
+üstünde: komut doyuma gitti, x hatası -212 mm'ye ulaştı.
+
+ROBOT E-STOP'U (/j100_0948/platform/emergency_stop). E-stop etkinken ya da durumu henüz bilinmiyorken konsolda "e" reddedilir; konsol
+"ROBOT E-STOP" gösterir ve nedeni yazar. Bağlıyken (engaged) basılırsa: integratörler dondurulur, komut sıfırda tutulur; tekerlekler durur,
+yani dönen bantta robot geriye taşınır. Bırakılınca kontrolcü kendiliğinden yeniden başlar: integratörler sıfırlanır, çıkış mevcut
+tekerlek hızından başlar. Konu ~1 Hz ile gelir, kontrolcü değişikliği ~1 s'ye kadar geç görebilir. Konsolda "COMMAND BUT NO WHEEL MOTION"
+(sarı): kontrolcü > 1 s boyunca > 0.05 m/s komut veriyor ama tekerlekler dönmüyor, yani e-stop dışında bir şey durduruyor
+(platform/safety_stop, motorlar, sıkışma): İPTAL say. Robotta ancak bir sonraki P1 eşitlemesinden sonra etkin olur.
+
 ANAHTAR ZAMANLAMASI (arıza yürüyüşü 1.5 s, FAULT_BEHAVIOUR.md zarfı): anahtar ~0.44 m/s^2 iken alarmdan 0.5-2 s sonraki
 her çekiş robotu 0.5 m/s'ye kadar her hızda bantta tutar. Alarmda tereddütsüz çek ama alarmdan önce çekme. 0.5 m/s'de ~2 s'den
 (0.3'te ~2.5 s'den) geç çekiş robotu arkadan düşürür: bant dönerken her kapıda robottan koşu bandı tutamağına GEVŞEK BİR

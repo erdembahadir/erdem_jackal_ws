@@ -22,9 +22,9 @@ NODES = [  # (package, executable, node name, config)
 ROBOT_CONFIG = {'estimator.yaml': 'estimator_robot.yaml', 'control.yaml': 'control_robot.yaml'}
 TELEOP = '["/j100_0948/joy_teleop/cmd_vel","/j100_0948/twist_marker_server/cmd_vel","/j100_0948/rc_teleop/cmd_vel"]'
 ROBOT_ARGS = {  # as control_robot.launch.py / estimator_robot.launch.py set them
-    'controller_node': ['-p', f'teleop_topics:={TELEOP}'],
+    'controller_node': ['-p', f'teleop_topics:={TELEOP}', '-p', 'platform_estop_topic:=/j100_0948/platform/emergency_stop'],
     'safety_supervisor': ['-p', f'teleop_topics:={TELEOP}', '-p', 'imu_topic:=/j100_0948/sensors/imu_0/data',
-                          '-p', 'robot_ns:=j100_0948'],
+                          '-p', 'robot_ns:=j100_0948', '-p', 'platform_estop_topic:=/j100_0948/platform/emergency_stop'],
     'lidar_localizer': ['-p', 'robot_ns:=j100_0948'],
     'treadmill_ekf': ['-p', 'robot_ns:=j100_0948'],
 }

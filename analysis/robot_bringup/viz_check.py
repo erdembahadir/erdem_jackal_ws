@@ -9,7 +9,8 @@ import argparse, os, signal, subprocess, sys, time
 import numpy as np
 import rclpy
 from rclpy.parameter import Parameter
-from std_msgs.msg import Float64
+from rclpy.qos import qos_profile_sensor_data
+from std_msgs.msg import Bool, Float64
 from std_srvs.srv import SetBool
 from sensor_msgs.msg import PointCloud2
 from tf2_msgs.msg import TFMessage
@@ -62,9 +63,15 @@ try:
     st = {'est': None, 'lat': []}
     n.create_subscription(TreadmillEstimate, '/treadmill/estimate', lambda m: st.__setitem__('est', m), 10)
     n.create_subscription(LidarPose, '/treadmill/lidar_pose', lambda m: st['lat'].append(m.latency_ms), 50)
+    # the sim has no platform e-stop publisher: released, 1 Hz best effort as the robot (engage needs its state)
+    estop = n.create_publisher(Bool, '/j100_0000/platform/emergency_stop', qos_profile_sensor_data)
+    estop_t = [0.0]
     def spin(s):
         end = time.time() + s
         while time.time() < end:
+            if time.time() - estop_t[0] >= 1.0:
+                estop.publish(Bool(data=False))
+                estop_t[0] = time.time()
             rclpy.spin_once(n, timeout_sec=0.02)
     sim_now = lambda: n.get_clock().now().nanoseconds * 1e-9
     end = time.time() + 120

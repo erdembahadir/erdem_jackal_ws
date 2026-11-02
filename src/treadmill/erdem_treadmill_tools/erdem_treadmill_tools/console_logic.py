@@ -4,6 +4,9 @@ import math
 BELT_RUNNING = 0.01      # [m/s] belt speed or target above this = running
 ROBOT_MOVING = 0.03      # [m/s] robot speed above this = moving
 ESTIMATE_STALE = 1.0     # [s] no estimate message for this long = the estimator is not running
+CMD_NONZERO = 0.05       # [m/s] controller command above this = the wheels should turn (smaller ones may not overcome friction)
+WHEEL_STILL = 0.03       # [m/s] wheel speed below this = not moving (3 sigma of the sim wheel noise)
+NO_MOTION_TIME = 1.0     # [s] command without wheel motion for this long is flagged
 
 
 def invalid_reason(ref_points, est, est_age, last_reject=''):
@@ -47,6 +50,32 @@ def alarm_text(sup):
     return ''
 
 
+class NoMotionFlag:
+    """Controller commands velocity but the wheels do not move (mux locked, motors off, stalled).  None = no data, no flag."""
+
+    def __init__(self):
+        self.since = None
+
+    def update(self, t, v_cmd, v_wheel):
+        if v_cmd is None or v_wheel is None or abs(v_cmd) < CMD_NONZERO or abs(v_wheel) >= WHEEL_STILL:
+            self.since = None
+            return False
+        if self.since is None:
+            self.since = t
+        return t - self.since > NO_MOTION_TIME
+
+
+def no_motion_text(v_cmd):
+    return f'COMMAND BUT NO WHEEL MOTION (v_cmd {v_cmd:+.2f} m/s)'
+
+
+def estop_text(active, engaged):
+    """Line printed when the robot e-stop changes."""
+    if active:
+        return 'robot e-stop ACTIVE: ' + ('integrators frozen, command held at zero' if engaged else 'engage is refused until it is released')
+    return 'robot e-stop released' + (': bumpless restart, integrators reset' if engaged else '')
+
+
 def estop_reset_refusal(sup, belt_speed):
     """The reset ends the fault phase: refused while the robot still tracks / walks / ramps on a belt not known to be stopped."""
     if sup in ('fault_track', 'fault_walk', 'fault_ramp') and (belt_speed is None or belt_speed > BELT_RUNNING):
@@ -86,8 +115,8 @@ def push_wrench(key):
     return f'{name}: {amount} for {PUSH_TIME} s', fx, fy, tz
 
 
-def status_line(mode, est, valid_reason, setpoint, sup, message, width=0, peaks=None):
-    """One status line.  est: TreadmillEstimate or None.  peaks: (|y| mm, |yaw| deg) since the last push."""
+def status_line(mode, est, valid_reason, setpoint, sup, message, width=0, peaks=None, flags=()):
+    """One status line.  est: TreadmillEstimate or None.  peaks: (|y| mm, |yaw| deg) since the last push.  flags: shown up front."""
     if est is None:
         pose = 'x --- y --- yaw --- vb ---'
     else:
@@ -96,7 +125,7 @@ def status_line(mode, est, valid_reason, setpoint, sup, message, width=0, peaks=
         if peaks is not None:
             pose += f' | peak y {peaks[0]:.1f}mm yaw {peaks[1]:.1f}deg'
     alarm = alarm_text(sup)
-    parts = ([alarm] if alarm else []) + [mode.upper(), pose, 'est OK' if not valid_reason else 'est INVALID: ' + valid_reason, f'sup {sup or "?"}']
+    parts = ([alarm] if alarm else []) + list(flags) + [mode.upper(), pose, 'est OK' if not valid_reason else 'est INVALID: ' + valid_reason, f'sup {sup or "?"}']
     if message:
         parts.append('>> ' + message)
     line = ' | '.join(parts)

@@ -5,6 +5,7 @@
 
 #include <cmath>
 #include <geometry_msgs/msg/twist_stamped.hpp>
+#include <std_msgs/msg/bool.hpp>
 #include <std_msgs/msg/string.hpp>
 #include <pluginlib/class_loader.hpp>
 #include <rclcpp/rclcpp.hpp>
@@ -24,6 +25,8 @@ using erdem_treadmill_control::ControllerBase;
 using erdem_treadmill_control::CycleClock;
 using erdem_treadmill_control::EngageInput;
 using erdem_treadmill_control::EngageLimits;
+using erdem_treadmill_control::EstopAction;
+using erdem_treadmill_control::EstopGate;
 namespace msgs = erdem_treadmill_msgs;
 
 class ControllerNode : public rclcpp::Node
@@ -58,6 +61,9 @@ public:
     engage_lim_.max_eyaw = declare_parameter("engage.max_eyaw", 0.35);
     const bool engage_on_start = declare_parameter("engage_on_start", false);
     const auto teleop_topics = declare_parameter<std::vector<std::string>>("teleop_topics", std::vector<std::string>{});
+    // robot e-stop (twist_mux lock, motors off); "" = not monitored.  Engage is refused while it is true (or never heard); it
+    // going true while engaged: integrators frozen, command zero, bumpless restart on the release
+    const auto estop_topic = declare_parameter<std::string>("platform_estop_topic", "");
 
     plugins_["pid"] = "erdem_treadmill_control::PidController";
     plugins_["ff_only"] = "erdem_treadmill_control::FeedforwardController";
@@ -72,6 +78,17 @@ public:
         std::lock_guard<std::mutex> l(mtx_);
         sup_state_ = m->data;
       });
+    if (!estop_topic.empty()) {
+      estop_monitored_ = true;
+      // the platform publishes it best effort: a reliable subscription would never receive it
+      sub_estop_ = create_subscription<std_msgs::msg::Bool>(
+        estop_topic, rclcpp::SensorDataQoS(), [this](std_msgs::msg::Bool::ConstSharedPtr m) {
+          std::lock_guard<std::mutex> l(mtx_);
+          if (m->data != estop_active_) RCLCPP_WARN(get_logger(), "robot e-stop %s", m->data ? "ACTIVE" : "released");
+          estop_active_ = m->data;
+          estop_heard_ = true;
+        });
+    }
     pub_cmd_ = create_publisher<geometry_msgs::msg::TwistStamped>("/treadmill/cmd_vel_raw", 10);
     pub_mode_ = create_publisher<std_msgs::msg::String>("/treadmill/controller/status", rclcpp::QoS(1).transient_local());
     srv_engage_ = create_service<std_srvs::srv::SetBool>(
@@ -217,6 +234,8 @@ private:
     in.ey = est_.y - sp_y_;
     in.eyaw = std::remainder(est_.yaw - sp_yaw_, 2 * M_PI);
     in.supervisor = sup_state_;
+    in.estop_known = !estop_monitored_ || estop_heard_;
+    in.estop_active = estop_active_;
     return erdem_treadmill_control::engage_refusal(in, engage_lim_);
   }
 
@@ -307,10 +326,11 @@ private:
     }
     // dt <= 0 (same clock instant, or the clock stepped back): skip the cycle; the last time is updated by tick()
     if (!run) return;
-    bool engaged;
+    bool engaged, estop;
     {
       std::lock_guard<std::mutex> l(mtx_);
       engaged = engaged_;
+      estop = estop_active_;
     }
     if (!engaged) {
       d.mode = "disengaged";
@@ -327,6 +347,30 @@ private:
     const bool h_bumpless = get_parameter("hardening.bumpless").as_bool();
     d.supervisor = sup;
     d.jump_count = jumps;
+    const EstopAction gate = estop_gate_.update(estop);
+    if (gate == EstopAction::HOLD_ZERO) {
+      // mux locked: the wheels cannot follow, so nothing integrates.  A zero command, not silence: silence would trip the watchdog.
+      for (auto & kv : controllers_) kv.second->notify_hold();
+      was_hold_ = true;
+      geometry_msgs::msg::TwistStamped cmd;
+      cmd.header.stamp = t;
+      cmd.header.frame_id = "base_link";
+      pub_cmd_->publish(cmd);
+      d.mode = "platform_estop";
+      d.freeze = true;
+      d.ex = e.x - sx; d.ey = e.y - sy; d.eyaw = std::remainder(e.yaw - syaw, 2 * M_PI);
+      d.v_b_hat = e.belt_speed;
+      d.i_x = i_x_; d.i_y = i_y_;      // the frozen values, as of the last control cycle
+      pub_dbg_->publish(d);
+      return;
+    }
+    if (gate == EstopAction::RESTART) {
+      std::lock_guard<std::mutex> l(mtx_);
+      for (auto & kv : controllers_) kv.second->reset();
+      i_x_ = i_y_ = 0.0;
+      was_hold_ = true;                // rate-limited feedback from zero; the supervisor restarts from the wheel speed
+      RCLCPP_WARN(get_logger(), "robot e-stop released: integrators reset, bumpless restart");
+    }
     if (!d.valid) {
       d.mode = "invalid";
       for (auto & kv : controllers_) kv.second->notify_hold();
@@ -373,6 +417,7 @@ private:
     d.ff = o.ff; d.p_x = o.p_x; d.i_x = o.i_x; d.d_x = o.d_x;
     d.p_yaw = o.p_yaw; d.p_y = o.p_y; d.i_y = o.i_y;
     d.sat_v = o.sat_v; d.sat_w = o.sat_w;
+    i_x_ = o.i_x; i_y_ = o.i_y;
     pub_dbg_->publish(d);
   }
 
@@ -392,6 +437,10 @@ private:
   rclcpp::Subscription<std_msgs::msg::String>::SharedPtr sub_status_;
   EngageLimits engage_lim_;
   bool engaged_ = false;
+  bool estop_monitored_ = false, estop_heard_ = false, estop_active_ = false;
+  EstopGate estop_gate_;
+  double i_x_ = 0.0, i_y_ = 0.0;     // integrator values of the last control cycle
+  rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr sub_estop_;
   std::string refusal_;
   rclcpp::Publisher<std_msgs::msg::String>::SharedPtr pub_mode_;
   rclcpp::Service<std_srvs::srv::SetBool>::SharedPtr srv_engage_;

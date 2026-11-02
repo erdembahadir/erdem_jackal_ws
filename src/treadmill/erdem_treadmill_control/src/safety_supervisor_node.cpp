@@ -12,6 +12,8 @@
 //     yaw + gyro), fault_walk_time after the fault started, then fault_ramp to zero at fault_ramp_decel.  A valid estimate during
 //     the walk / ramp returns to fault_track.
 // Teleop (fault_teleop: zero from then on) or the reset service ends any fault phase (docs/FAULT_BEHAVIOUR.md).
+// Robot e-stop (platform_estop_topic, twist_mux locked): the output is zero in every state, and on the release it restarts from the
+// current wheel speed.
 #include <chrono>
 #include <cmath>
 #include <mutex>
@@ -74,7 +76,20 @@ public:
     fb_v_sched_ = declare_parameter("fallback.v_min_sched", 0.15);            // [m/s]   below: heading only (y not controllable)
     const auto imu_topic = declare_parameter<std::string>("imu_topic", "");   // platform gyro (walk mode heading hold)
     const auto teleop_topics = declare_parameter<std::vector<std::string>>("teleop_topics", std::vector<std::string>{});
+    const auto estop_topic = declare_parameter<std::string>("platform_estop_topic", "");   // "" = not monitored
     subscribe(topic);
+    if (!estop_topic.empty()) {
+      // the platform publishes it best effort: a reliable subscription would never receive it
+      sub_platform_estop_ = create_subscription<std_msgs::msg::Bool>(
+        estop_topic, rclcpp::SensorDataQoS(), [this](std_msgs::msg::Bool::ConstSharedPtr m) {
+          std::lock_guard<std::mutex> l(mtx_);
+          if (platform_estop_ && !m->data) {   // released: the acceleration limit starts from what the wheels do now
+            out_v_ = est_ok_locked(now()) ? std::min(std::max(est_.v_wheel, v_min_), v_max_) : 0.0;
+            out_w_ = 0.0;
+          }
+          platform_estop_ = m->data;
+        });
+    }
     if (!imu_topic.empty()) {
       sub_imu_ = create_subscription<sensor_msgs::msg::Imu>(
         imu_topic, rclcpp::SensorDataQoS(), [this](sensor_msgs::msg::Imu::ConstSharedPtr m) {
@@ -368,6 +383,7 @@ private:
     w = std::min(std::max(w, -w_max_), w_max_);
     out_v_ = limit_accel(out_v_, v, a_max_, dt);   // acceleration limit (no movement when dt <= 0)
     out_w_ = w;
+    if (platform_estop_) out_v_ = out_w_ = 0.0;
     geometry_msgs::msg::TwistStamped o;
     o.header.stamp = t;
     o.header.frame_id = "base_link";
@@ -462,6 +478,7 @@ private:
     }
     out_v_ = limit_accel(out_v_, v, a, dt);
     out_w_ = w;
+    if (platform_estop_) out_v_ = out_w_ = 0.0;
     geometry_msgs::msg::TwistStamped o;
     o.header.stamp = t;
     o.header.frame_id = "base_link";
@@ -479,6 +496,8 @@ private:
   }
 
   std::string ns_;
+  bool platform_estop_ = false;
+  rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr sub_platform_estop_;
   bool walk_mode_ = false, faulted_ = false, tracking_ = false, teleop_took_over_ = false, have_gyro_ = false;
   double fault_walk_time_ = 3.0, fault_ramp_decel_ = 0.5, heading_kp_ = 1.0, belt_stop_speed_ = 0.05, belt_stop_time_ = 1.0;
   double sp_x_ = 0.03, sp_y_ = 0.0, sp_yaw_ = 0.0, fb_kp_x_ = 1.0, fb_wn_ = 1.0, fb_zeta_ = 0.8, fb_v_sched_ = 0.15;

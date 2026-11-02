@@ -109,6 +109,9 @@ Gains and structure are unchanged; only what the controller does around a lost o
   `pid.reentry_rate_w` 0.3 rad/s^2. The limiter starts from zero, because during a hold the wheels follow only the held
   feed-forward `v_b` (no feedback is applied). The feed-forward itself is never rate-limited. A 30 mm jump (u = 0.045 m/s)
   is thus applied over about 0.45 s instead of one 20 ms cycle.
+* **Robot e-stop** (`platform_estop_topic`, set by `control_robot.launch.py`; "" = not monitored, as in the sim's `control.launch.py`). Engage is refused
+  while it is true or never heard. True while engaged: no control cycle (integrators frozen), zero command, `control_debug.mode` `platform_estop`, supervisor
+  output zero. Release: integrators reset, bumpless re-entry, supervisor output from the current wheel speed. Subscribed best effort, as the platform publishes it.
 * **Causes are logged.** The supervisor logs each hold and estop with its cause and publishes
   `/treadmill/supervisor_event` (`"<hold|resume|estop>,<cause>"`): `lidar_outage` (estimate invalid or stale),
   `watchdog` (estimate fine, controller silent), `lateral_limit`, `longitudinal_limit`; an estop that follows a hold is

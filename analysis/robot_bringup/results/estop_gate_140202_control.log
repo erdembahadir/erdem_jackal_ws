@@ -1,0 +1,29 @@
+[INFO] [launch]: All log files can be found below /home/erdem/.ros/log/2026-11-02-14-02-23-585387-erdem-14977
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [controller_node-1]: process started with pid [14986]
+[INFO] [safety_supervisor-2]: process started with pid [14987]
+[controller_node-1] [INFO] [1793617343.727297630] [controller_node]: controller_node: pid, input /treadmill/estimate, setpoint (0.030, 0.000, 0.000)
+[safety_supervisor-2] [WARN] [1793617344.413682494] [safety_supervisor]: clock jumped forward by 11.752 s: held data is stale
+[controller_node-1] [WARN] [1793617346.354112136] [controller_node]: clock jumped forward by 13.020 s: treated as an estimate outage
+[controller_node-1] [WARN] [1793617351.200066829] [controller_node]: robot e-stop ACTIVE
+[controller_node-1] [WARN] [1793617352.703077784] [controller_node]: engage refused: robot e-stop is active (platform/emergency_stop is true): release it, then engage again
+[controller_node-1] [WARN] [1793617354.217331899] [controller_node]: robot e-stop released
+[controller_node-1] [INFO] [1793617355.720468666] [controller_node]: engaged
+[safety_supervisor-2] [INFO] [1793617355.778867112] [safety_supervisor]: supervisor active
+[controller_node-1] [WARN] [1793617359.725116964] [controller_node]: robot e-stop ACTIVE
+[controller_node-1] [WARN] [1793617364.301962290] [controller_node]: robot e-stop released
+[controller_node-1] [WARN] [1793617364.304399962] [controller_node]: robot e-stop released: integrators reset, bumpless restart
+[controller_node-1] [WARN] [1793617392.564021109] [controller_node]: robot e-stop ACTIVE
+[controller_node-1] [INFO] [1793617393.505208094] [controller_node]: estimate jump 26.1 mm / 0.01 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [WARN] [1793617393.767094619] [controller_node]: robot e-stop released
+[controller_node-1] [WARN] [1793617393.794410178] [controller_node]: robot e-stop released: integrators reset, bumpless restart
+[controller_node-1] [WARN] [1793617410.176466175] [controller_node]: disengaged (user)
+[WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+[INFO] [safety_supervisor-2]: sending signal 'SIGINT' to process[safety_supervisor-2]
+[INFO] [controller_node-1]: sending signal 'SIGINT' to process[controller_node-1]
+[safety_supervisor-2] [INFO] [1793617411.528914857] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[controller_node-1] [INFO] [1793617411.528893346] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[safety_supervisor-2] [INFO] [1793617411.532232142] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[controller_node-1] [INFO] [1793617411.532633232] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[INFO] [controller_node-1]: process has finished cleanly [pid 14986]
+[INFO] [safety_supervisor-2]: process has finished cleanly [pid 14987]

@@ -29,9 +29,10 @@ import time
 import numpy as np
 import rclpy
 from rclpy.parameter import Parameter
+from rclpy.qos import qos_profile_sensor_data
 from geometry_msgs.msg import TwistStamped
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
-from std_msgs.msg import Float64, String
+from std_msgs.msg import Bool, Float64, String
 from std_srvs.srv import SetBool
 
 from erdem_treadmill_msgs.msg import TreadmillEstimate
@@ -61,6 +62,10 @@ class Probe:
         self.engage = self.n.create_client(SetBool, '/treadmill/controller/engage')
         self.setpoint = self.n.create_client(SetSetpoint, '/controller_node/set_setpoint')
         self.rows = []
+        # the sim has no platform e-stop publisher: released, 1 Hz best effort as the robot (engage needs its state)
+        self.estop_pub = self.n.create_publisher(Bool, f'/{NS}/platform/emergency_stop', qos_profile_sensor_data)
+        self.estop = False
+        self.estop_t = 0.0
 
     def on_cmd(self, m):
         self.cmd, self.n_cmd = m, self.n_cmd + 1
@@ -81,6 +86,9 @@ class Probe:
     def spin(self, seconds, label=''):
         end = time.time() + seconds
         while time.time() < end:
+            if time.time() - self.estop_t >= 1.0:
+                self.estop_pub.publish(Bool(data=self.estop))
+                self.estop_t = time.time()
             rclpy.spin_once(self.n, timeout_sec=0.02)
             p = self.pose()
             if p and (not self.rows or p[0] - self.rows[-1][0] >= 0.02):

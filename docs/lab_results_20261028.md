@@ -202,3 +202,24 @@ fault_track (18:36:14.40-18:36:43.06 local):
 * Console crash on exit (rclpy shut down twice): shutdown is now idempotent (`rclpy.try_shutdown()`, guarded destroy). The crash did not
   reproduce on the PC (q / Ctrl-C, no zenoh), so check on the next live session. Same change in viz_relay and latency_monitor.
 * RViz `treadmill_robot.rviz`: point cloud style Points, 3 px.
+
+## 10. E-stop windup fix (implemented 2 Nov, sim only, not on the robot yet)
+
+The proposal of section 8. `platform_estop_topic` on the controller and the supervisor (`control_robot.launch.py`). Engage is refused while
+the e-stop is true or never heard. True while engaged: no control cycle runs (integrators frozen), the controller publishes zero (not silence,
+which would trip the watchdog) and the supervisor output is zero in every state. Release: integrators reset, re-entry, supervisor output
+from the wheel speed. Console: `ROBOT E-STOP`, `COMMAND BUT NO WHEEL MOTION` (|v_cmd| > 0.05 m/s, wheels < 0.03 m/s, > 1 s).
+
+Sim: `analysis/robot_bringup/validate_estop.py`, on the real topic (the sim's twist_mux has the robot's e_stop lock, the wheels really stop).
+G2c reproduced: belt 0, robot 35 mm behind the setpoint, e-stop 4 s, release.
+
+| | without the gate (`--no-gate`) | with the gate | G2c on the robot, 28 Oct |
+|---|---|---|---|
+| v_cmd during the e-stop [m/s] | up to +0.169 | 0 | up to 0.19 |
+| peak command after the release [m/s] | +0.171 | +0.057 | |
+| overshoot past the setpoint [mm] | +48.9 | +8.9 | +67 |
+| back within 10 mm after [s] | 3.9 | 0.8 | ~4 (settled) |
+
+Belt 0.4 m/s, e-stop 1.2 s (sim wheels stop after the platform's command timeout; carried back 116 mm): output 0.066 m/s 0.2 s after the
+release (a_max 0.5, from the wheels at +0.005), no fault, back at the setpoint, peak forward +20 mm. The robot's e-stop topic comes at ~1 Hz
+(101 messages in the 100 s G2c bag), so the gate can act up to ~1 s late: at most ~1 s of integration before the freeze (cleared on release).
