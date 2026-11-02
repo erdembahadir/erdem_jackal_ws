@@ -5,25 +5,44 @@
 * start() waits until the bag directory exists; a recorder that does not start is killed and reported
 * stop(): SIGINT, then SIGTERM, then SIGKILL after timeouts; then the bag is verified (metadata readable, message
   counts); a bag left without metadata by a hard kill is reindexed (`ros2 bag reindex`)
+* watch_unpublished: topics that may have no publisher yet.  `ros2 bag record` leaves a topic without a publisher out of the bag, so an
+  absent topic cannot be told from a wrong name; with these it is subscribed anyway and shows as 0 messages.  Without the best-effort
+  override a best-effort publisher appearing later is incompatible and nothing is recorded (tested 2 Nov 2026).
 """
 import os
 import signal
 import subprocess
 import time
 
+import yaml
+
 
 class BagRecorder:
-    def __init__(self, path, topics, log=print):
+    def __init__(self, path, topics, log=print, watch_unpublished=()):
         self.path = path
         self.topics = list(topics)
         self.log = log
         self.proc = None
         self.logfile = None
+        self.watch_unpublished = list(watch_unpublished)
+
+    def command(self):
+        cmd = ['ros2', 'bag', 'record', '-o', self.path, '--storage', 'mcap', '--topics'] + self.topics
+        if self.watch_unpublished:
+            cmd += ['--include-unpublished-topics', '--qos-profile-overrides-path', self.path + '.qos.yaml']
+        return cmd
+
+    def write_qos_overrides(self):
+        with open(self.path + '.qos.yaml', 'w') as f:
+            yaml.safe_dump({t: {'history': 'keep_last', 'depth': 10, 'reliability': 'best_effort', 'durability': 'volatile'}
+                            for t in self.watch_unpublished}, f)
 
     def start(self, timeout=15.0):
         """True when the recorder runs and the bag directory exists."""
         self.logfile = open(self.path + '.record.log', 'w')
-        self.proc = subprocess.Popen(['ros2', 'bag', 'record', '-o', self.path, '--storage', 'mcap', '--topics'] + self.topics,
+        if self.watch_unpublished:
+            self.write_qos_overrides()
+        self.proc = subprocess.Popen(self.command(),
                                      stdin=subprocess.DEVNULL, stdout=self.logfile, stderr=subprocess.STDOUT,
                                      start_new_session=True)
         end = time.monotonic() + timeout
@@ -83,5 +102,5 @@ class BagRecorder:
         dur = info.duration.nanoseconds * 1e-9 if hasattr(info.duration, 'nanoseconds') else info.duration.total_seconds()
         self.log(f'bag closed and readable: {self.path} ({dur:.1f} s)')
         for t in self.topics:
-            self.log(f'  {counts.get(t, 0):7d}  {t}')
+            self.log(f'  {counts[t]:7d}  {t}' if t in counts else f'   absent  {t}')
         return counts
