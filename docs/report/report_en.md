@@ -113,11 +113,12 @@ Key points:
 ## Frames
 
 One convention everywhere (`analysis/baseline_v1/frame_check/frame_conventions.md`): the **treadmill frame** has its origin on
-the belt surface under the belt centre, +x toward the console, +y left, z up. The estimate is the pose of `base_link` in this
+the belt surface under the belt centre, +x toward the console, +y left, z up. @fig:frames shows this frame, the setpoint and the supervisor's footprint limits. The estimate is the pose of `base_link` in this
 frame. The setpoint is $x_0 = +0.03$ m, $y = 0$, yaw = 0, the maximin of the margins to the hood and the rear belt end over the
 simulated PID runs (276 mm / 278 mm, `analysis/baseline_v1/geometry/setpoint_x0.md`). The robot is placed at $x_0$ by hand
 before the reference is taught, so the taught pose and the setpoint coincide. The x0 audit found that $x_0$ enters exactly once
-at each place (runner placement, reference capture, controller setpoint, metrics) after two metric bugs were fixed.
+at each place (runner placement, reference capture, controller setpoint, metrics) after two metric bugs were fixed. @fig:tf shows the TF trees on the
+robot and in the simulator.
 
 ![Frames and the teach-and-hold reference. Left: belt, treadmill frame, base_link at the setpoint, lidar frame and the supervisor's footprint limits (estop 5 cm, warn 10 cm to the hood and the rear belt end; 5 mm to the side edges). Right: heights.](figures/diag_frames.png){#fig:frames width=100%}
 
@@ -209,6 +210,8 @@ section 7.1.
 in low-speed mode. The x std is larger than the 0.4 mm estimator noise because commands of a few mm/s sit below the wheels'
 breakaway: the error wanders by 1-2.6 mm before a short wheel movement corrects it [measured, one run].
 
+*Computed on the robot on 28 Oct 2026; raw bags (run_20261028_133425_g1, run_20261028_133722_g1b) are archived on the robot and not yet re-verified offline.*
+
 # Control design
 
 ## Models and the loss of controllability at $v_b = 0$
@@ -281,7 +284,7 @@ The actuator was identified on the robot on 26 Oct (section 7.1) as $K e^{-Ts}/(
 and a 20 ms allowance for the 50 Hz loop, the design analysis (`~/treadmill_matlab/design/delay_margins.m`) gives the margins
 in @tbl:margins. The real actuator costs 10-30 deg against the pre-sysid assumption ($\tau = 0.05$ s, no delay). The
 recommendation for the first bring-up was $\omega_n = 1.0$-1.5 rad/s; the robot runs 1.0. These margins assume a known belt
-speed; the loop through the estimator is analysed in section 5.3.
+speed; the loop through the estimator is analysed in section 5.3. @fig:looplong shows the simplified linear loops that section analyses.
 
 ::: {#tbl:margins}
 Table: Phase margin / delay margin of the longitudinal PI and the lateral law with the measured actuator ($v_b$ = 0.5 m/s for the lateral loop; `design/delay_margins_20261026.txt`).
@@ -331,8 +334,7 @@ One subsystem per part (@fig:slxtop): Belt (reconstructed real belt speed or syn
 Actuator (diff_drive limits, dead time, static friction, first-order lag per channel), Robot (nonlinear kinematics in the
 treadmill frame), Lidar (10 Hz, latency, the timestamp offset, 0.4 mm noise), Wheels/IMU (50 Hz, as the EKF sees them),
 Estimator (a line-by-line MATLAB port of `treadmill_ekf` in a MATLAB Function block), Controller (the `controller_node` PID law
-including the estimate-jump re-entry, and the supervisor's normal path) and Logging. Solver: fixed step 1 ms; the subsystem
-images are in appendix B.
+including the estimate-jump re-entry, and the supervisor's normal path) and Logging. Solver: fixed step 1 ms. @fig:slxctl to @fig:slxideal in appendix B show the subsystems.
 
 ![Top level of `station_keeping.slx` (exported from MATLAB with `print`, not a screenshot).](figures/slx_model.png){#fig:slxtop width=100%}
 
@@ -434,7 +436,8 @@ $v_\mathrm{cmd} \to$ wheels $\to \dot x \to$ lidar $\to \hat v_b \to v_\mathrm{c
 the feed-forward-only loop rises at +20 dB/decade from -35 dB at 0.1 rad/s, i.e. $|L_{ff}| \approx 0.18\,\omega$, which is
 $m\,s$ (@fig:bodeff). A differentiator has more gain the faster the motion, while the actuator (~0.1 s), the lidar latency and
 the EKF lag take away phase; at 10-12 rad/s this path alone reaches -1.5 dB with the phase near -180 deg, and together with
-the PI loop the gain margin is -1.7 dB: the linear loop is unstable with a pole pair at 1.94 Hz.
+the PI loop the gain margin is -1.7 dB: the linear loop is unstable with a pole pair at 1.94 Hz. @fig:bodelong shows the
+longitudinal loop transfer for the three estimator cases.
 
 **Why the robot showed a limit cycle at 1.67 Hz rather than divergence.** Two rate limits in the real loop bound the
 amplitude: the estimate jumps of more than 20 mm at every lidar update triggered the controller's re-entry rate limit
@@ -578,6 +581,8 @@ Table: Bring-up gates on 28 Oct (robot configuration as listed; times UTC).
 | G2c | belt 0.267 m/s, nobody touching | cycle gone: x RMS 9.5 -> 2.0 mm |
 | G2r | belt 0.27-0.79 m/s with hand tests | fault_track worked; saturation again at 0.79 m/s |
 :::
+
+*Computed on the robot on 28 Oct 2026; raw bags (run_20261028_133425_g1, run_20261028_133722_g1b) are archived on the robot and not yet re-verified offline.*
 
 ## G2: the 1.67 Hz oscillation and its root cause
 

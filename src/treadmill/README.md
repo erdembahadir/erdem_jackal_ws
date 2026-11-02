@@ -69,12 +69,12 @@ Treadmill frame: origin on the floor under the belt centre, +x toward the consol
 robot spawns at the belt centre facing the console; the belt surface moves toward -x.
 
 ```bash
-ros2 topic pub --once /treadmill/cmd_speed std_msgs/msg/Float64 "{data: 0.3}"    # m/s, 0 or 0.28..6.1
+ros2 topic pub --once /treadmill/cmd_speed std_msgs/msg/Float64 "{data: 0.3}"    # m/s, 0 or 1 km/h (1/3.6 m/s)..6.1
 ros2 topic pub --once /treadmill/cmd_incline std_msgs/msg/Float64 "{data: 6.0}"  # percent, 0..15
 ros2 topic echo /treadmill/state
 ```
 
-Speed commands in (0, 0.28) m/s and negative ones are rejected (target unchanged), above 6.1 are
+Speed commands in (0, 1/3.6) m/s (below 1 km/h) and negative ones are rejected (target unchanged), above 6.1 are
 clamped; incline is clamped to 0..15 %. Speed ramps at 0.5 m/s^2, incline at 1 %/s (both in the YAML).
 `/treadmill/state` is the ramped command sent to Gazebo, not a measurement.
 

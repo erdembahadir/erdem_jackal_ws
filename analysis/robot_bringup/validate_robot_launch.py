@@ -152,7 +152,7 @@ def main():
     ap.add_argument('--push', type=float, default=100.0, help='lateral: y force [N]')
     ap.add_argument('--push-time', type=float, default=0.6, help='lateral: push duration [s]')
     ap.add_argument('--belt', type=float, default=0.4)
-    ap.add_argument('--g2-belt', type=float, default=G2_BELT, help='G2 belt speed; the sim rejects anything below speed.min of treadmill.yaml')
+    ap.add_argument('--g2-belt', type=float, default=G2_BELT, help='G2 belt speed; the sim rejects anything below speed.min_kmh of treadmill.yaml')
     ap.add_argument('--key-delay', type=float, default=1.0, help='s from the fault alarm to the belt stop command')
     a = ap.parse_args()
     if os.environ.get('RMW_IMPLEMENTATION') == 'rmw_zenoh_cpp' or os.environ.get('ROS_DOMAIN_ID') != '42':

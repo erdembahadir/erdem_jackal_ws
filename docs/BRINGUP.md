@@ -121,7 +121,7 @@ Robot, window `rec`, one bag per gate (Ctrl-C stops and verifies the bag; add `-
 
 The robot runs `viz_relay`: a downsampled cloud (~1.1k points), markers and its own TF branch (`viz/treadmill -> viz/base_link`
 on `/treadmill/viz/tf`), all on `/treadmill/viz/*`, 5 Hz. Nothing is added to the robot's TF tree. RViz on the PC subscribes only
-to these: ~0.07-0.08 MB/s (sim measurement, `analysis/robot_bringup/results/viz_check.txt`; target < 0.5 MB/s). It shows the belt,
+to these: 0.070 MB/s (sim, belt running at 0.30 m/s, 2 Nov 2026, `analysis/robot_bringup/results/viz_check_20261102_belt030.txt`; target < 0.5 MB/s). It shows the belt,
 the warn (yellow) / fault (red) footprint limits, the setpoint (blue), the robot (green / orange / red), the fault-walk envelope at
 the current belt speed (orange band) and a text with x / y / yaw error, vb_hat, modes and supervisor state.
 

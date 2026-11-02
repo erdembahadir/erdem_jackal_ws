@@ -61,6 +61,8 @@ hatasından ayıramaz; mutlak doğruluk **doğrulanmadı**. G0 kapısı **robott
 (`run_20261028_133125_g0`, 13:31 UTC; G1 ve G1b kayıtlarıyla birlikte robotta). PC'deki `run_20261028_163037_g0` yanlışlıkla başlatılmış,
 referans yakalanmadan önce durdurulmuş bir kayıttır. Şimdilik dolaylı kanıt Recording B, G1b (x std 0.79 mm) ve gecikme ölçümleridir.
 
+*28 Ekim 2026'da robotta hesaplandı; ham kayıtlar (run_20261028_133425_g1, run_20261028_133722_g1b) robotta arşivlidir ve henüz çevrimdışı yeniden doğrulanmadı.*
+
 # Kontrol tasarımı
 
 Boylamsal eksende ileri besleme + PI kullanılır: $v = (\hat v_b + u_x)/\cos\hat\psi$, $u_x = -k_p e_x - I$, geri hesaplamalı
@@ -94,6 +96,8 @@ Table: G2 sınır çevrimi (100–124 s, bant 0.278 m/s): model ve robot.
 | robot G2c (telafi 0.19 s, güncel denetleyici) | 2.0 | çevrim yok | 0.006 | 0 |
 :::
 
+@fig:osc, bu çevrimi telafili ve telafisiz modelde robotla karşılaştırır.
+
 **Doğrusal analiz.** Simulink Control Design ile, EKF kararlı hal doğrusal eşdeğeriyle değiştirilerek yapılan doğrusallaştırma:
 kestiricisiz döngüde faz payı 70°; telafili EKF ile 61° ve 16.4 dB kazanç payı; **telafisiz EKF ile kazanç payı −1.7 dB, kapalı
 döngü 1.94 Hz'de kararsız**. Neden: 0.19 s erken damgalanan lidar konumu, EKF'nin 0.19 s önceki tahminiyle karşılaştırılır; aradaki
@@ -115,6 +119,7 @@ fark $m\,\dot x$ bant hızı olarak yazılır ve ileri besleme bunu kazanç 1 il
   ofseti. Çevrimdışı tekrar oynatma, simülatör ve Simulink modeli bunu doğruladı. `lidar_time_offset` = 0.19 s, 0.3 s ileri
   besleme süzgeci ve histerezisli kip eşiği birlikte uygulandı; **G2c'de çevrim kayboldu** (x RMS 9.5 → 2.0 mm). Düzeltmeler
   birlikte uygulandığı için robot verisi hangisinin çevrimi kaldırdığını ayıramaz.
+  *28 Ekim 2026'da robotta hesaplandı; ham kayıtlar (run_20261028_133425_g1, run_20261028_133722_g1b) robotta arşivlidir ve henüz çevrimdışı yeniden doğrulanmadı.*
 * **G2r:** `fault_track` robotta çalıştı (yanal itmeden sonra y ~0.4 s'de 10 mm içine döndü); 0.79 m/s'de yine doyma.
 * **Acil stop sırasında integratör birikmesi:** robotun acil stopu kilitliyken denetleyici devredeydi; PI biriktirdi ve bırakılınca
   robot ~10 cm ileri sıçradı. Düzeltme 2 Kasım'da uygulandı (`6eb8bd0`): acil stop etkinken veya durumu bilinmiyorken devreye alma reddedilir,

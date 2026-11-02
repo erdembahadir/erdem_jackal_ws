@@ -5,7 +5,7 @@
   /treadmill/state        TreadmillState    ramped speed / incline, 20 Hz
 
 Real-machine constraints enforced here: the belt is either stopped or runs at
->= speed.min; speed and incline change at limited rates. The ramped values are
+>= speed.min_kmh; speed and incline change at limited rates. The ramped values are
 sent to Gazebo on /treadmill/gz/belt_speed and /treadmill/gz/incline_joint
 (bridged by the launch file to the TrackController and the joint controller).
 The belt surface always moves toward the rear (-x of the treadmill frame).
@@ -38,7 +38,7 @@ class TreadmillInterface(Node):
             'config', 'treadmill.yaml')
         path = self.declare_parameter('treadmill_yaml', default_yaml).value
         p = load_params(path)
-        self.v_min = p['speed']['min']
+        self.v_min = p['speed']['min_kmh'] / 3.6
         self.v_max = p['speed']['max']
         self.accel = p['speed']['ramp']
         self.inc_min = p['incline']['min_percent']
@@ -65,7 +65,7 @@ class TreadmillInterface(Node):
         self.create_timer(1.0 / self.rate_hz, self.step)
         self.create_timer(1.0 / self.state_hz, self.publish_state)
         self.get_logger().info(
-            f'speed: 0 or {self.v_min}..{self.v_max} m/s @ {self.accel} m/s^2, '
+            f'speed: 0 or {self.v_min:.4f}..{self.v_max} m/s @ {self.accel} m/s^2, '
             f'incline: {self.inc_min}..{self.inc_max} % @ {self.inc_rate} %/s')
 
     def on_estop(self, msg):
@@ -88,7 +88,7 @@ class TreadmillInterface(Node):
             self.speed_target = 0.0
         elif v < self.v_min:
             self.get_logger().warn(
-                f'cmd_speed {v:.3f} rejected: belt is stopped or >= {self.v_min} m/s; '
+                f'cmd_speed {v:.3f} rejected: belt is stopped or >= {self.v_min:.4f} m/s; '
                 f'keeping target {self.speed_target:.3f}')
         else:
             if v > self.v_max:
