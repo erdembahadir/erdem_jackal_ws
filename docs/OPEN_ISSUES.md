@@ -10,7 +10,7 @@ Pressing `q` sometimes left the sim belt target at 0.5 m/s instead of 0, in a li
   could fill the terminal buffer and block the tool. The harness was not corrected and the test not repeated.
 * The km/h version was reverted, so the tool is back at its 0.28 m/s behaviour. That does not prove the committed version is free of the problem.
 
-**Rule until resolved: use space to zero the belt, not `q`.**
+**Rule until resolved, in the simulator: use space to zero the belt, not `q`.** `keyboard_belt` is sim-only. The real belt stops only via the treadmill console STOP or the safety key; the robot e-stop stops the wheels only.
 
 ## Run recorder: topics missing from the bags (found 2 Nov 2026)
 
