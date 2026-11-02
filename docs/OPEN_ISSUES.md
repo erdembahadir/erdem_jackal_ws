@@ -24,6 +24,4 @@ Localizer levelling: x/y wander of ~1.5-1.9 mm at rest correlates with accelerom
 
 ## ZED body tracking
 
-ZED body tracking re-enables on reboot; it was off for the 28 Oct runs. Load ~140 % CPU when on.
-
-Evidence check, 2 Nov 2026: the robot's records do not support "off for the 28 Oct runs". The journal shows `Body Track. enabled: TRUE` and `Starting Body Tracking` at 13:18 UTC on 28 Oct, with no stop, disable or restart of `clearpath-sensors` before 16:15 (G2c started at 15:40), and `robot.yaml` read `bt_enabled: true` at about 14:30 UTC that day. It does not re-enable by itself on reboot: it follows `robot.yaml`, set to `false` on 19 Oct and back to `true` on 21 Oct. A runtime call leaves no setting behind, and none is recorded. The 28 Oct bags have no ZED or diagnostic topics. ~140 % is the whole ZED container with tracking on; the share due to tracking has not been measured.
+ZED body tracking is ON: robot.yaml has bt_enabled: true since 21 Oct (restored by the previous user; backup robot.yaml.before_yusuf_restore_20261021). It was ON during the 28 Oct runs (clearpath-sensors journal). The ZED container uses ~140 % CPU (whole container; tracking share not measured). Disabling it on 19 Oct crashed the ZED container twice. Optional A/B test (runtime service call, after G2c-rep) in LAB_20261102.md section 1b.
