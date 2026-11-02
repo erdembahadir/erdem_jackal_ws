@@ -64,7 +64,7 @@ gürültüden (RMS veya $3\sigma$) tanımlanmalıdır. PC'deki `run_20261028_163
 durdurulmuş bir kayıttır. G0, G1 ve G1b sayıları ham kayıtlardan `analysis/lab_20261028/verify_g0_g1.py` ile yeniden üretilir (arşiv:
 `docs/bag_archive.md`).
 
-Robot sabit tutulan G0, lidar konumunda x'te 0.60 mm std'lik yavaş bir gezinme gösterir; bunun çoğu tarama düzleştirmesiyle (yunuslama/yalpa) ilişkilidir. G1b farklıdır: düzleştirme x gezinmesinin küçük bir bölümünü açıklar, gezinme G1'dekinin yaklaşık iki katıdır ve keskin bir 0.128 Hz bileşeni vardır; bu, tekerlek takıl-kay hareketi gibi gerçek bir harekete uygundur [ölçüldü, tek koşu; neden doğrulanmadı].
+Robot sabit tutulan G0, lidar konumunda x'te yavaş bir gezinme gösterir (1 s ortalama std 0.53 mm; 0.20 mm tarama-tarama gürültüsü dahil ham std 0.60 mm); bunun çoğu tarama düzleştirmesiyle (yunuslama/yalpa) ilişkilidir. G1b farklıdır: düzleştirme x gezinmesinin küçük bir bölümünü açıklar, gezinme G1'dekinin yaklaşık iki katıdır ve keskin bir 0.128 Hz bileşeni vardır; bu, tekerlek takıl-kay hareketi gibi gerçek bir harekete uygundur [ölçüldü, tek koşu; neden doğrulanmadı].
 
 # Kontrol tasarımı
 
