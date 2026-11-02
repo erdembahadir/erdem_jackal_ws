@@ -16,7 +16,7 @@ leaves it unnumbered. Mark status in the text: [measured], [preliminary], [not v
   registers the caption in `figures/CAPTIONS.md` and prints the line to paste, e.g.
   `![Caption](figures/20261028_name.png){#fig:name width=95%}`.
 * Refer to it as `@fig:name` (becomes "Figure n"); tables: wrap in `::: {#tbl:name}` ... `:::` with a `Table: caption` line and
-  refer to `@tbl:name`.
+  refer to `@tbl:name`. Sections: `## Heading {#sec:name}`, refer to `@sec:name` (becomes "section n.m").
 * Plots from repo data: add a function to `tools/make_figures.py`; result plots from other folders: add to `COPIES` there.
 
 ## Add or change a diagram

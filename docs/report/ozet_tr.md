@@ -79,6 +79,8 @@ ardından yavaşlar. Bandı yalnızca güvenlik anahtarı veya konsol durdurabil
 
 # Simulink modeli ve doğrulama
 
+Tekerlek ölü bölgesi ve lidar sapma gürültüsü parametreleri G1b robot koşusundan (28 Ekim 2026) belirlendi; ham kaydı henüz çevrimdışı yeniden doğrulanmadı.
+
 `~/treadmill_matlab/simulink/` altındaki model programla kurulur ve parametrelerini kurulu robot ayarlarından okur. EKF ve
 denetleyici portları robot kayıtlarına karşı açık döngüde denetlendi: bant hızı kestiriminde 0.2–1.7 mm/s RMS, komutta
 0.2–1.2 mm/s RMS fark. Kapalı döngüde, yalnızca gerçek bant hızıyla sürülen model G2c'de robotla x'te 1.5 mm RMS farkla örtüşür;
@@ -96,7 +98,7 @@ Table: G2 sınır çevrimi (100–124 s, bant 0.278 m/s): model ve robot.
 | robot G2c (telafi 0.19 s, güncel denetleyici) | 2.0 | çevrim yok | 0.006 | 0 |
 :::
 
-@fig:osc, bu çevrimi telafili ve telafisiz modelde robotla karşılaştırır.
+@fig:osc'te telafili ve telafisiz modelin bu çevrimdeki yanıtı robot ölçümüyle karşılaştırılıyor.
 
 **Doğrusal analiz.** Simulink Control Design ile, EKF kararlı hal doğrusal eşdeğeriyle değiştirilerek yapılan doğrusallaştırma:
 kestiricisiz döngüde faz payı 70°; telafili EKF ile 61° ve 16.4 dB kazanç payı; **telafisiz EKF ile kazanç payı −1.7 dB, kapalı

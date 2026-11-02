@@ -284,7 +284,7 @@ The actuator was identified on the robot on 26 Oct (section 7.1) as $K e^{-Ts}/(
 and a 20 ms allowance for the 50 Hz loop, the design analysis (`~/treadmill_matlab/design/delay_margins.m`) gives the margins
 in @tbl:margins. The real actuator costs 10-30 deg against the pre-sysid assumption ($\tau = 0.05$ s, no delay). The
 recommendation for the first bring-up was $\omega_n = 1.0$-1.5 rad/s; the robot runs 1.0. These margins assume a known belt
-speed; the loop through the estimator is analysed in section 5.3. @fig:looplong shows the simplified linear loops that section analyses.
+speed; the loop through the estimator is analysed in section 5.3. @fig:looplong shows the simplified linear loops analysed in @sec:linear-analysis.
 
 ::: {#tbl:margins}
 Table: Phase margin / delay margin of the longitudinal PI and the lateral law with the measured actuator ($v_b$ = 0.5 m/s for the lateral loop; `design/delay_margins_20261026.txt`).
@@ -354,6 +354,8 @@ Two modelling choices were forced by the data and are documented as such:
 
 ## Validation
 
+The wheel deadband and lidar yaw noise parameters were identified from the G1b robot run (28 Oct 2026); its raw bag has not yet been re-verified offline.
+
 Each ported block was first checked open loop against the robot's own logs (recorded inputs on their receive times):
 
 ::: {#tbl:ports}
@@ -403,7 +405,7 @@ slow-rate sample of delay (100 ms for the 10 Hz lidar), which halved the oscilla
 plain sample-and-holds. And the controller port only matched the robot after the estimate-jump re-entry was ported: in G2 it
 was active 86 % of the time, and without it the port missed the recorded command by 39 mm/s RMS.
 
-## Linear analysis of the loop with the estimator
+## Linear analysis of the loop with the estimator {#sec:linear-analysis}
 
 Simulink Control Design linearises the model at steady station keeping on the G2 belt (0.278 m/s). Because the EKF block keeps a
 3 s history and updates at 10 Hz it cannot be linearised by perturbation; for the linearisation it is replaced (block
