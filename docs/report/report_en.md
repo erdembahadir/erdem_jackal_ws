@@ -207,9 +207,9 @@ there by mistake and stopped before the capture; it says nothing about G0. The G
 `analysis/lab_20261028/verify_g0_g1.py` (archive: `docs/bag_archive.md`).
 
 **G1b** (robot engaged, belt 0, 62.8 s): x error std 0.79 mm (min -2.6 / max +2.4), y std 0.30 mm, yaw std 0.01 deg, controller
-in low-speed mode. G0, with the robot held still, already shows an x std of 0.60 mm in the lidar pose and 0.71 mm in the estimate, so
-most of the 0.79 mm is measurement and estimator noise, not wheel breakaway. Any remainder comes from the small wheel movements in this
-run: the wheels were still 83 % of the time [measured, one run each].
+in low-speed mode. G0, with the robot held still, already shows a slow x wander of 0.60 mm std in the lidar pose, most of it correlated with the scan
+levelling (pitch/roll). G1b differs: levelling explains little of its x wander, the wander is about twice that of G1, and it has a sharp
+0.128 Hz component, which is consistent with real motion such as wheel stick-slip [measured, one run; cause not confirmed].
 
 # Control design
 
