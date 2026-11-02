@@ -21,6 +21,7 @@ from std_msgs.msg import Bool, Float64
 
 from erdem_treadmill_description.treadmill_model import BELT_GZ_SIGN, load_params
 from erdem_treadmill_msgs.msg import TreadmillState
+from erdem_treadmill_sim.belt_limits import below_minimum, min_speed_ms
 
 
 def move_toward(current, target, max_step):
@@ -38,7 +39,7 @@ class TreadmillInterface(Node):
             'config', 'treadmill.yaml')
         path = self.declare_parameter('treadmill_yaml', default_yaml).value
         p = load_params(path)
-        self.v_min = p['speed']['min_kmh'] / 3.6
+        self.v_min = min_speed_ms(p['speed']['min_kmh'])
         self.v_max = p['speed']['max']
         self.accel = p['speed']['ramp']
         self.inc_min = p['incline']['min_percent']
@@ -86,7 +87,7 @@ class TreadmillInterface(Node):
             self.get_logger().warn(f'cmd_speed {v} rejected: must be a finite magnitude >= 0')
         elif v == 0.0:
             self.speed_target = 0.0
-        elif v < self.v_min:
+        elif below_minimum(v, self.v_min):
             self.get_logger().warn(
                 f'cmd_speed {v:.3f} rejected: belt is stopped or >= {self.v_min:.4f} m/s; '
                 f'keeping target {self.speed_target:.3f}')
