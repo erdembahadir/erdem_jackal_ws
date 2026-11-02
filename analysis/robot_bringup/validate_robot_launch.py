@@ -7,7 +7,7 @@ running on a fault like the real one.  Then, as the operator would:
 
   wiring    supervisor output on /j100_0000/cmd_vel, mux output, controller starts disengaged, supervisor in monitor
   G1        engage with the belt at 0, 10 s
-  G2/G3     belt 0.28 m/s (the sim's minimum) 20 s, 0.4 m/s 20 s (|x|, |y| error from ground truth); fails if the sim belt never
+  G2/G3     belt G2_BELT (sim_constants.py, above the sim's minimum) 20 s, 0.4 m/s 20 s (|x|, |y| error from ground truth); fails if the sim belt never
             reaches the commanded speed (/treadmill/state, evaluation only)
   case      dropout: SIGSTOP the lidar_localizer (estimate invalid) -> hold -> fault walk -> ramp; "safety key" = belt to 0
               key_delay s after the fault latched (sim belt decel 0.5 m/s^2, real 0.14)
@@ -39,6 +39,7 @@ from std_srvs.srv import SetBool
 from erdem_treadmill_msgs.msg import TreadmillEstimate, TreadmillState
 from erdem_treadmill_msgs.srv import SetSetpoint
 from erdem_treadmill_sim.ground_truth import GroundTruth
+from sim_constants import BELT_REACHED_TOL, G2_BELT
 
 NS = 'j100_0000'
 LATCHED = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL, reliability=ReliabilityPolicy.RELIABLE)
@@ -151,7 +152,7 @@ def main():
     ap.add_argument('--push', type=float, default=100.0, help='lateral: y force [N]')
     ap.add_argument('--push-time', type=float, default=0.6, help='lateral: push duration [s]')
     ap.add_argument('--belt', type=float, default=0.4)
-    ap.add_argument('--g2-belt', type=float, default=0.28, help='G2 belt speed; the sim rejects anything below 0.28')
+    ap.add_argument('--g2-belt', type=float, default=G2_BELT, help='G2 belt speed; the sim rejects anything below speed.min of treadmill.yaml')
     ap.add_argument('--key-delay', type=float, default=1.0, help='s from the fault alarm to the belt stop command')
     a = ap.parse_args()
     if os.environ.get('RMW_IMPLEMENTATION') == 'rmw_zenoh_cpp' or os.environ.get('ROS_DOMAIN_ID') != '42':
@@ -192,7 +193,7 @@ def main():
         for v, secs, gate in ((a.g2_belt, 20.0, 'G2'), (a.belt, 20.0, 'G3')):
             pr.set_belt(v)
             pr.spin(8.0, gate + '_settle')
-            ok &= check(pr.belt_state is not None and abs(pr.belt_state - v) < 0.005, f'{gate} belt reached the commanded {v:.3f} m/s (sim state {pr.belt_state})')
+            ok &= check(pr.belt_state is not None and abs(pr.belt_state - v) < BELT_REACHED_TOL, f'{gate} belt reached the commanded {v:.3f} m/s (sim state {pr.belt_state})')
             t1 = pr.t()
             pr.spin(secs - 8.0, gate)
             ex, ey = pr.errors(t1)

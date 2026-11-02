@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Sim check of the RViz relay (docs/BRINGUP.md): sim + estimator + control_robot.launch.py (robot namespace switched), engaged at
-0.278 m/s.  Measures (1) the estimator latency (/treadmill/lidar_pose latency_ms) with the relay off, then with the relay and a
+G2_BELT (sim_constants.py; exits if the sim belt does not reach the commanded speed).  Measures (1) the estimator latency (/treadmill/lidar_pose latency_ms) with the relay off, then with the relay and a
 PC-side subscriber to everything RViz subscribes to; (2) the bandwidth / rate / size of /treadmill/viz/*; (3) that the relay
 publishes nothing on a robot TF topic.  sim_mode only.
-  python3 analysis/robot_bringup/viz_check.py [--seconds 30]
+  python3 analysis/robot_bringup/viz_check.py [--seconds 30] [--belt 0 for the belt-stopped comparison]
 """
 import argparse, os, signal, subprocess, sys, time
 import numpy as np
@@ -16,9 +16,10 @@ from sensor_msgs.msg import PointCloud2
 from tf2_msgs.msg import TFMessage
 from visualization_msgs.msg import MarkerArray
 from rclpy.serialization import serialize_message
-from erdem_treadmill_msgs.msg import LidarPose, TreadmillEstimate
+from erdem_treadmill_msgs.msg import LidarPose, TreadmillEstimate, TreadmillState
+from sim_constants import BELT_REACHED_TOL, G2_BELT
 
-ap = argparse.ArgumentParser(); ap.add_argument('--seconds', type=float, default=30.0); a = ap.parse_args()
+ap = argparse.ArgumentParser(); ap.add_argument('--seconds', type=float, default=30.0); ap.add_argument('--belt', type=float, default=G2_BELT); a = ap.parse_args()
 if os.environ.get('RMW_IMPLEMENTATION') == 'rmw_zenoh_cpp' or os.environ.get('ROS_DOMAIN_ID') != '42':
     sys.exit('sim_mode only')
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'results'); os.makedirs(OUT, exist_ok=True)
@@ -60,7 +61,8 @@ try:
     procs.append(start(['ros2', 'launch', 'erdem_treadmill_sim', 'sim.launch.py', 'gui:=false', 'rviz:=false', 'estimator:=true', 'x:=0.03'], 'viz_sim.log'))
     rclpy.init()
     n = rclpy.create_node('viz_check', parameter_overrides=[Parameter('use_sim_time', value=True)])
-    st = {'est': None, 'lat': []}
+    st = {'est': None, 'lat': [], 'belt': None}
+    n.create_subscription(TreadmillState, '/treadmill/state', lambda m: st.__setitem__('belt', m.speed), 10)
     n.create_subscription(TreadmillEstimate, '/treadmill/estimate', lambda m: st.__setitem__('est', m), 10)
     n.create_subscription(LidarPose, '/treadmill/lidar_pose', lambda m: st['lat'].append(m.latency_ms), 50)
     # the sim has no platform e-stop publisher: released, 1 Hz best effort as the robot (engage needs its state)
@@ -83,8 +85,10 @@ try:
     eng = n.create_client(SetBool, '/treadmill/controller/engage'); eng.wait_for_service(timeout_sec=10)
     f = eng.call_async(SetBool.Request(data=True)); [spin(0.1) for _ in range(30) if not f.done()]
     belt = n.create_publisher(Float64, '/treadmill/cmd_speed', 10)
-    for _ in range(3): belt.publish(Float64(data=0.278)); spin(0.1)
+    for _ in range(3): belt.publish(Float64(data=a.belt)); spin(0.1)
     spin(8.0)
+    if st['belt'] is None or abs(st['belt'] - a.belt) > BELT_REACHED_TOL: sys.exit(f'belt did not reach {a.belt:.3f} m/s (sim state {st["belt"]})')
+    print(f'belt commanded {a.belt:.3f} m/s, sim state {st["belt"]:.3f} m/s')
     st['lat'] = []; spin(a.seconds); lat_off = np.array(st['lat'])
     # relay on (same as estimator_robot.launch.py viz:=true) + the PC subscriber (what RViz subscribes to)
     procs.append(start(['ros2', 'run', 'erdem_treadmill_tools', 'viz_relay', '--ros-args', '-p', 'robot_ns:=j100_0000', '-p', 'use_sim_time:=true'], 'viz_relay.log'))
