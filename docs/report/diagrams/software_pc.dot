@@ -1,0 +1,29 @@
+// Software architecture, PC side (lab PC, zenoh client to the robot's router); robot side: software_robot.dot.
+// Services and topics from src/treadmill/erdem_treadmill_tools/station_keeping_console.py and the ftms package.
+// Hand-placed for a portrait A4 page, native size = print size: render with neato -n2.
+digraph pc {
+  graph [fontname="DejaVu Sans", splines=true, sep="+2", esep="+1", pad=0.03, outputorder=edgesfirst];
+  node [fontname="DejaVu Sans", fontsize=9.5, margin="0.06,0.04"];
+  edge [fontname="DejaVu Sans", fontsize=9, arrowsize=0.7, color="#444444"];
+  rob1 [pos="215,630!", label="Robot side (see robot software diagram):\nzenoh router, tcp/7447, domain 0", shape=box, style="rounded,filled", fillcolor="#eef3fb", color="#5b7fb5"];
+  rob2 [pos="215,155!", label="Robot side: viz_relay, twist_mux, controller, supervisor", shape=box, style="rounded,filled", fillcolor="#eef3fb", color="#5b7fb5"];
+  t_in [pos="90,545!", shape=note, style=filled, fillcolor="#ffffff", color="#c96f4a", penwidth=1.6, label="Console inputs:\n/treadmill/estimate, controller/status,\nsupervisor_status, supervisor_event,\ncontrol_debug, reference_cloud,\nlidar_rejects, odom/filtered,\nplatform/emergency_stop (BE)"];
+  s_all [pos="325,545!", shape=box, style=filled, fillcolor="#fff7e6", color="#c9a85a", label="Services called by the keys:\nr  /lidar_localizer/capture_reference\nand /treadmill_ekf/reset (Trigger)\ne, d  /treadmill/controller/engage\n(SetBool)\nx  /safety_supervisor/reset_estop\n(Trigger)"];
+  con [pos="215,450!", shape=ellipse, style=filled, fillcolor="#fdf2ee", color="#c96f4a", label="station_keeping_console\nalarm, ROBOT E-STOP,\nCOMMAND BUT NO WHEEL MOTION"];
+  t_st [pos="110,350!", shape=note, style=filled, fillcolor="#fbe9e7", color="#c0392b", label="/treadmill/state\nTreadmillState, ~1 Hz (FTMS = console\nsetpoint); also to the robot's recorder"];
+  guard [pos="340,350!", shape=box, style="rounded,dashed", color="#c0392b", fontcolor="#c0392b", label="belt-data guard: never an input of\nlocalizer / EKF / controller / supervisor\n(static test, runtime subscription test,\nlive ros2 node info check before G0)"];
+  ftms [pos="110,270!", shape=ellipse, style=filled, fillcolor="#fdf2ee", color="#c96f4a", label="ftms_logger (read-only BLE, CSV)"];
+  tm [pos="340,270!", shape=box, style="rounded,filled", fillcolor="#f2f2f2", color="#888888", label="Voit Pro Z10 treadmill\nFTMS over Bluetooth"];
+  t_viz [pos="110,85!", shape=note, style=filled, fillcolor="#ffffff", color="#c96f4a", penwidth=1.6, label="/treadmill/viz/{cloud, markers, tf}\n5 Hz, ~0.1 MB/s"];
+  rviz [pos="110,20!", shape=ellipse, style=filled, fillcolor="#fdf2ee", color="#c96f4a", label="rviz2 (treadmill_robot.rviz)"];
+  t_tel [pos="340,85!", shape=note, style=filled, fillcolor="#ffffff", color="#c96f4a", penwidth=1.6, label="joy_teleop/cmd_vel\nTwistStamped, priority 10"];
+  tkb [pos="340,20!", shape=ellipse, style=filled, fillcolor="#fdf2ee", color="#c96f4a", label="teleop_twist_keyboard\n(fallback; joystick primary)"];
+
+  rob1 -> t_in -> con;
+  con -> s_all [style=dashed]; s_all -> rob1 [style=dashed];
+  tm -> ftms [label="BLE ~1 Hz", color="#c0392b", fontcolor="#c0392b"];
+  ftms -> t_st [color="#c0392b"];
+  t_st -> con [label="display / warning only", color="#c0392b", fontcolor="#c0392b"];
+  t_st -> guard [style=dashed, color="#c0392b", arrowhead=tee];
+  rob2 -> t_viz -> rviz; tkb -> t_tel -> rob2;
+}

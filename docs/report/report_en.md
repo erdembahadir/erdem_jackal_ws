@@ -1,8 +1,10 @@
 ---
 title: "Station keeping of a skid-steer robot on a running treadmill"
-subtitle: "Project report (living document), state of 29 October 2026"
-author: "Erdem Bahadır"
-date: "29 October 2026"
+subtitle: "Project report (living document), state of 2 November 2026"
+author: |
+  Erdem Bahadır, M.Sc.\
+  PhD student, Mechatronics Engineering, Istanbul Technical University
+date: "2 November 2026"
 lang: en
 figure-prefix: Figure
 table-prefix: Table
@@ -13,9 +15,9 @@ abstract: |
   belt playing the role of the current. This report collects what has been built and measured so far: the estimator and its
   accuracy, the controller and its margins, the simulation infrastructure, the first three lab days on the real robot, a
   Simulink model validated against the robot, and the plan for a paper. Its main technical finding is that a 0.19 s timestamp
-  offset between the lidar and the wheel/IMU data turned the estimate-based belt-speed feed-forward into a second feedback loop
-  that was unstable at about 1.9 Hz and produced a 1.67 Hz limit cycle on the robot. The offset was compensated and the cycle
-  disappeared. Results are marked **preliminary** where they rest on a single run, an estimator-reported quantity or an
+  offset between the lidar and the wheel/IMU data turned the estimate-based belt-speed feed-forward into a second feedback loop.
+  The linearised model of that loop has an unstable pole pair at about 1.9 Hz; the robot itself showed a limit cycle at 1.67 Hz.
+  The offset was compensated and the cycle disappeared. Results are marked **preliminary** where they rest on a single run, an estimator-reported quantity or an
   inferred parameter; what has not been validated is listed in each section.
 ---
 
@@ -33,6 +35,7 @@ text so that every number can be traced. Figures and tables are numbered; the ed
 **Problem.** Station keeping of a nonholonomic skid-steer ground robot on a moving surface: the robot must hold a position and
 heading relative to the earth (the lab) while the surface under its wheels moves at an unknown, time-varying speed $v_b$.
 The treadmill is the testbed: its belt speed can be stepped, ramped and stopped from the console, but not commanded from the PC.
+The project started during the author's M.Sc. in System Dynamics and Control at Istanbul Technical University (ITU).
 
 **DP analogue.** In marine dynamic positioning a vessel holds position against a slowly varying current that it must estimate
 and counteract; the standard structure is an observer with bias (current) estimation, feed-forward of the estimated bias and
@@ -83,18 +86,12 @@ An independent ground truth is the first gap a reviewer will raise (section 9).
 The software is a ROS 2 workspace with seven treadmill packages (`src/treadmill/`): description (treadmill model and
 geometry), msgs, estimator (lidar localiser + EKF), control (controller plugins + safety supervisor), tools (operator console,
 recorder, system identification, viz relay, bag export), ftms (read-only logger) and sim (Gazebo interface and evaluation
-runners). @fig:sw shows the live configuration on the robot and the PC; every topic name, type and QoS in it was read from
+runners). @fig:sw and @fig:swpc show the live configuration on the robot and the PC; topic names, types and QoS were read from
 the publisher and subscription calls in the code. @fig:deploy shows where things run.
 
-```{=latex}
-\begin{landscape}
-```
+![Software architecture, robot side, during a live session. Topics with type, nominal rate and QoS (R reliable, BE best effort, TL transient local, queue depth). Grey: Clearpath / vendor nodes. Orange outline: topics the PC side also reads. Dashed: secondary inputs. Inputs of viz_relay and run_recorder are named in their boxes.](figures/diag_software_robot.png){#fig:sw width=100% docx-width=96%}
 
-![Software architecture during a live session on the real robot. Topics with type, nominal rate and QoS (R reliable, BE best effort, TL transient local, queue depth). The belt-data path (red) ends at the console; the guard keeps it out of the loop.](figures/diag_software_architecture.png){#fig:sw width=100%}
-
-```{=latex}
-\end{landscape}
-```
+![Software architecture, PC side. Red: belt data, which ends at the console and the recorder; the guard keeps it out of the loop.](figures/diag_software_pc.png){#fig:swpc width=100% docx-width=94%}
 
 Key points:
 
@@ -103,8 +100,8 @@ Key points:
   robot's own `twist_mux`. Joystick (10), interactive marker (8) and RC (12) override it, and the platform e-stop and safety stop
   lock it (255, 254) (`/etc/clearpath/platform/config/twist_mux.yaml`, read 28 Oct). Any teleop message also disengages the
   controller and ends a fault phase.
-* **Engage.** The controller starts disengaged; `/treadmill/controller/engage` (SetBool) is refused unless the estimate is
-  valid, the supervisor is not holding or faulted and the robot is within 0.15 m / 0.08 m / 0.35 rad of the setpoint.
+* **Engage.** The controller starts disengaged; `/treadmill/controller/engage` (SetBool) is refused unless the platform e-stop
+  is known to be off, the estimate is valid, the supervisor is not holding or faulted and the robot is within 0.15 m / 0.08 m / 0.35 rad of the setpoint.
 * **zenoh.** The robot runs the zenoh router; the PC connects as a client over the lab Wi-Fi (tcp/7447, domain 0). The viz relay
   sends a downsampled cloud, markers and a separate TF branch at 5 Hz (~0.1 MB/s measured on 28 Oct) so that RViz on the PC never
   touches the robot's TF tree.
@@ -116,11 +113,12 @@ Key points:
 ## Frames
 
 One convention everywhere (`analysis/baseline_v1/frame_check/frame_conventions.md`): the **treadmill frame** has its origin on
-the belt surface under the belt centre, +x toward the console, +y left, z up. The estimate is the pose of `base_link` in this
+the belt surface under the belt centre, +x toward the console, +y left, z up. @fig:frames shows this frame, the setpoint and the supervisor's footprint limits. The estimate is the pose of `base_link` in this
 frame. The setpoint is $x_0 = +0.03$ m, $y = 0$, yaw = 0, the maximin of the margins to the hood and the rear belt end over the
 simulated PID runs (276 mm / 278 mm, `analysis/baseline_v1/geometry/setpoint_x0.md`). The robot is placed at $x_0$ by hand
 before the reference is taught, so the taught pose and the setpoint coincide. The x0 audit found that $x_0$ enters exactly once
-at each place (runner placement, reference capture, controller setpoint, metrics) after two metric bugs were fixed.
+at each place (runner placement, reference capture, controller setpoint, metrics) after two metric bugs were fixed. @fig:tf shows the TF trees on the
+robot and in the simulator.
 
 ![Frames and the teach-and-hold reference. Left: belt, treadmill frame, base_link at the setpoint, lidar frame and the supervisor's footprint limits (estop 5 cm, warn 10 cm to the hood and the rear belt end; 5 mm to the side edges). Right: heights.](figures/diag_frames.png){#fig:frames width=100%}
 
@@ -200,16 +198,18 @@ Table: Recording B, lidar pose per hold (valid scans; EKF identical within 0.2 m
 | back at the mark | 20 | +30.03 | 1.25 | -1.69 | -2.11 | 0.78 | 0.017 |
 :::
 
-**G0** (28 Oct, gate "estimator live, belt stopped, 2 min") has **no valid recording**: the G0 bag
-(`run_20261028_163037_g0`, 13:30 UTC) is 34.8 s long and ends before the reference capture, so it contains no lidar pose and
-an estimate that was never valid. The capture that followed reported a stillness of 0.9 mm / 0.00 deg, and the robot engaged
-at x +0.028 m, y +0.3 mm (console log). The G0 pass criteria (x, y within 1 mm for 2 min, latency p95 < 50 ms) are therefore
-supported only indirectly: the estimator noise at rest in Recording B, the G1b hold below, and the latency checks in section
-7.1. This is a gap to close in the next session.
+**G0** (28 Oct, gate "estimator live, belt stopped, 2 min"; `run_20261028_133125_g0`, started at 13:31:25 UTC, before the reference
+capture at 13:31:57; robot e-stop active throughout). **The 1 mm and 2-minute criteria were not met:** max |x error| 2.13 mm and
+max |y| 1.26 mm in the lidar pose, and 116.7 s of poses after the capture. The abort criterion ('drift > 2 mm') is not defined precisely in BRINGUP: in the lidar pose, as a slow trend (last vs first 2 s) the drift was -0.41 mm in x
+and +0.13 mm in y; as distance from the setpoint the peak was 2.13 mm; in `/treadmill/estimate`, by the definition set after G0 (1 s moving average of the estimate against its mean over the first 2 s) the peak is 1.93 mm. The latency p95 (46.3 ms, limit 50 ms) and the estimate validity
+(100 % after the capture) were met. Lidar pose std: x 0.60 mm, y 0.35 mm [measured, one run]. The bag on the PC, `run_20261028_163037_g0`, is a stray recording started
+there by mistake and stopped before the capture; it says nothing about G0. The G0, G1 and G1b numbers are reproduced from the raw bags by
+`analysis/lab_20261028/verify_g0_g1.py` (archive: `docs/bag_archive.md`).
 
 **G1b** (robot engaged, belt 0, 62.8 s): x error std 0.79 mm (min -2.6 / max +2.4), y std 0.30 mm, yaw std 0.01 deg, controller
-in low-speed mode. The x std is larger than the 0.4 mm estimator noise because commands of a few mm/s sit below the wheels'
-breakaway: the error wanders by 1-2.6 mm before a short wheel movement corrects it [measured, one run].
+in low-speed mode. G0, with the robot held still, already shows a slow x wander in the lidar pose (1 s average std 0.53 mm; raw std 0.60 mm including 0.20 mm scan-to-scan noise), most of it correlated with the scan
+levelling (pitch/roll). G1b differs: levelling explains little of its x wander, the wander is about twice that of G1, and it has a sharp
+0.128 Hz component, which is consistent with real motion such as wheel stick-slip [measured, one run; cause not confirmed].
 
 # Control design
 
@@ -255,15 +255,7 @@ After an estimate jump of more than 20 mm or 1 deg between consecutive estimates
 0.5 s (0.1 m/s^2, 0.3 rad/s^2); the feed-forward is not. @fig:block shows the loop as it runs on the robot and
 @tbl:params the parameters.
 
-```{=latex}
-\begin{landscape}
-```
-
-![Control block diagram of the real-robot loop. Red dashed: the second loop that a lidar timestamp offset closes through the belt-speed estimate and the feed-forward (section 7.5). Rates in brackets.](figures/diag_control_block.png){#fig:block width=100%}
-
-```{=latex}
-\end{landscape}
-```
+![Control block diagram of the real-robot loop. Red dashed: the second loop that a lidar timestamp offset closes through the belt-speed estimate and the feed-forward (section 7.5). Forward path downward on the left, measurement path upward on the right; rates in brackets.](figures/diag_control_block.png){#fig:block width=100% docx-width=92%}
 
 ::: {#tbl:params}
 Table: Loop parameters on the robot (control_robot.yaml, estimator_robot.yaml, sysid 26 Oct). "G2" marks values that differed in the G2 run.
@@ -291,7 +283,7 @@ The actuator was identified on the robot on 26 Oct (section 7.1) as $K e^{-Ts}/(
 and a 20 ms allowance for the 50 Hz loop, the design analysis (`~/treadmill_matlab/design/delay_margins.m`) gives the margins
 in @tbl:margins. The real actuator costs 10-30 deg against the pre-sysid assumption ($\tau = 0.05$ s, no delay). The
 recommendation for the first bring-up was $\omega_n = 1.0$-1.5 rad/s; the robot runs 1.0. These margins assume a known belt
-speed; the loop through the estimator is analysed in section 5.4.
+speed; the loop through the estimator is analysed in section 5.3. @fig:looplong shows the simplified linear loops analysed in @sec:linear-analysis.
 
 ::: {#tbl:margins}
 Table: Phase margin / delay margin of the longitudinal PI and the lateral law with the measured actuator ($v_b$ = 0.5 m/s for the lateral loop; `design/delay_margins_20261026.txt`).
@@ -304,7 +296,7 @@ Table: Phase margin / delay margin of the longitudinal PI and the lateral law wi
 | 3.0 | 19.1 / 64 | 12.5 / 42 | 18.3 / 67 | 12.1 / 47 |
 :::
 
-![Simplified linear loops (as linearised in section 5.4). Top: longitudinal axis with the PI, the feed-forward filter and the EKF; the red path is the offset-induced belt-speed error. Bottom: lateral axis; the loop gain does not depend on $v_b$ while the schedule holds.](figures/diag_loop_longitudinal.png){#fig:looplong width=100%}
+![Simplified linear loops (as linearised in section 5.3). Top: longitudinal axis with the PI, the feed-forward filter and the EKF; the red path is the offset-induced belt-speed error. Bottom: lateral axis; the loop gain does not depend on $v_b$ while the schedule holds.](figures/diag_loop_longitudinal.png){#fig:looplong width=100%}
 
 ![](figures/diag_loop_lateral.png){width=100%}
 
@@ -341,8 +333,7 @@ One subsystem per part (@fig:slxtop): Belt (reconstructed real belt speed or syn
 Actuator (diff_drive limits, dead time, static friction, first-order lag per channel), Robot (nonlinear kinematics in the
 treadmill frame), Lidar (10 Hz, latency, the timestamp offset, 0.4 mm noise), Wheels/IMU (50 Hz, as the EKF sees them),
 Estimator (a line-by-line MATLAB port of `treadmill_ekf` in a MATLAB Function block), Controller (the `controller_node` PID law
-including the estimate-jump re-entry, and the supervisor's normal path) and Logging. Solver: fixed step 1 ms; the subsystem
-images are in appendix B.
+including the estimate-jump re-entry, and the supervisor's normal path) and Logging. Solver: fixed step 1 ms. @fig:slxctl to @fig:slxideal in appendix B show the subsystems.
 
 ![Top level of `station_keeping.slx` (exported from MATLAB with `print`, not a screenshot).](figures/slx_model.png){#fig:slxtop width=100%}
 
@@ -361,6 +352,8 @@ Two modelling choices were forced by the data and are documented as such:
 ![One lidar pose through the loop on the robot, with the measured latencies (grey: measured only in the simulator).](figures/diag_timing.png){#fig:timing width=100%}
 
 ## Validation
+
+The wheel deadband (0.010 m/s) is an assumed value: in the G1b run the wheels stayed still 83 % of the time, 98 % of those samples at commands below 5 mm/s, but also at commands up to 11.6 mm/s; the run (5 samples at ≥ 10 mm/s) is too short to identify it. Its effect is to be checked by a sensitivity study. The lidar yaw noise (0.01 deg) is conservative; the stationary runs G0 and G1 give 0.003-0.004 deg.
 
 Each ported block was first checked open loop against the robot's own logs (recorded inputs on their receive times):
 
@@ -411,7 +404,7 @@ slow-rate sample of delay (100 ms for the 10 Hz lidar), which halved the oscilla
 plain sample-and-holds. And the controller port only matched the robot after the estimate-jump re-entry was ported: in G2 it
 was active 86 % of the time, and without it the port missed the recorded command by 39 mm/s RMS.
 
-## Linear analysis of the loop with the estimator
+## Linear analysis of the loop with the estimator {#sec:linear-analysis}
 
 Simulink Control Design linearises the model at steady station keeping on the G2 belt (0.278 m/s). Because the EKF block keeps a
 3 s history and updates at 10 Hz it cannot be linearised by perturbation; for the linearisation it is replaced (block
@@ -444,7 +437,8 @@ $v_\mathrm{cmd} \to$ wheels $\to \dot x \to$ lidar $\to \hat v_b \to v_\mathrm{c
 the feed-forward-only loop rises at +20 dB/decade from -35 dB at 0.1 rad/s, i.e. $|L_{ff}| \approx 0.18\,\omega$, which is
 $m\,s$ (@fig:bodeff). A differentiator has more gain the faster the motion, while the actuator (~0.1 s), the lidar latency and
 the EKF lag take away phase; at 10-12 rad/s this path alone reaches -1.5 dB with the phase near -180 deg, and together with
-the PI loop the gain margin is -1.7 dB: the linear loop is unstable with a pole pair at 1.94 Hz.
+the PI loop the gain margin is -1.7 dB: the linear loop is unstable with a pole pair at 1.94 Hz. @fig:bodelong shows the
+longitudinal loop transfer for the three estimator cases.
 
 **Why the robot showed a limit cycle at 1.67 Hz rather than divergence.** Two rate limits in the real loop bound the
 amplitude: the estimate jumps of more than 20 mm at every lidar update triggered the controller's re-entry rate limit
@@ -469,7 +463,7 @@ deployed together (section 7.5), so the filter-only case has **not been tested o
 * The longitudinal component of hand pushes is not reproduced (G2r push 1: robot -32 mm, model +19 mm): a push is a force, and
   replaying it as an estimated velocity disturbance cannot react to the model's different command.
 * The MCU-delay split is inferred, not measured; latency jitter is not modelled.
-* Only the supervisor's normal path is modelled; the e-stop wind-up (section 7.7) is not.
+* Only the supervisor's normal path is modelled; the e-stop wind-up and its fix (section 7.6) are not.
 * The linear EKF equivalent spreads the 10 Hz update over the 100 Hz steps (equivalent noise); the lidar sample-and-hold is
   approximated by a 50 ms delay.
 
@@ -543,7 +537,7 @@ Table: First order plus dead time per channel, real robot, 26 Oct (`treadmill_ma
 
 **Estimator timing on the robot** (Recording B replayed at 1x on the robot): per-scan latency p95 45.2 ms at source voxel
 0.02 (max 95 ms), 33.6 ms at 0.03; localiser 27 % of one core. Decision: 0.02 stays (criterion p95 < 50 ms), small margin.
-On 28 Oct, live with the ZED running: p95 46.4-46.6 ms, and the viz relay added 1.3 ms p95. **Recording B** is in section 3.6.
+On 28 Oct, live with the ZED running: p95 46.4-46.6 ms, and the viz relay added 1.3 ms p95. **Recording B** is in section 3.5.
 A ZED wrapper crash (SIGSEGV during the in-place yaw oscillation) stopped the camera for the rest of the day; the camera is not
 used by the loop.
 
@@ -580,7 +574,7 @@ Table: Bring-up gates on 28 Oct (robot configuration as listed; times UTC).
 | gate | what | result |
 |---|---|---|
 | P0-P3 | sim validation of the robot launch files, sync/build, twist_mux and key, battery | done (twist_mux as assumed; key ~-0.44 m/s^2) |
-| G0 | estimator live, belt stopped, 2 min | **no valid recording** (bag ends before the capture; section 3.6) |
+| G0 | estimator live, belt stopped, 2 min | **1 mm and 2-minute criteria not met**: max \|x\| 2.13 mm, \|y\| 1.26 mm (lidar pose), 116.7 s of poses; abort criterion not defined precisely (lidar pose: trend -0.41 / +0.13 mm, peak from the setpoint 2.13 mm; `/treadmill/estimate`: 1.93 mm by the definition set after G0); latency p95 46.3 ms and estimate validity met (section 3.5) |
 | G1 | engage, belt 0 | invalid: robot e-stop active, mux locked, 0 platform commands |
 | G1b | engage, belt 0, 62.8 s | pass: x std 0.79 mm, y std 0.30 mm |
 | G2 | belt 0.278 m/s + hand tests up to 2.4 km/h | 1.67 Hz limit cycle; saturation above v_max; lateral fault stopped the robot |
@@ -608,12 +602,12 @@ mid-scan, and the rest could not be split between the lidar and the MCU paths wi
 **Confirmation in three ways.** (1) Offline replay of the real EKF on the G2 bag with the stamps shifted: belt-speed estimate std
 at 0.278 m/s 0.045 m/s (recorded stamps, = live) -> 0.018 m/s (offset 0.19); at 0.445 m/s 0.039 -> 0.012. (2) The closed-loop
 simulator with the opposite misalignment injected reproduced the cycle at 1.69 Hz. (3) The Simulink model reproduces it at 1.67 Hz
-and the linear analysis explains it (section 5.4).
+and the linear analysis explains it (section 5.3).
 
 **Fixes, deployed together on 28 Oct:** EKF parameter `lidar_time_offset` = 0.19 s (robot config; 0 in the sim), the 0.3 s
 feed-forward low-pass, and `v_min_sched` 0.15 with 0.05 hysteresis (the oscillating estimate had flapped the mode 81 times).
 **G2c confirmed it** (@fig:g2c, @tbl:g2c). Because the fixes went in together, the hardware data cannot say which one removed
-the cycle; the model says either alone would have (section 5.4). The offset is a property of this driver/MCU/network setup and
+the cycle; the model says either alone would have (section 5.3). The offset is a property of this driver/MCU/network setup and
 must be re-estimated after any change.
 
 ![G2 against G2c, 20 s of steady belt each: x error and spectra (`analysis/lab_20261028/g2c_vs_g2.png`).](figures/lab_g2c_vs_g2.png){#fig:g2c width=85%}
@@ -654,9 +648,14 @@ limit, not a control failure; the gates now stay below FTMS 1.8 km/h (real <= ~0
 
 **E-stop integrator wind-up.** In G2c and G2r the controller was engaged while the robot's platform e-stop was latched. The mux
 was locked and the wheels did not move, but the PI kept integrating: in G2c (robot 35 mm behind the setpoint) the command wound
-up to 0.19 m/s, and on release the robot lurched ~10 cm forward (overshoot +67 mm, settled in ~4 s). Proposed, **not
-implemented**: refuse engage and freeze the integrators while `platform/emergency_stop` is true, and flag "command but no wheel
-motion".
+up to 0.19 m/s, and on release the robot lurched ~10 cm forward (overshoot +67 mm, settled in ~4 s).
+
+**Fix, implemented on 2 Nov (commit `6eb8bd0`), validated in simulation, not yet tested on the robot [not validated].** Engage is refused
+while `platform/emergency_stop` is true or its state is unknown. If it becomes true while engaged, the integrators freeze and the
+command is held at zero; on release the integrators reset and the output restarts from the current wheel speed. The console flags
+"command but no wheel motion" (more than 0.05 m/s commanded for more than 1 s with the wheels still). In the simulator, with the
+e-stop on the real topic and the same `twist_mux` lock, the G2c case (35 mm behind the setpoint, 4 s) gives an overshoot of +48.9 mm
+without the gate and +8.9 mm with it (`analysis/robot_bringup/validate_estop.py`, lab notes 28 Oct section 10) [measured, sim].
 
 # Related work and novelty
 
@@ -746,6 +745,9 @@ oscillation frequency.
 **Health-check every run.** Silent degradation (RTF, lost scans, stale shared memory, a stalled instance reported "complete")
 corrupted results several times. Decision: per-run health checks and facts-based per-instance status.
 
+**Define gates from measured noise.** With a stationary lidar x std of 0.60 mm, a 1 mm peak criterion over ~2 min was not achievable
+by sensor noise alone (G0, section 3.5). Future gates should be defined from measured noise (RMS or $3\sigma$).
+
 **Keep the record honest about n = 1.** Every hardware result so far is a single run on a single day. Decision: results are
 labelled, and repeated trials are a precondition for the paper.
 
@@ -753,16 +755,22 @@ labelled, and repeated trials are a precondition for the paper.
 
 1. **Independent ground truth** for evaluation: belt-speed sensor and an external pose reference; measured placement for the
    Recording B offsets.
-2. **G0 and G3 / G4**: a valid G0 recording; G3 (0.3 / 0.4 / 0.5 m/s, 60 s each) and G4 (step 0.3 -> 0.5) with repeats.
+2. **G0 and G3 / G4**: G0 did not meet its 1 mm and 2-minute criteria (max |x| 2.13 mm, |y| 1.26 mm, 116.7 s of poses; section 3.5);
+   define future gates from measured noise (section 10); G3 (0.3 / 0.4 / 0.5 m/s, 60 s each) and G4 (step 0.3 -> 0.5) with repeats.
 3. **Offset**: sweep on hardware; online offset estimation; re-estimate after any driver/MCU change.
-4. **E-stop wind-up**: refuse engage and freeze integrators while the platform e-stop is active (proposed, not implemented).
+4. **E-stop wind-up**: fix implemented and validated in simulation (`6eb8bd0`; section 7.6); test it on the robot.
 5. **IMU belt-slowing detection** to end the fault walk (designed, not built); IMU belt-acceleration feed-forward (section 9).
 6. **Safety key** deceleration against an independent belt reference; hood distance measurement (assumed at the belt front edge).
 7. **Simulator**: calibrate the belt ramp (real ~0.15-0.2 m/s^2 both ways, sim 0.5); v1.3 baseline matrix with source voxel
    0.02 and the timing fixes; finish and validate the parallel runner.
-8. **Simulink model**: lateral disturbance model, push as a force on a mass model, supervisor fault phases, wind-up.
+8. **Simulink model**: lateral disturbance model, push as a force on a mass model, supervisor fault phases, e-stop gate.
 9. **Speeds**: keep gates at FTMS <= 1.8 km/h (real <= ~0.55 m/s) with $v_\mathrm{max}$ 0.7 until a higher limit is justified.
 10. **Gains**: raise $\omega_n$ to 1.5 only after a clean G3.
+11. **Sensitivity study** of the wheel deadband and lidar x / yaw noise in the Simulink model.
+
+# Acknowledgement {-}
+
+Software, analysis and drafting of this report were assisted by Claude Code (Anthropic); all results were checked by the author.
 
 # References {-}
 
@@ -862,7 +870,7 @@ K. Natori, K. Ohnishi et al., communication disturbance observer (IEEE TIE, ~200
 
 # Appendix A: diagram verification {-}
 
-Every diagram was checked against the code and configs on 29 Oct. Confirmed from source: all topic names, message types and
+Every diagram was checked against the code and configs on 29 Oct; the architecture and control block diagrams were redrawn and rechecked on 2 Nov. Confirmed from source: all topic names, message types and
 queue/QoS settings of our nodes (create_publisher / create_subscription calls), services, controller and supervisor laws and
 thresholds (controllers.cpp, safety_supervisor_node.cpp, control*.yaml), EKF structure and parameters (treadmill_ekf_node.cpp,
 estimator*.yaml), frames and heights (estimator.yaml, frame_conventions.md), platform limits (clearpath diff_4wd.yaml on the PC).

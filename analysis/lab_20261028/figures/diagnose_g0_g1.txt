@@ -1,0 +1,110 @@
+-- f. estimator_robot.yaml has no noise override; estimator.yaml, treadmill_ekf:
+{'rate': 100.0, 'sigma_wheel': 0.02, 'sigma_vb_walk': 0.1, 'position_walk': 0.01, 'meas_sigma_floor_xy': 0.005, 'lidar_time_offset': 0.19}
+
+=========== G0: run_20261028_133125_g0, window 116.8 s, e-stop {True}, FTMS {0.0}
+-- a. drift metric, separately per axis [mm] (1 s MA against its first-2 s mean):
+  lidar    x peak 1.73 (std of MA 0.53), y peak 0.84 (std of MA 0.27), 2-D peak 1.76; raw std x 0.60 y 0.35
+  estimate x peak 1.91 (std of MA 0.56), y peak 0.80 (std of MA 0.27), 2-D peak 1.93; raw std x 0.71 y 0.30
+  lidar x: scan-to-scan noise (diff std / sqrt 2) 0.20 mm -> white noise alone would give a 1 s MA std 0.06 mm; measured 0.53 mm
+  lidar y: scan-to-scan noise 0.19 mm -> white 1 s MA std 0.06 mm; measured 0.27 mm
+-- c. x_estimate - x_lidar against v_b_hat and its integral:
+  RMS (x_est - x_lidar) 0.30 mm (mean -0.00); v_b_hat mean +0.00 std 1.19 mm/s; integral of v_b_hat over the window +0.1 mm, range 3.5 mm
+  corr(x_est - x_lidar, detrended integral of v_b_hat) -0.230; residual RMS 0.29 mm
+  corr(x_est - x_lidar, v_b_hat) -0.661, slope -0.173 s; residual RMS 0.22 mm
+  corr(x_estimate, -integral of v_b_hat, both detrended) +0.708; corr(x_estimate, x_lidar) raw +0.909, 1 s MA +0.987
+  replay of the filter on the lidar x alone: RMS against the bag estimate x 0.18 mm, v_b_hat 0.16 mm/s; corr x +0.973, v_b +0.991; replay x std 0.62 mm
+-- d. spectrum 0.01-5 Hz (linear detrend, Hann):
+  lidar x   : largest bin 0.026 Hz, 210 x the median bin; power below 0.1 Hz 15 %, 0.1-1 Hz 67 %, 1-5 Hz 18 %
+  estimate x: largest bin 0.326 Hz, 209 x the median bin; power below 0.1 Hz 9 %, 0.1-1 Hz 65 %, 1-5 Hz 25 %
+-- e. yaw and levelling (lidar pose, wander = 1 s MA):
+  lever arm in the config: laser_x 0, laser_y 0, laser_z 0.3445 m (no horizontal lever). yaw wander std 0.0029 deg
+  corr(x wander, yaw wander) -0.834, y +0.046; lever arm needed for the x wander std: 10.5 m, y: 5.4 m; a 0.3 m lever gives 0.015 mm
+  levelling (low-passed accelerometer, tau 0.5 s): pitch wander std 0.0493 deg, roll 0.0185 deg; x from pitch at 0.3445 m would be 0.296 mm, y from roll 0.111 mm; measured wander std x 0.533, y 0.274 mm; corr(x, pitch) -0.890, corr(y, roll) +0.807
+  slope x on pitch -9.62 mm/deg = effective height 0.55 m, y on roll +11.97 mm/deg = 0.69 m
+  with pitch / roll removed (own slope): x wander std 0.533 -> 0.243 mm, y 0.274 -> 0.162 mm; x drift peak 1.71 -> 1.09 mm, y 0.83 -> 0.74 mm
+  corr(x, pitch) at lags -3..+3 s: largest -0.892 at -0.1 s (positive = pitch later than x)
+  corr(yaw wander, pitch wander) +0.799, corr(yaw wander, roll wander) +0.142
+  accelerometer x: raw std 0.0511 m/s^2, sample-to-sample noise 0.0502; white noise through the 0.5 s low-pass gives pitch std 0.0360 deg (raw low-passed pitch measured 0.0583 deg)
+  spectrum of the pitch: largest bin 0.326 Hz, below 0.1 Hz 14 %, 0.1-1 Hz 69 %, 1-5 Hz 18 %
+-- H1 / H2 evidence:
+  corr(x wander, fitness 1 s MA) -0.186, y +0.054; fitness mean 0.01764 std 0.000505
+  corr(x wander, inlier_ratio 1 s MA) -0.186, y +0.191; inlier_ratio mean 0.9984 std 0.000718
+  corr(x wander, num_inliers 1 s MA) +0.492, y -0.384; num_inliers mean 2.019e+04 std 73.5
+  corr(x wander, num_source 1 s MA) +0.517, y -0.417; num_source mean 2.022e+04 std 75.1
+  wheels: max |v| 0.00 mm/s, net from positions +0.00 mm
+  IMU acc x std 0.051 m/s^2; a 2 mm wander at 0.05 Hz needs only 0.197 mm/s^2, so the IMU cannot see or exclude it
+
+=========== G1: run_20261028_133425_g1, window 56.7 s, e-stop {True}, FTMS {0.0}
+-- a. drift metric, separately per axis [mm] (1 s MA against its first-2 s mean):
+  lidar    x peak 1.48 (std of MA 0.32), y peak 0.60 (std of MA 0.24), 2-D peak 1.48; raw std x 0.43 y 0.32
+  estimate x peak 1.68 (std of MA 0.36), y peak 0.56 (std of MA 0.23), 2-D peak 1.68; raw std x 0.57 y 0.27
+  lidar x: scan-to-scan noise (diff std / sqrt 2) 0.20 mm -> white noise alone would give a 1 s MA std 0.06 mm; measured 0.32 mm
+  lidar y: scan-to-scan noise 0.18 mm -> white 1 s MA std 0.06 mm; measured 0.24 mm
+-- c. x_estimate - x_lidar against v_b_hat and its integral:
+  RMS (x_est - x_lidar) 0.32 mm (mean -0.00); v_b_hat mean +0.01 std 1.16 mm/s; integral of v_b_hat over the window +0.5 mm, range 2.2 mm
+  corr(x_est - x_lidar, detrended integral of v_b_hat) -0.322; residual RMS 0.30 mm
+  corr(x_est - x_lidar, v_b_hat) -0.660, slope -0.196 s; residual RMS 0.24 mm
+  corr(x_estimate, -integral of v_b_hat, both detrended) +0.660; corr(x_estimate, x_lidar) raw +0.824, 1 s MA +0.977
+  replay of the filter on the lidar x alone: RMS against the bag estimate x 0.18 mm, v_b_hat 0.20 mm/s; corr x +0.964, v_b +0.985; replay x std 0.45 mm
+-- d. spectrum 0.01-5 Hz (linear detrend, Hann):
+  lidar x   : largest bin 0.088 Hz, 116 x the median bin; power below 0.1 Hz 21 %, 0.1-1 Hz 55 %, 1-5 Hz 25 %
+  estimate x: largest bin 0.565 Hz, 141 x the median bin; power below 0.1 Hz 11 %, 0.1-1 Hz 60 %, 1-5 Hz 29 %
+-- e. yaw and levelling (lidar pose, wander = 1 s MA):
+  lever arm in the config: laser_x 0, laser_y 0, laser_z 0.3445 m (no horizontal lever). yaw wander std 0.0017 deg
+  corr(x wander, yaw wander) -0.829, y -0.144; lever arm needed for the x wander std: 11.0 m, y: 8.0 m; a 0.3 m lever gives 0.009 mm
+  levelling (low-passed accelerometer, tau 0.5 s): pitch wander std 0.0353 deg, roll 0.0169 deg; x from pitch at 0.3445 m would be 0.212 mm, y from roll 0.102 mm; measured wander std x 0.324, y 0.236 mm; corr(x, pitch) -0.823, corr(y, roll) +0.842
+  slope x on pitch -7.54 mm/deg = effective height 0.43 m, y on roll +11.75 mm/deg = 0.67 m
+  with pitch / roll removed (own slope): x wander std 0.324 -> 0.184 mm, y 0.236 -> 0.128 mm; x drift peak 1.43 -> 0.71 mm, y 0.58 -> 0.42 mm
+  corr(x, pitch) at lags -3..+3 s: largest -0.823 at +0.0 s (positive = pitch later than x)
+  corr(yaw wander, pitch wander) +0.677, corr(yaw wander, roll wander) -0.096
+  accelerometer x: raw std 0.0500 m/s^2, sample-to-sample noise 0.0495; white noise through the 0.5 s low-pass gives pitch std 0.0355 deg (raw low-passed pitch measured 0.0451 deg)
+  spectrum of the pitch: largest bin 0.053 Hz, below 0.1 Hz 27 %, 0.1-1 Hz 46 %, 1-5 Hz 27 %
+-- H1 / H2 evidence:
+  corr(x wander, fitness 1 s MA) -0.131, y +0.083; fitness mean 0.01806 std 0.000332
+  corr(x wander, inlier_ratio 1 s MA) -0.316, y +0.291; inlier_ratio mean 0.9986 std 0.000542
+  corr(x wander, num_inliers 1 s MA) +0.332, y -0.190; num_inliers mean 2.013e+04 std 71.9
+  corr(x wander, num_source 1 s MA) +0.371, y -0.242; num_source mean 2.016e+04 std 74.6
+  wheels: max |v| 0.00 mm/s, net from positions +0.00 mm
+  IMU acc x std 0.050 m/s^2; a 2 mm wander at 0.05 Hz needs only 0.197 mm/s^2, so the IMU cannot see or exclude it
+
+=========== G1b: run_20261028_133722_g1b, window 62.8 s, e-stop {False}, FTMS {0.0}
+-- a. drift metric, separately per axis [mm] (1 s MA against its first-2 s mean):
+  lidar    x peak 1.59 (std of MA 0.61), y peak 0.63 (std of MA 0.25), 2-D peak 1.60; raw std x 0.70 y 0.35
+  estimate x peak 1.78 (std of MA 0.62), y peak 0.66 (std of MA 0.24), 2-D peak 1.78; raw std x 0.79 y 0.30
+  lidar x: scan-to-scan noise (diff std / sqrt 2) 0.24 mm -> white noise alone would give a 1 s MA std 0.08 mm; measured 0.61 mm
+  lidar y: scan-to-scan noise 0.19 mm -> white 1 s MA std 0.06 mm; measured 0.25 mm
+-- c. x_estimate - x_lidar against v_b_hat and its integral:
+  RMS (x_est - x_lidar) 0.26 mm (mean -0.00); v_b_hat mean +0.02 std 1.25 mm/s; integral of v_b_hat over the window +1.5 mm, range 3.9 mm
+  corr(x_est - x_lidar, detrended integral of v_b_hat) -0.063; residual RMS 0.26 mm
+  corr(x_est - x_lidar, v_b_hat) -0.501, slope -0.119 s; residual RMS 0.23 mm
+  corr(x_estimate, -integral of v_b_hat, both detrended) -0.173; corr(x_estimate, x_lidar) raw +0.937, 1 s MA +0.988
+  replay of the filter on the lidar x alone: RMS against the bag estimate x 0.26 mm, v_b_hat 0.90 mm/s; corr x +0.945, v_b +0.773; replay x std 0.72 mm
+-- d. spectrum 0.01-5 Hz (linear detrend, Hann):
+  lidar x   : largest bin 0.128 Hz, 2296 x the median bin; power below 0.1 Hz 3 %, 0.1-1 Hz 90 %, 1-5 Hz 7 %
+  estimate x: largest bin 0.128 Hz, 2044 x the median bin; power below 0.1 Hz 3 %, 0.1-1 Hz 84 %, 1-5 Hz 13 %
+-- e. yaw and levelling (lidar pose, wander = 1 s MA):
+  lever arm in the config: laser_x 0, laser_y 0, laser_z 0.3445 m (no horizontal lever). yaw wander std 0.0070 deg
+  corr(x wander, yaw wander) -0.252, y +0.154; lever arm needed for the x wander std: 5.0 m, y: 2.0 m; a 0.3 m lever gives 0.037 mm
+  levelling (low-passed accelerometer, tau 0.5 s): pitch wander std 0.0399 deg, roll 0.0190 deg; x from pitch at 0.3445 m would be 0.240 mm, y from roll 0.114 mm; measured wander std x 0.615, y 0.251 mm; corr(x, pitch) -0.245, corr(y, roll) +0.631
+  slope x on pitch -3.77 mm/deg = effective height 0.22 m, y on roll +8.34 mm/deg = 0.48 m
+  with pitch / roll removed (own slope): x wander std 0.615 -> 0.596 mm, y 0.251 -> 0.194 mm; x drift peak 1.62 -> 1.72 mm, y 0.62 -> 0.51 mm
+  corr(x, pitch) at lags -3..+3 s: largest -0.251 at +0.1 s (positive = pitch later than x)
+  corr(yaw wander, pitch wander) +0.189, corr(yaw wander, roll wander) +0.136
+  accelerometer x: raw std 0.0577 m/s^2, sample-to-sample noise 0.0533; white noise through the 0.5 s low-pass gives pitch std 0.0382 deg (raw low-passed pitch measured 0.0508 deg)
+  spectrum of the pitch: largest bin 0.351 Hz, below 0.1 Hz 23 %, 0.1-1 Hz 66 %, 1-5 Hz 12 %
+-- H1 / H2 evidence:
+  corr(x wander, fitness 1 s MA) -0.014, y +0.216; fitness mean 0.01952 std 0.000886
+  corr(x wander, inlier_ratio 1 s MA) -0.154, y -0.066; inlier_ratio mean 0.9958 std 0.00905
+  corr(x wander, num_inliers 1 s MA) -0.192, y -0.043; num_inliers mean 2.009e+04 std 189
+  corr(x wander, num_source 1 s MA) -0.214, y +0.134; num_source mean 2.017e+04 std 67.3
+  wheels: max |v| 10.05 mm/s, net from positions +0.44 mm
+  IMU acc x std 0.058 m/s^2; a 2 mm wander at 0.05 Hz needs only 0.197 mm/s^2, so the IMU cannot see or exclude it
+
+-- f. steady state of the x / v_b channel with those values (robot still, 10 Hz updates):
+  G0: lidar covariance x median 1.04 mm std + floor 5.0 mm -> R 5.11 mm std; gains K_x 0.718, K_vb -3.287 1/s; filter-believed std v_b 41.7 mm/s (bag 61.9); per mm of white lidar noise: x_hat 0.78 mm, v_b_hat 3.67 mm/s; measured v_b_hat std 1.19 mm/s
+  G1: lidar covariance x median 1.04 mm std + floor 5.0 mm -> R 5.11 mm std; gains K_x 0.718, K_vb -3.287 1/s; filter-believed std v_b 41.7 mm/s (bag 61.1); per mm of white lidar noise: x_hat 0.78 mm, v_b_hat 3.67 mm/s; measured v_b_hat std 1.16 mm/s
+  G1b: lidar covariance x median 1.06 mm std + floor 5.0 mm -> R 5.11 mm std; gains K_x 0.718, K_vb -3.286 1/s; filter-believed std v_b 41.7 mm/s (bag 57.8); per mm of white lidar noise: x_hat 0.78 mm, v_b_hat 3.67 mm/s; measured v_b_hat std 1.25 mm/s
+
+-- e. levelling, out of sample: slopes fitted on G0 only, applied to the other gates (1 s MA wander):
+  G1: x wander std 0.324 -> 0.198 mm, corr(x, G0 slope x pitch) +0.823; y 0.236 -> 0.128 mm, corr +0.842
+  G1b: x wander std 0.615 -> 0.640 mm, corr(x, G0 slope x pitch) +0.245; y 0.251 -> 0.206 mm, corr +0.631

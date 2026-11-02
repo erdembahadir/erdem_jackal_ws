@@ -16,10 +16,11 @@ leaves it unnumbered. Mark status in the text: [measured], [preliminary], [not v
   registers the caption in `figures/CAPTIONS.md` and prints the line to paste, e.g.
   `![Caption](figures/20261028_name.png){#fig:name width=95%}`.
 * Refer to it as `@fig:name` (becomes "Figure n"); tables: wrap in `::: {#tbl:name}` ... `:::` with a `Table: caption` line and
-  refer to `@tbl:name`.
+  refer to `@tbl:name`. Sections: `## Heading {#sec:name}`, refer to `@sec:name` (becomes "section n.m").
 * Plots from repo data: add a function to `tools/make_figures.py`; result plots from other folders: add to `COPIES` there.
 
 ## Add or change a diagram
 Edit the source in `diagrams/` (Graphviz `.dot`, or `.py` for matplotlib-based ones), register a new one in `DOT` / `PY` in
-`tools/make_figures.py`, then `build.sh --figures`. `control_block.dot` is hand-placed: render with `neato -n2`.
+`tools/make_figures.py`, then `build.sh --figures`. `control_block.dot`, `software_robot.dot` and `software_pc.dot` are hand-placed for a portrait page: render with `neato -n2`, and keep
+fontsize x (page text width / native width) >= 8 pt.
 Never edit the PNGs in `figures/diag_*`; they are generated (the PDF build uses the vector `.pdf` next to them).

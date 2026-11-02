@@ -49,7 +49,7 @@ COPIES = {   # figure name -> source (relative to the workspace or absolute)
     'slx_bode_feedforward': f'{MATLAB}/simulink/results/bode_feedforward_loop.png',
     'slx_bode_lateral': f'{MATLAB}/simulink/results/bode_lateral.png',
 }
-DOT = {'control_block': 'neato -n2', 'loop_longitudinal': 'dot', 'loop_lateral': 'dot', 'software_architecture': 'dot',
+DOT = {'control_block': 'neato -n2', 'loop_longitudinal': 'dot', 'loop_lateral': 'dot', 'software_robot': 'neato -n2', 'software_pc': 'neato -n2',
        'deployment': 'dot', 'supervisor_states': 'dot', 'frames_tf': 'dot'}
 PY = ['frames', 'timing']
 

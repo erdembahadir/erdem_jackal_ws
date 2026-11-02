@@ -8,6 +8,7 @@
            :::
   Reference in the text: @fig:name, @tbl:name  ->  "Figure 3", "Table 2" (or the prefixes in the metadata
   figure-prefix / table-prefix, e.g. "Şekil", "Tablo").
+  Section:  ## Heading {#sec:name}, reference @sec:name  ->  "section 5.3" (numbered as --number-sections does).
 
   The caption gets "Figure n: " in front; LaTeX's own numbering is switched off in the PDF header (labelformat=empty), so both
   outputs show the same numbers. An unknown reference is left as "??name" and reported on stderr.
@@ -33,6 +34,16 @@ local function number_blocks(doc)
   local meta = doc.meta
   if meta['figure-prefix'] then fig_prefix = pandoc.utils.stringify(meta['figure-prefix']) end
   if meta['table-prefix'] then tbl_prefix = pandoc.utils.stringify(meta['table-prefix']) end
+  local counts = {}
+  for _, b in ipairs(doc.blocks) do
+    if b.t == 'Header' and not b.classes:includes('unnumbered') then
+      counts[b.level] = (counts[b.level] or 0) + 1
+      for l = b.level + 1, 6 do counts[l] = nil end
+      if b.identifier:match('^sec:') then
+        numbers[b.identifier] = 'section\u{00A0}' .. table.concat(counts, '.', 1, b.level)
+      end
+    end
+  end
   doc.blocks = doc.blocks:walk({
     Figure = function(f)
       if f.identifier:match('^fig:') then
@@ -64,7 +75,7 @@ local function resolve(doc)
   doc.blocks = doc.blocks:walk({
     Cite = function(c)
       local id = c.citations[1].id
-      if id:match('^fig:') or id:match('^tbl:') then
+      if id:match('^fig:') or id:match('^tbl:') or id:match('^sec:') then
         if numbers[id] then return pandoc.Str(numbers[id]) end
         io.stderr:write('crossref: unknown reference ' .. id .. '\n')
         return pandoc.Str('??' .. id)

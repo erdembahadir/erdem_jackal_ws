@@ -1,0 +1,56 @@
+// Software architecture, robot side (j100-0948), live station keeping (docs/BRINGUP.md); PC side: software_pc.dot.
+// Topics, types and QoS from the create_publisher / create_subscription calls in src/treadmill (29 Oct, e-stop 2 Nov); launch files
+// estimator_robot.launch.py, control_robot.launch.py; twist_mux priorities from /etc/clearpath/platform/config/twist_mux.yaml
+// (read 28 Oct); emergency_stop rate and QoS from the G2c bag. Rates nominal. QoS: R reliable, BE best effort, TL transient local, depth in ( ).
+// Hand-placed for a portrait A4 page, native size = print size: render with neato -n2; keep fonts >= 8.5 (8 pt at print size).
+digraph robot {
+  graph [fontname="DejaVu Sans", splines=true, sep="+2", esep="+1", pad=0.03, outputorder=edgesfirst];
+  node [fontname="DejaVu Sans", fontsize=8.5, margin="0.04,0.03", height=0.2];
+  edge [fontname="DejaVu Sans", fontsize=8.5, arrowsize=0.6, color="#444444"];
+
+  node [shape=box, style="rounded,filled", fillcolor="#e6e6e6", color="#888888"];
+  hesai [pos="68,660!", label="hesai_ros_driver (XT32)"];
+  plat  [pos="270,660!", label="Clearpath platform (diff_drive, IMU, odom EKF)"];
+  mux   [pos="185,160!", label="twist_mux: cmd_vel 1, marker 8,\njoy 10, rc 12; locks: e-stop 255,\nsafety_stop 254"];
+
+  node [fillcolor="#eef3fb", color="#5b7fb5"];
+  loc [pos="68,555!", label="lidar_localizer"];
+  ekf [pos="336,555!", label="treadmill_ekf"];
+  lat [pos="205,500!", label="latency_monitor (CSV)"];
+  ctl [pos="205,435!", label="controller_node"];
+  sup [pos="205,320!", label="safety_supervisor"];
+  viz [pos="68,265!", label="viz_relay (estimate, debug,\nstatus, downsampled cloud)"];
+  rec [pos="85,100!", label="run_recorder: one bag per gate\n(estimate, debug, cmd_vel, joint_\nstates, imu, odom, bms, e-stop,\nsupervisor_*, belt state)"];
+
+  node [shape=note, style=filled, fillcolor="#ffffff", color="#999999"];
+  t_pts [pos="68,610!", label="sensors/lidar3d_0/points\nPointCloud2, 10 Hz, BE(2)"];
+  t_imu [pos="205,610!", label="sensors/imu_0/data, Imu, 50 Hz,\nBE; also supervisor heading"];
+  t_js  [pos="336,610!", label="platform/joint_states\nJointState, 50 Hz, BE"];
+  t_lp  [pos="205,555!", label="/treadmill/lidar_pose\nLidarPose, 10 Hz, R(10)"];
+  t_raw [pos="205,378!", label="/treadmill/cmd_vel_raw\nTwistStamped, 50 Hz, R(10)"];
+  t_cmd [pos="205,265!", label="/j100_0948/cmd_vel\nTwistStamped, 50 Hz, R(10)"];
+  t_pc  [pos="344,160!", label="platform/cmd_vel,\nTwistStamped -> platform"];
+  t_esr [pos="336,210!", label="/treadmill/estop_request, Bool,\nTL(1); nothing acts on it"];
+  t_tel [pos="68,435!", label="joy_teleop | twist_marker_server |\nrc_teleop /cmd_vel -> twist_mux;\ndisengage, end fault"];
+
+  node [color="#c96f4a", penwidth=1.6];
+  t_ref [pos="68,500!", label="/treadmill/reference_cloud\nPointCloud2, TL(1)"];
+  t_est [pos="336,500!", label="/treadmill/estimate, 100 Hz,\nTreadmillEstimate, R(10)"];
+  t_es  [pos="336,435!", label="platform/emergency_stop, Bool,\n~1 Hz, BE; locks twist_mux, gate"];
+  t_dbg [pos="68,378!", label="/treadmill/control_debug\nControlDebug, 50 Hz, R(10)"];
+  t_cst [pos="336,378!", label="/treadmill/controller/status\nString, 2 Hz + change, TL(1)"];
+  t_sst [pos="336,320!", label="/treadmill/supervisor_status\nString, 50 Hz, R(10)"];
+  t_sev [pos="336,265!", label="/treadmill/supervisor_event\nString, on events, R(10)"];
+  t_viz [pos="68,210!", label="/treadmill/viz/{cloud, markers,\ntf}, 5 Hz, ~0.1 MB/s"];
+
+  hesai -> t_pts -> loc;
+  plat -> t_imu; plat -> t_js -> ekf; t_imu -> ekf; t_imu -> loc [style=dashed, label="level"];
+  loc -> t_lp -> ekf; t_lp -> lat; loc -> t_ref;
+  ekf -> t_est; t_est -> ctl; t_est -> sup;
+  t_es -> ctl [color="#8e44ad"]; t_es -> sup [color="#8e44ad"];
+  ctl -> t_raw -> sup; ctl -> t_dbg; ctl -> t_cst; t_cst -> sup;
+  sup -> t_cmd -> mux; sup -> t_sst; sup -> t_sev; sup -> t_esr;
+  t_tel -> ctl [style=dashed];
+  mux -> t_pc;
+  viz -> t_viz;
+}

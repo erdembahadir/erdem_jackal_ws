@@ -19,6 +19,7 @@ setup(
         ('share/' + package_name + '/config/clearpath', glob('config/clearpath/*.yaml')),
     ],
     install_requires=['setuptools'],
+    tests_require=['pytest'],
     zip_safe=True,
     maintainer='erdem',
     maintainer_email='erdembahadirr@gmail.com',

@@ -8,7 +8,7 @@ robot, so the wheels really stop.  The real station_keeping_console runs on a pt
   gate on (default):
     refusal   engage with the e-stop on is refused, with the reason in the console
     G2c       engaged, belt 0, e-stop on, setpoint 35 mm ahead (robot 35 mm behind, as G2c), hold 4 s, release: no lurch
-    running   engaged, belt 0.4 (the sim refuses below 0.28), e-stop on 1.2 s, release: output restarts from the wheel speed, robot returns, no fault
+    running   engaged, belt 0.4 (the sim refuses below 1 km/h), e-stop on 1.2 s, release: output restarts from the wheel speed, robot returns, no fault
   --no-gate   the same G2c with estop_gate:=false: reproduces the windup and the lurch; the console flags the command without motion
 
   python3 analysis/robot_bringup/validate_estop.py [--no-gate]

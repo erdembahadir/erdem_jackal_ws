@@ -2,17 +2,24 @@
 """Generates TREADMILL_SIM_BASLATMA.txt (Turkish startup guide) from the README of erdem_treadmill_tools.
 
 The commands are taken from the README ("### Terminal N: ..." code blocks), so the guide and the README cannot differ.
-Writes docs/TREADMILL_SIM_BASLATMA.txt and a copy on the desktop (xdg-user-dir DESKTOP).
-usage: python3 docs/make_baslatma.py [--no-desktop]
+Writes docs/TREADMILL_SIM_BASLATMA.txt; with --desktop also a copy on the desktop (xdg-user-dir DESKTOP).
+usage: python3 docs/make_baslatma.py [--desktop]
 """
+import argparse
 import os
 import re
 import subprocess
 import sys
 
+import yaml
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 README = os.path.join(HERE, '..', 'src', 'treadmill', 'erdem_treadmill_tools', 'README.md')
 NAME = 'TREADMILL_SIM_BASLATMA.txt'
+TREADMILL_YAML = os.path.join(HERE, '..', 'src', 'treadmill', 'erdem_treadmill_description', 'config', 'treadmill.yaml')
+with open(TREADMILL_YAML, encoding='utf-8') as _f:
+    MIN_KMH = yaml.safe_load(_f)['treadmill']['speed']['min_kmh']['value']
+MIN_TEXT = f'{MIN_KMH:g} km/h (≈{MIN_KMH / 3.6:.3f} m/s)'
 
 # Turkish text per terminal number: (title, what it does, what to expect)
 TERMINALS = {
@@ -118,6 +125,7 @@ def build(cmds):
     w('  i                   egim 0   (konsoldaki i ile KARISTIRMAYIN: o itme tusudur)')
     w('  q                   hiz 0 yap ve cik')
     w('  Hiz ya 0 ya da >= 0.28 m/s olabilir; 0\'dan yukari 0.28\'e atlar, 0.28\'in altina inince 0 olur.')
+    w(f'  (0.28 m/s bu aracin minimumudur; simulator ve kosu bandi minimumu {MIN_TEXT}.)')
     w('')
     w('Teleop (Terminal 5):  i ileri   , geri   j sola don   l saga don   k DUR')
     w('')
@@ -176,6 +184,9 @@ def build(cmds):
 
 
 def main():
+    ap = argparse.ArgumentParser(description='Generate docs/TREADMILL_SIM_BASLATMA.txt from the erdem_treadmill_tools README.')
+    ap.add_argument('--desktop', action='store_true', help='also write a copy on the desktop (default: repo copy only)')
+    args = ap.parse_args()
     cmds = read_terminals()
     missing = [n for n in TERMINALS if n not in cmds]
     if missing:
@@ -187,7 +198,7 @@ def main():
     path = os.path.join(HERE, NAME)
     open(path, 'w', encoding='utf-8').write(text)
     print('wrote', path)
-    if '--no-desktop' not in sys.argv:
+    if args.desktop:
         desktop = subprocess.run(['xdg-user-dir', 'DESKTOP'], capture_output=True, text=True).stdout.strip()
         if desktop and os.path.isdir(desktop):
             open(os.path.join(desktop, NAME), 'w', encoding='utf-8').write(text)

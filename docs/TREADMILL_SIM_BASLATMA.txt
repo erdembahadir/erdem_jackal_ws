@@ -105,6 +105,7 @@ Bant klavyesi (Terminal 4):
   i                   egim 0   (konsoldaki i ile KARISTIRMAYIN: o itme tusudur)
   q                   hiz 0 yap ve cik
   Hiz ya 0 ya da >= 0.28 m/s olabilir; 0'dan yukari 0.28'e atlar, 0.28'in altina inince 0 olur.
+  (0.28 m/s bu aracin minimumudur; simulator ve kosu bandi minimumu 1 km/h (≈0.278 m/s).)
 
 Teleop (Terminal 5):  i ileri   , geri   j sola don   l saga don   k DUR
 

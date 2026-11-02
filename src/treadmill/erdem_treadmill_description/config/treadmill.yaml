@@ -63,7 +63,7 @@ treadmill:
     skid_height:      {value: 0.04, status: estimated}
 
   speed:
-    min:              {value: 0.28, status: measured, note: real minimum 1 km/h = 0.278 m/s; belt is either stopped or at least this}
+    min_kmh:          {value: 1.0,  status: measured, note: real console minimum in km/h; belt is either stopped or at least this; converted to m/s where used}
     max:              {value: 6.1,  status: estimated}
     # Real belt ramps for the sim calibration (not applied yet; the sim ramp below is symmetric):
     #   accel +0.10 m/s^2 (28 Oct, 1.5 -> 9 km/h over 20 s); console speed DECREASE ~2 m/s^2 (28 Oct, 10 -> 3 km/h in ~1 s,

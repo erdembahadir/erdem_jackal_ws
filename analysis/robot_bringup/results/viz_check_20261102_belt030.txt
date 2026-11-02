@@ -1,0 +1,11 @@
+belt commanded 0.300 m/s, sim state 0.300 m/s
+PC subscriber over 30 s wall = 18.2 s sim time (real time factor 0.61); rates in sim time = robot rates:
+  /treadmill/viz/cloud        4.00 Hz     13.2 kB/msg     52.7 kB/s, 1114 points (min 1082, max 1144)
+  /treadmill/viz/markers      5.10 Hz      2.9 kB/msg     14.8 kB/s
+  /treadmill/viz/tf           5.10 Hz      0.1 kB/msg      0.6 kB/s
+  total 68.0 kB/s = 0.070 MB/s (target < 0.5 MB/s)
+estimator latency relay off             : mean 56.2 p95 74.8 max 95.5 ms (n 182)
+estimator latency relay + subscriber on : mean 60.4 p95 76.9 max 83.9 ms (n 182)
+estimator latency relay off again       : mean 62.7 p95 76.1 max 87.6 ms (n 183)
+viz_relay publishes: ['/parameter_events', '/rosout', '/treadmill/viz/cloud', '/treadmill/viz/markers', '/treadmill/viz/tf']
+robot TF untouched: True

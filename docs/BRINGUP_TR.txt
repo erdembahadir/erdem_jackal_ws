@@ -122,7 +122,7 @@ PC'DE CANLI RVIZ (isteğe bağlı, Wi-Fi'ı yormaz)
 ----------------------------------------------
 Robotta viz_relay çalışır: seyreltilmiş bulut (~1.1k nokta), işaretçiler ve kendi TF dalı (viz/treadmill -> viz/base_link,
 /treadmill/viz/tf), hepsi /treadmill/viz/* üzerinde, 5 Hz. Robotun TF ağacına hiçbir şey eklenmez. PC'deki RViz yalnızca bunlara
-abone olur: ~0.07-0.08 MB/s (simülasyon ölçümü, analysis/robot_bringup/results/viz_check.txt; hedef < 0.5 MB/s). Gösterir: bant,
+abone olur: 0.070 MB/s (simülasyon, bant 0.30 m/s'de çalışırken, 2 Kasım 2026, analysis/robot_bringup/results/viz_check_20261102_belt030.txt; hedef < 0.5 MB/s). Gösterir: bant,
 iz düşümü uyarı (sarı) / arıza (kırmızı) sınırları, hedef (mavi), robot (yeşil / turuncu / kırmızı), mevcut bant hızında arıza
 yürüyüşü zarfı (turuncu şerit) ve x / y / yaw hatası, vb_hat, modlar ve süpervizör durumu yazısı.
 
@@ -147,7 +147,8 @@ G0, canlı kestirici, bant durmuş, robot işarette, 2 dk. Robot elle x0 bandın
 Bant kapalı. Kimse robota ya da banda dokunmaz. Kayıt label:=g0. Konsolda r (referans + kestirici sıfırlama;
 /treadmill/state bandı dönüyor ya da robotu hareket ediyor gösterirse reddedilir). 2 dk izle.
 Geçer: 2 dk boyunca "est OK"; x +0.030'a 1 mm içinde, y 0'a 1 mm içinde; est penceresinde gecikme p95 < 50 ms, geçerli %100.
-İptal: "est INVALID", 2 mm'den fazla kayma, gecikme p95 >= 50 ms (o zaman yedek source_voxel 0.03, PC'de karar).
+İptal: "est INVALID", 2 mm'den fazla sürüklenme, gecikme p95 >= 50 ms (o zaman yedek source_voxel 0.03, PC'de karar).
+Sürüklenme (2 Kasım 2026'da, G0'dan sonra tanımlandı): kestirimin 1 s kayan ortalamasının, kapının ilk 2 s'sindeki ortalamasına uzaklığı; > 2 mm ise iptal. Ayar noktasına uzaklık ayrı bir ölçüttür, yalnızca bağlı (engaged) kapılar içindir ve ölçülen gürültüden (RMS veya 3σ) belirlenecektir.
 
 G1, bant 0'dayken devreye al. Kayıt label:=g1. Konsolda e (hedefin +-15 cm / +-8 cm / +-20 derece dışındaysa reddedilir).
 60 s. Geçer: robot yerinde kalır: |x hatası| < 1 cm, |y hatası| < 1 cm, tekerlek titremesi yok, "sup normal".
