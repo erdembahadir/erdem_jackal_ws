@@ -58,7 +58,7 @@ kestirici hatası 9.0 mm'den 2.1 mm'ye düştü [ölçüldü, sim]. Robotta tara
 **Gerçek robot doğruluğu.** Recording B'de (26 Ekim, bant duruyor, robot elle bant işaretlerine konuldu) durağan gürültü ve
 sürüklenme milimetrenin altındadır (x std 0.38 mm, y 0.33 mm, sapma 0.003°). Elle verilen kaydırmalar kestirici hatasını yerleştirme
 hatasından ayıramaz; mutlak doğruluk **doğrulanmadı**. G0 kapısında (`run_20261028_133125_g0`, robot e-stop ile sabit) **1 mm ve 2 dakika ölçütleri sağlanmadı**
-(en büyük |x| 2.13 mm, |y| 1.26 mm; 116.7 s lidar konumu); iptal ölçütü, gecikme p95 (46.3 ms) ve kestirim geçerliliği sağlandı. Durağan
+(en büyük |x| 2.13 mm, |y| 1.26 mm; 116.7 s lidar konumu). İptal ölçütü ("2 mm'den fazla sürüklenme") BRINGUP'ta kesin tanımlı değildir: yavaş eğilim olarak (son ve ilk 2 s) sürüklenme x'te −0.41 mm, y'de +0.13 mm; ayar noktasına uzaklık olarak tepe değer 2.13 mm'dir. Gecikme p95 (46.3 ms) ve kestirim geçerliliği sağlandı. Durağan
 lidarda x std 0.60 mm olduğundan, ~2 dakikada 1 mm tepe ölçütü yalnız algılayıcı gürültüsü nedeniyle sağlanamazdı; sonraki kapılar ölçülen
 gürültüden (RMS veya $3\sigma$) tanımlanmalıdır. PC'deki `run_20261028_163037_g0` yanlışlıkla başlatılmış, referans yakalanmadan önce
 durdurulmuş bir kayıttır. G0, G1 ve G1b sayıları ham kayıtlardan `analysis/lab_20261028/verify_g0_g1.py` ile yeniden üretilir (arşiv:
@@ -80,7 +80,7 @@ ardından yavaşlar. Bandı yalnızca güvenlik anahtarı veya konsol durdurabil
 
 # Simulink modeli ve doğrulama
 
-Tekerlek ölü bölgesi (0.010 m/s) varsayılmış bir üst sınırdır: G1b koşusunda tekerlekler sürenin %83'ünde durdu, bu örneklerin %98'inde komut 5 mm/s'nin altındaydı, ancak koşu ölü bölgeyi belirlemek için çok kısadır. Lidar sapma gürültüsü (0.01°) ihtiyatlıdır; durağan G0 ve G1 koşuları 0.003–0.004° verir.
+Tekerlek ölü bölgesi (0.010 m/s) varsayılmış bir değerdir: G1b koşusunda tekerlekler sürenin %83'ünde durdu, bu örneklerin %98'inde komut 5 mm/s'nin altındaydı, ancak 11.6 mm/s'ye kadar olan komutlarda da durdu; koşu (≥ 10 mm/s'de 5 örnek) ölü bölgeyi belirlemek için çok kısadır. Etkisi bir duyarlılık çalışmasıyla denetlenecektir. Lidar sapma gürültüsü (0.01°) ihtiyatlıdır; durağan G0 ve G1 koşuları 0.003–0.004° verir.
 
 `~/treadmill_matlab/simulink/` altındaki model programla kurulur ve parametrelerini kurulu robot ayarlarından okur. EKF ve
 denetleyici portları robot kayıtlarına karşı açık döngüde denetlendi: bant hızı kestiriminde 0.2–1.7 mm/s RMS, komutta
