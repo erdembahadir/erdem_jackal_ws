@@ -1,0 +1,13 @@
+# Open issues
+
+## Keyboard belt tool: `q` may not stop the belt (found 2 Nov 2026, sim, unresolved)
+
+Pressing `q` sometimes left the sim belt target at 0.5 m/s instead of 0, in a live test of a km/h version of `keyboard_belt`.
+
+* Misses with the km/h version: 9 of 19 runs. Misses with the committed 0.28 m/s version: 0 of 15 runs (8 of those through a
+  `ros2 run --prefix` wrapper, not confirmed to have run that version).
+* Suspected cause, untested: the test harness never read the tool's terminal output, and the longer status line of the km/h version
+  could fill the terminal buffer and block the tool. The harness was not corrected and the test not repeated.
+* The km/h version was reverted, so the tool is back at its 0.28 m/s behaviour. That does not prove the committed version is free of the problem.
+
+**Rule until resolved: use space to zero the belt, not `q`.**

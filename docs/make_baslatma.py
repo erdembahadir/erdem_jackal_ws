@@ -11,9 +11,15 @@ import re
 import subprocess
 import sys
 
+import yaml
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 README = os.path.join(HERE, '..', 'src', 'treadmill', 'erdem_treadmill_tools', 'README.md')
 NAME = 'TREADMILL_SIM_BASLATMA.txt'
+TREADMILL_YAML = os.path.join(HERE, '..', 'src', 'treadmill', 'erdem_treadmill_description', 'config', 'treadmill.yaml')
+with open(TREADMILL_YAML, encoding='utf-8') as _f:
+    MIN_KMH = yaml.safe_load(_f)['treadmill']['speed']['min_kmh']['value']
+MIN_TEXT = f'{MIN_KMH:g} km/h (≈{MIN_KMH / 3.6:.3f} m/s)'
 
 # Turkish text per terminal number: (title, what it does, what to expect)
 TERMINALS = {
@@ -119,6 +125,7 @@ def build(cmds):
     w('  i                   egim 0   (konsoldaki i ile KARISTIRMAYIN: o itme tusudur)')
     w('  q                   hiz 0 yap ve cik')
     w('  Hiz ya 0 ya da >= 0.28 m/s olabilir; 0\'dan yukari 0.28\'e atlar, 0.28\'in altina inince 0 olur.')
+    w(f'  (0.28 m/s bu aracin minimumudur; simulator ve kosu bandi minimumu {MIN_TEXT}.)')
     w('')
     w('Teleop (Terminal 5):  i ileri   , geri   j sola don   l saga don   k DUR')
     w('')

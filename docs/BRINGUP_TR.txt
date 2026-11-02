@@ -122,7 +122,7 @@ PC'DE CANLI RVIZ (isteğe bağlı, Wi-Fi'ı yormaz)
 ----------------------------------------------
 Robotta viz_relay çalışır: seyreltilmiş bulut (~1.1k nokta), işaretçiler ve kendi TF dalı (viz/treadmill -> viz/base_link,
 /treadmill/viz/tf), hepsi /treadmill/viz/* üzerinde, 5 Hz. Robotun TF ağacına hiçbir şey eklenmez. PC'deki RViz yalnızca bunlara
-abone olur: ~0.07-0.08 MB/s (simülasyon ölçümü, analysis/robot_bringup/results/viz_check.txt; hedef < 0.5 MB/s). Gösterir: bant,
+abone olur: 0.070 MB/s (simülasyon, bant 0.30 m/s'de çalışırken, 2 Kasım 2026, analysis/robot_bringup/results/viz_check_20261102_belt030.txt; hedef < 0.5 MB/s). Gösterir: bant,
 iz düşümü uyarı (sarı) / arıza (kırmızı) sınırları, hedef (mavi), robot (yeşil / turuncu / kırmızı), mevcut bant hızında arıza
 yürüyüşü zarfı (turuncu şerit) ve x / y / yaw hatası, vb_hat, modlar ve süpervizör durumu yazısı.
 
