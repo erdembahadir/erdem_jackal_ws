@@ -7,7 +7,8 @@ running on a fault like the real one.  Then, as the operator would:
 
   wiring    supervisor output on /j100_0000/cmd_vel, mux output, controller starts disengaged, supervisor in monitor
   G1        engage with the belt at 0, 10 s
-  G2/G3     belt 0.278 m/s 20 s, 0.4 m/s 20 s (|x|, |y| error from ground truth)
+  G2/G3     belt 0.28 m/s (the sim's minimum) 20 s, 0.4 m/s 20 s (|x|, |y| error from ground truth); fails if the sim belt never
+            reaches the commanded speed (/treadmill/state, evaluation only)
   case      dropout: SIGSTOP the lidar_localizer (estimate invalid) -> hold -> fault walk -> ramp; "safety key" = belt to 0
               key_delay s after the fault latched (sim belt decel 0.5 m/s^2, real 0.14)
             limit: setpoint moved toward the hood until the supervisor limit fires; key pulled the same way
@@ -35,7 +36,7 @@ from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 from std_msgs.msg import Bool, Float64, String
 from std_srvs.srv import SetBool
 
-from erdem_treadmill_msgs.msg import TreadmillEstimate
+from erdem_treadmill_msgs.msg import TreadmillEstimate, TreadmillState
 from erdem_treadmill_msgs.srv import SetSetpoint
 from erdem_treadmill_sim.ground_truth import GroundTruth
 
@@ -50,11 +51,13 @@ class Probe:
         self.gt = GroundTruth([f'{NS}/robot'])
         self.est, self.sup, self.mode, self.events = None, '', '', []
         self.cmd, self.mux = None, None
+        self.belt_state = None
         self.n_cmd = self.n_mux = 0
         self.n.create_subscription(TreadmillEstimate, '/treadmill/estimate', lambda m: setattr(self, 'est', m), 10)
         self.n.create_subscription(String, '/treadmill/supervisor_status', lambda m: setattr(self, 'sup', m.data), 10)
         self.n.create_subscription(String, '/treadmill/supervisor_event', lambda m: self.events.append((self.t(), m.data)), 50)
         self.n.create_subscription(String, '/treadmill/controller/status', lambda m: setattr(self, 'mode', m.data), LATCHED)
+        self.n.create_subscription(TreadmillState, '/treadmill/state', lambda m: setattr(self, 'belt_state', m.speed), 10)
         self.n.create_subscription(TwistStamped, f'/{NS}/cmd_vel', self.on_cmd, 10)
         self.n.create_subscription(TwistStamped, f'/{NS}/platform/cmd_vel', self.on_mux, 10)
         self.belt = self.n.create_publisher(Float64, '/treadmill/cmd_speed', 10)
@@ -148,6 +151,7 @@ def main():
     ap.add_argument('--push', type=float, default=100.0, help='lateral: y force [N]')
     ap.add_argument('--push-time', type=float, default=0.6, help='lateral: push duration [s]')
     ap.add_argument('--belt', type=float, default=0.4)
+    ap.add_argument('--g2-belt', type=float, default=0.28, help='G2 belt speed; the sim rejects anything below 0.28')
     ap.add_argument('--key-delay', type=float, default=1.0, help='s from the fault alarm to the belt stop command')
     a = ap.parse_args()
     if os.environ.get('RMW_IMPLEMENTATION') == 'rmw_zenoh_cpp' or os.environ.get('ROS_DOMAIN_ID') != '42':
@@ -185,9 +189,10 @@ def main():
         ex, ey = pr.errors(t1)
         ok &= check(pr.n_cmd > 100 and pr.n_mux > 100, f'output wired: {pr.n_cmd} on /{NS}/cmd_vel, {pr.n_mux} on platform/cmd_vel (mux)')
         ok &= check(ex < 0.10 and ey < 0.05, f'G1 belt 0, 10 s: max |x err| {1e3 * ex:.1f} mm, |y| {1e3 * ey:.1f} mm')
-        for v, secs, gate in ((0.278, 20.0, 'G2'), (a.belt, 20.0, 'G3')):
+        for v, secs, gate in ((a.g2_belt, 20.0, 'G2'), (a.belt, 20.0, 'G3')):
             pr.set_belt(v)
             pr.spin(8.0, gate + '_settle')
+            ok &= check(pr.belt_state is not None and abs(pr.belt_state - v) < 0.005, f'{gate} belt reached the commanded {v:.3f} m/s (sim state {pr.belt_state})')
             t1 = pr.t()
             pr.spin(secs - 8.0, gate)
             ex, ey = pr.errors(t1)

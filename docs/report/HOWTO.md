@@ -21,5 +21,6 @@ leaves it unnumbered. Mark status in the text: [measured], [preliminary], [not v
 
 ## Add or change a diagram
 Edit the source in `diagrams/` (Graphviz `.dot`, or `.py` for matplotlib-based ones), register a new one in `DOT` / `PY` in
-`tools/make_figures.py`, then `build.sh --figures`. `control_block.dot` is hand-placed: render with `neato -n2`.
+`tools/make_figures.py`, then `build.sh --figures`. `control_block.dot`, `software_robot.dot` and `software_pc.dot` are hand-placed for a portrait page: render with `neato -n2`, and keep
+fontsize x (page text width / native width) >= 8 pt.
 Never edit the PNGs in `figures/diag_*`; they are generated (the PDF build uses the vector `.pdf` next to them).

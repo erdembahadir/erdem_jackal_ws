@@ -22,7 +22,7 @@ latex=(--pdf-engine=xelatex --lua-filter=tools/vector.lua -H tools/header.tex
        -V mainfont="DejaVu Serif" -V sansfont="DejaVu Sans" -V monofont="DejaVu Sans Mono" -V mathfont="DejaVu Math TeX Gyre"
        -V geometry:margin=2.2cm -V fontsize=10pt -V colorlinks=true -V linkcolor=black -V urlcolor=blue -V papersize=a4)
 for doc in report_en ozet_tr; do
-  pandoc "$doc.md" -o "build/$doc.docx" "${common[@]}"
+  pandoc "$doc.md" -o "build/$doc.docx" "${common[@]}" --lua-filter=tools/vector.lua --reference-doc=tools/reference.docx   # A4, 1.8 cm margins: full-page figures keep >= 8 pt
   pandoc "$doc.md" -o "build/$doc.pdf" "${common[@]}" "${latex[@]}"
   echo "built build/$doc.docx build/$doc.pdf"
 done
