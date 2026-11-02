@@ -1,0 +1,38 @@
+
+===== G2c_rep2, steady 61-166 s: y std 3.28 peak +12.0 mm; yaw std 0.399 peak -1.43 deg; rejects []; supervisor [('normal', 5250)]; poses invalid 0
+ mode Counter({'run': 5250}), sat_w 0, reentry 0; baseline: fitness 25.21 +- 1.49 mm, inlier 0.975 +- 0.005, source 19227 +- 91; wheel R-L std 4.9 mm/s, w_cmd std 0.0112 rad/s, gyro std 0.0098 rad/s, vb 268.9 +- 4.7 mm/s
+ FTMS in the window Counter({0.278: 106})
+ gyro on wheel R-L regression 1.302 rad/s per m/s = track 767.817 m; corr +0.650
+ lidar yaw vs integrated gyro (minus mean gyro, both with a 30 s high-pass): corr +0.998, RMS lidar 0.390, gyro 0.384 deg
+ dy/dt vs v_wheel * yaw (1 s avg): corr +0.744; RMS 3.27 vs 1.80 mm/s
+ spectrum: y largest 0.143 Hz 2.66 mm; yaw largest 0.143 Hz 0.366 deg
+ bursts: 3
+ | start | end | dur | y peak | yaw peak | x peak | w_cmd peak | wheel R-L peak | gyro peak | fitness max (base) | source min | inlier min | vb range | supervisor | FTMS |
+ | 90.6 | 99.7 | 9.0 | +10.6 | -1.37 | -4.6 | +0.038 | +18 | +0.041 | 29.9 (25.2) | 18959 | 0.974 | 259..284 | {'normal'} | {0.278} |
+ | 121.0 | 126.1 | 5.1 | +9.9 | -1.02 | +4.2 | +0.032 | +15 | +0.034 | 29.5 (25.2) | 18961 | 0.972 | 258..281 | {'normal'} | {0.278} |
+ | 145.4 | 154.0 | 8.7 | +12.0 | -1.43 | -3.7 | +0.041 | +19 | -0.047 | 29.9 (25.2) | 18937 | 0.972 | 257..282 | {'normal'} | {0.278} |
+ inside / outside: fitness 26.02 / 24.98 mm; inlier 0.976 / 0.975; source 19183 / 19240; |x| RMS 1.81 / 1.74 mm
+   wheel R-L std 8.9 / 2.9 mm/s; w_cmd std 0.0208 / 0.0061 rad/s
+
+===== G2c_rep, steady 120-277 s: y std 1.79 peak -7.6 mm; yaw std 0.181 peak -0.86 deg; rejects []; supervisor [('normal', 7850)]; poses invalid 0
+ mode Counter({'run': 7850}), sat_w 0, reentry 0; baseline: fitness 23.87 +- 1.35 mm, inlier 0.957 +- 0.010, source 19470 +- 106; wheel R-L std 2.7 mm/s, w_cmd std 0.0055 rad/s, gyro std 0.0070 rad/s, vb 267.4 +- 5.2 mm/s
+ gyro on wheel R-L regression 0.588 rad/s per m/s = track 1700.416 m; corr +0.220
+ lidar yaw vs integrated gyro (minus mean gyro, both with a 30 s high-pass): corr +0.992, RMS lidar 0.147, gyro 0.147 deg
+ dy/dt vs v_wheel * yaw (1 s avg): corr +0.529; RMS 1.94 vs 0.80 mm/s
+ spectrum: y largest 0.433 Hz 0.68 mm; yaw largest 0.147 Hz 0.078 deg
+ bursts: 2
+ | start | end | dur | y peak | yaw peak | x peak | w_cmd peak | wheel R-L peak | gyro peak | fitness max (base) | source min | inlier min | vb range | supervisor | FTMS |
+ | 172.0 | 173.7 | 1.7 | -7.6 | +0.63 | +2.5 | +0.018 | +12 | +0.028 | 23.4 (23.9) | 19311 | 0.949 | 260..272 | {'normal'} | - |
+ | 257.6 | 262.6 | 5.0 | +7.6 | -0.86 | -5.1 | +0.026 | +13 | -0.031 | 29.6 (23.9) | 19221 | 0.969 | 257..283 | {'normal'} | - |
+ inside / outside: fitness 24.50 / 23.84 mm; inlier 0.966 / 0.956; source 19460 / 19471; |x| RMS 1.85 / 1.58 mm
+   wheel R-L std 5.4 / 2.4 mm/s; w_cmd std 0.0126 / 0.0048 rad/s
+
+===== G2c, steady 40-90 s: y std 1.49 peak +4.7 mm; yaw std 0.136 peak -0.43 deg; rejects []; supervisor [('normal', 2500)]; poses invalid 0
+ mode Counter({'run': 2500}), sat_w 0, reentry 0; baseline: fitness 24.90 +- 1.24 mm, inlier 0.934 +- 0.016, source 19932 +- 112; wheel R-L std 2.2 mm/s, w_cmd std 0.0046 rad/s, gyro std 0.0066 rad/s, vb 267.2 +- 5.7 mm/s
+ FTMS in the window Counter({0.278: 50})
+ gyro on wheel R-L regression 1.190 rad/s per m/s = track 840.017 m; corr +0.391
+ lidar yaw vs integrated gyro (minus mean gyro, both with a 30 s high-pass): corr +0.997, RMS lidar 0.206, gyro 0.206 deg
+ dy/dt vs v_wheel * yaw (1 s avg): corr +0.501; RMS 1.71 vs 0.59 mm/s
+ spectrum: y largest 0.180 Hz 1.07 mm; yaw largest 0.160 Hz 0.133 deg
+ bursts: 0
+ | start | end | dur | y peak | yaw peak | x peak | w_cmd peak | wheel R-L peak | gyro peak | fitness max (base) | source min | inlier min | vb range | supervisor | FTMS |
