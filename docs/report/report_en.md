@@ -201,7 +201,7 @@ Table: Recording B, lidar pose per hold (valid scans; EKF identical within 0.2 m
 **G0** (28 Oct, gate "estimator live, belt stopped, 2 min"; `run_20261028_133125_g0`, started at 13:31:25 UTC, before the reference
 capture at 13:31:57; robot e-stop active throughout). **The 1 mm and 2-minute criteria were not met:** max |x error| 2.13 mm and
 max |y| 1.26 mm in the lidar pose, and 116.7 s of poses after the capture. The abort criterion ('drift > 2 mm') is not defined precisely in BRINGUP: as a slow trend (last vs first 2 s) the drift was -0.41 mm in x
-and +0.13 mm in y; as distance from the setpoint the peak was 2.13 mm. The latency p95 (46.3 ms, limit 50 ms) and the estimate validity
+and +0.13 mm in y; as distance from the setpoint the peak was 2.13 mm; by the definition set after G0 (1 s moving average of the estimate against its mean over the first 2 s) the peak is 1.93 mm. The latency p95 (46.3 ms, limit 50 ms) and the estimate validity
 (100 % after the capture) were met. Lidar pose std: x 0.60 mm, y 0.35 mm [measured, one run]. The bag on the PC, `run_20261028_163037_g0`, is a stray recording started
 there by mistake and stopped before the capture; it says nothing about G0. The G0, G1 and G1b numbers are reproduced from the raw bags by
 `analysis/lab_20261028/verify_g0_g1.py` (archive: `docs/bag_archive.md`).
@@ -574,7 +574,7 @@ Table: Bring-up gates on 28 Oct (robot configuration as listed; times UTC).
 | gate | what | result |
 |---|---|---|
 | P0-P3 | sim validation of the robot launch files, sync/build, twist_mux and key, battery | done (twist_mux as assumed; key ~-0.44 m/s^2) |
-| G0 | estimator live, belt stopped, 2 min | **1 mm and 2-minute criteria not met**: max \|x\| 2.13 mm, \|y\| 1.26 mm, 116.7 s of poses; abort criterion not defined precisely (trend -0.41 / +0.13 mm, peak from the setpoint 2.13 mm); latency p95 46.3 ms and estimate validity met (section 3.5) |
+| G0 | estimator live, belt stopped, 2 min | **1 mm and 2-minute criteria not met**: max \|x\| 2.13 mm, \|y\| 1.26 mm, 116.7 s of poses; abort criterion not defined precisely (trend -0.41 / +0.13 mm, peak from the setpoint 2.13 mm, 1.93 mm by the definition set after G0); latency p95 46.3 ms and estimate validity met (section 3.5) |
 | G1 | engage, belt 0 | invalid: robot e-stop active, mux locked, 0 platform commands |
 | G1b | engage, belt 0, 62.8 s | pass: x std 0.79 mm, y std 0.30 mm |
 | G2 | belt 0.278 m/s + hand tests up to 2.4 km/h | 1.67 Hz limit cycle; saturation above v_max; lateral fault stopped the robot |
@@ -766,6 +766,7 @@ labelled, and repeated trials are a precondition for the paper.
 8. **Simulink model**: lateral disturbance model, push as a force on a mass model, supervisor fault phases, e-stop gate.
 9. **Speeds**: keep gates at FTMS <= 1.8 km/h (real <= ~0.55 m/s) with $v_\mathrm{max}$ 0.7 until a higher limit is justified.
 10. **Gains**: raise $\omega_n$ to 1.5 only after a clean G3.
+11. **Sensitivity study** of the wheel deadband and lidar x / yaw noise in the Simulink model.
 
 # Acknowledgement {-}
 

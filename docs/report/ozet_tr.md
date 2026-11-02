@@ -58,7 +58,7 @@ kestirici hatası 9.0 mm'den 2.1 mm'ye düştü [ölçüldü, sim]. Robotta tara
 **Gerçek robot doğruluğu.** Recording B'de (26 Ekim, bant duruyor, robot elle bant işaretlerine konuldu) durağan gürültü ve
 sürüklenme milimetrenin altındadır (x std 0.38 mm, y 0.33 mm, sapma 0.003°). Elle verilen kaydırmalar kestirici hatasını yerleştirme
 hatasından ayıramaz; mutlak doğruluk **doğrulanmadı**. G0 kapısında (`run_20261028_133125_g0`, robot e-stop ile sabit) **1 mm ve 2 dakika ölçütleri sağlanmadı**
-(en büyük |x| 2.13 mm, |y| 1.26 mm; 116.7 s lidar konumu). İptal ölçütü ("2 mm'den fazla sürüklenme") BRINGUP'ta kesin tanımlı değildir: yavaş eğilim olarak (son ve ilk 2 s) sürüklenme x'te −0.41 mm, y'de +0.13 mm; ayar noktasına uzaklık olarak tepe değer 2.13 mm'dir. Gecikme p95 (46.3 ms) ve kestirim geçerliliği sağlandı. Durağan
+(en büyük |x| 2.13 mm, |y| 1.26 mm; 116.7 s lidar konumu). İptal ölçütü ("2 mm'den fazla sürüklenme") BRINGUP'ta kesin tanımlı değildir: yavaş eğilim olarak (son ve ilk 2 s) sürüklenme x'te −0.41 mm, y'de +0.13 mm; ayar noktasına uzaklık olarak tepe değer 2.13 mm'dir; G0'dan sonra belirlenen tanıma göre (kestirimin 1 s kayan ortalamasının ilk 2 s ortalamasına uzaklığı) tepe değer 1.93 mm'dir. Gecikme p95 (46.3 ms) ve kestirim geçerliliği sağlandı. Durağan
 lidarda x std 0.60 mm olduğundan, ~2 dakikada 1 mm tepe ölçütü yalnız algılayıcı gürültüsü nedeniyle sağlanamazdı; sonraki kapılar ölçülen
 gürültüden (RMS veya $3\sigma$) tanımlanmalıdır. PC'deki `run_20261028_163037_g0` yanlışlıkla başlatılmış, referans yakalanmadan önce
 durdurulmuş bir kayıttır. G0, G1 ve G1b sayıları ham kayıtlardan `analysis/lab_20261028/verify_g0_g1.py` ile yeniden üretilir (arşiv:
@@ -149,7 +149,7 @@ robotta zaman ofseti taraması (0–0.25 s) ve tekrarlı denemeler (şu an her r
 
 Bağımsız referans; ölçülen gürültüye dayalı kapı ölçütleri, G3/G4 ve tekrarlar; robotta zaman ofseti taraması ve
 çevrimiçi kestirim; acil stop düzeltmesinin robotta denenmesi; IMU ile bant yavaşlaması algılama; güvenlik anahtarının bağımsız ölçümü ve kaput mesafesi; simülatörde bant
-rampasının kalibrasyonu ve v1.3 temel matrisi; Simulink modelinde yanal bozucu ve itme kuvveti modeli.
+rampasının kalibrasyonu ve v1.3 temel matrisi; Simulink modelinde yanal bozucu ve itme kuvveti modeli; Simulink modelinde tekerlek ölü bölgesi ile lidar x / sapma gürültüsü için duyarlılık çalışması.
 
 Ayrıntılar ve kaynak dosyalar için İngilizce rapora (`report_en.pdf`) bakınız.
 
