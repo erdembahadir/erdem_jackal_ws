@@ -8,13 +8,15 @@ Tags: [measured, one run], [measured, n runs], [inferred] (derived, not measured
 
 ## Open points in the records
 
-1. **E-stop state.** The session notes give the e-stop as on for L1 and the A/B runs. `platform/emergency_stop` in these bags is `false` for every message (L1: 284 of 284), while on 28 Oct it was `true` in G0 and G1, with the e-stop active. No velocity command was published and the wheels stayed within 0.3 mm/s. The difference is not explained here.
-2. **D1 floor type is not recorded.** The changelog line at 16:41:00 UTC still holds the template text: `D1 floor type: <zemin, örn. epoksi/beton/PVC>`.
+1. **E-stop state, L1 and A/B runs.** E-stop off, control stack not running, no velocity commands; wheels < 0.3 mm/s. The robot e-stop was not pressed (`platform/emergency_stop` false throughout, L1: 284 of 284; confirmed by the operator), so the e-stop precondition of `LAB_20261102.md` was not followed.
+2. **D1 floor type.** Laminate flooring with a marble look (operator's description, not confirmed). The changelog line on the robot still holds the template text, so this description is kept in the docs only.
 3. **G2c belt-start peak.** `lab_results_20261028.md` gives "about -57 mm" for G2c. This analysis gets -64.3 mm from the lidar and -61.7 mm from the estimate. The 28 Oct method is not saved, so the difference is not reconciled; only numbers from the one script are compared below.
 
 ## L1, `run_20261102_161823_l1`
 
-284.6 s, belt stopped, levelling profile, wheels 0.00 mm/s, 2506 poses over 250.6 s after the capture.
+284.6 s, belt stopped, levelling profile, e-stop off, control stack not running, no velocity commands; wheels < 0.3 mm/s (0.00 mm/s in this run), 2506 poses over 250.6 s after the capture.
+
+G0 and G1 were recorded with the e-stop on; L1 with the e-stop off and zero commands.
 
 | | G0 (28 Oct) | L1 |
 |---|---|---|
@@ -53,7 +55,7 @@ Share of x power, as recorded -> frozen: 0.02-0.1 Hz 9 -> 3 %, 0.1-1 Hz 62 -> 19
 
 ## D1, `run_20261102_164226_d1`
 
-268.8 s, lab floor (type not recorded), ramp 0 -> ±15 mm/s at 0.25 mm/s per s, 5 s hold, 5 s rest. Each side reports one speed: front and rear of a side are identical in the bag, so per-wheel values do not exist. Encoder step 0.012 mm of wheel surface.
+268.8 s, lab floor: laminate flooring with a marble look (operator's description, not confirmed), ramp 0 -> ±15 mm/s at 0.25 mm/s per s, 5 s hold, 5 s rest. Each side reports one speed: front and rear of a side are identical in the bag, so per-wheel values do not exist. Encoder step 0.012 mm of wheel surface.
 
 Threshold: mean + 5 std of |0.5 s average| at rest, on the same side (0.107 mm/s left, 0.058 mm/s right), with a fixed 0.25 mm/s in brackets as a check. Breakaway: first crossing that stays above for at least 1 s. Stop: end of the last such run on the way down. Ramp rate and averaging give about ±0.12 mm/s on each command value.
 
@@ -144,7 +146,7 @@ From the journal copy `~/erdem_jackal_data/zed_journal_20261102.txt` and the bag
 | 1 s average of x, std [mm] | 0.386 | 0.262 | 0.419 | 0.254 |
 | 1 s average of x, drift peak [mm] | 1.52 | 0.83 | 1.52 | 0.83 |
 
-[measured, one run each, on then off, no repeat, robot on the belt with no commands]
+[measured, one run each, on then off, no repeat, robot on the belt; both runs: e-stop off, control stack not running, no velocity commands; wheels < 0.3 mm/s]
 
 **Does not show:** any conclusion about the 0.03-0.1 Hz wander. 63-75 s holds about 2 cycles at 0.03 Hz, and L1, a different run with tracking on, gives a 1 s average std of 0.29, 0.26, 0.34 mm in 3 consecutive 62.6 s stretches, so the run-to-run spread at this length is not known well enough to judge 0.39 against 0.26 mm. The 3 ms latency difference is measured on one pair, and order and tracking state cannot be separated.
 
