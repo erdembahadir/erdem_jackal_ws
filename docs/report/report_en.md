@@ -198,19 +198,19 @@ Table: Recording B, lidar pose per hold (valid scans; EKF identical within 0.2 m
 | back at the mark | 20 | +30.03 | 1.25 | -1.69 | -2.11 | 0.78 | 0.017 |
 :::
 
-**G0** (28 Oct, gate "estimator live, belt stopped, 2 min") was **recorded on the robot, not yet copied/analysed**:
-`run_20261028_133125_g0` (13:31 UTC) started before the reference capture at 13:31:57 and is still on the robot, together with the
-`run_*_g1` and `run_*_g1b` bags. The bag on the PC, `run_20261028_163037_g0`, is a stray recording started there by mistake and
-stopped before the capture; it says nothing about G0. The capture reported a stillness of 0.9 mm / 0.00 deg, and the robot engaged
-at x +0.028 m, y +0.3 mm (console log). Until the robot bag is analysed, the G0 pass criteria (x, y within 1 mm for 2 min, latency
-p95 < 50 ms) are supported only indirectly: the estimator noise at rest in Recording B, the G1b hold below, and the latency checks in
-section 7.1.
+**G0** (28 Oct, gate "estimator live, belt stopped, 2 min"; `run_20261028_133125_g0`, started at 13:31:25 UTC, before the reference
+capture at 13:31:57; robot e-stop active throughout). **The 1 mm and 2-minute criteria were not met:** max |x error| 2.13 mm and
+max |y| 1.26 mm in the lidar pose, and 116.7 s of poses after the capture. The abort criterion (drift -0.41 mm in x, +0.13 mm in y,
+last against first 2 s; limit 2 mm), the latency p95 (46.3 ms, limit 50 ms) and the estimate validity (100 % after the capture) were
+met. Lidar pose std: x 0.60 mm, y 0.35 mm [measured, one run]. The bag on the PC, `run_20261028_163037_g0`, is a stray recording started
+there by mistake and stopped before the capture; it says nothing about G0. The capture reported a stillness of 0.9 mm / 0.00 deg, and
+the robot engaged at x +0.028 m, y +0.3 mm (console log, not in the bags). The G0, G1 and G1b numbers are reproduced from the raw bags by
+`analysis/lab_20261028/verify_g0_g1.py` (archive: `docs/bag_archive.md`).
 
 **G1b** (robot engaged, belt 0, 62.8 s): x error std 0.79 mm (min -2.6 / max +2.4), y std 0.30 mm, yaw std 0.01 deg, controller
-in low-speed mode. The x std is larger than the 0.4 mm estimator noise because commands of a few mm/s sit below the wheels'
-breakaway: the error wanders by 1-2.6 mm before a short wheel movement corrects it [measured, one run].
-
-*Computed on the robot on 28 Oct 2026; raw bags (run_20261028_133425_g1, run_20261028_133722_g1b) are archived on the robot and not yet re-verified offline.*
+in low-speed mode. G0, with the robot held still, already shows an x std of 0.60 mm in the lidar pose and 0.71 mm in the estimate, so
+most of the 0.79 mm is measurement and estimator noise, not wheel breakaway. Any remainder comes from the small wheel movements in this
+run: the wheels were still 83 % of the time [measured, one run each].
 
 # Control design
 
@@ -354,7 +354,7 @@ Two modelling choices were forced by the data and are documented as such:
 
 ## Validation
 
-The wheel deadband and lidar yaw noise parameters were identified from the G1b robot run (28 Oct 2026); its raw bag has not yet been re-verified offline.
+The wheel deadband (0.010 m/s) is an assumed upper bound: in the G1b run the wheels stayed still 83 % of the time, in 98 % of those samples at commands below 5 mm/s, but the run is too short to identify the deadband. The lidar yaw noise (0.01 deg) is conservative; the stationary runs G0 and G1 give 0.003-0.004 deg.
 
 Each ported block was first checked open loop against the robot's own logs (recorded inputs on their receive times):
 
@@ -575,7 +575,7 @@ Table: Bring-up gates on 28 Oct (robot configuration as listed; times UTC).
 | gate | what | result |
 |---|---|---|
 | P0-P3 | sim validation of the robot launch files, sync/build, twist_mux and key, battery | done (twist_mux as assumed; key ~-0.44 m/s^2) |
-| G0 | estimator live, belt stopped, 2 min | **recorded on the robot, not yet copied/analysed** (`run_20261028_133125_g0`; section 3.5) |
+| G0 | estimator live, belt stopped, 2 min | **1 mm and 2-minute criteria not met**: max \|x\| 2.13 mm, \|y\| 1.26 mm, 116.7 s of poses; abort, latency p95 46.3 ms and estimate validity met (section 3.5) |
 | G1 | engage, belt 0 | invalid: robot e-stop active, mux locked, 0 platform commands |
 | G1b | engage, belt 0, 62.8 s | pass: x std 0.79 mm, y std 0.30 mm |
 | G2 | belt 0.278 m/s + hand tests up to 2.4 km/h | 1.67 Hz limit cycle; saturation above v_max; lateral fault stopped the robot |
@@ -583,8 +583,6 @@ Table: Bring-up gates on 28 Oct (robot configuration as listed; times UTC).
 | G2c | belt 0.267 m/s, nobody touching | cycle gone: x RMS 9.5 -> 2.0 mm |
 | G2r | belt 0.27-0.79 m/s with hand tests | fault_track worked; saturation again at 0.79 m/s |
 :::
-
-*Computed on the robot on 28 Oct 2026; raw bags (run_20261028_133425_g1, run_20261028_133722_g1b) are archived on the robot and not yet re-verified offline.*
 
 ## G2: the 1.67 Hz oscillation and its root cause
 
@@ -748,6 +746,9 @@ oscillation frequency.
 **Health-check every run.** Silent degradation (RTF, lost scans, stale shared memory, a stalled instance reported "complete")
 corrupted results several times. Decision: per-run health checks and facts-based per-instance status.
 
+**Define gates from measured noise.** With a stationary lidar x std of 0.60 mm, a 1 mm peak criterion over ~2 min was not achievable
+by sensor noise alone (G0, section 3.5). Future gates should be defined from measured noise (RMS or $3\sigma$).
+
 **Keep the record honest about n = 1.** Every hardware result so far is a single run on a single day. Decision: results are
 labelled, and repeated trials are a precondition for the paper.
 
@@ -755,8 +756,8 @@ labelled, and repeated trials are a precondition for the paper.
 
 1. **Independent ground truth** for evaluation: belt-speed sensor and an external pose reference; measured placement for the
    Recording B offsets.
-2. **G0 and G3 / G4**: G0 is recorded on the robot, not yet copied/analysed (copy `run_20261028_133125_g0` and the G1 / G1b bags, then
-   evaluate); G3 (0.3 / 0.4 / 0.5 m/s, 60 s each) and G4 (step 0.3 -> 0.5) with repeats.
+2. **G0 and G3 / G4**: G0 did not meet its 1 mm and 2-minute criteria (max |x| 2.13 mm, |y| 1.26 mm, 116.7 s of poses; section 3.5);
+   define future gates from measured noise (section 10); G3 (0.3 / 0.4 / 0.5 m/s, 60 s each) and G4 (step 0.3 -> 0.5) with repeats.
 3. **Offset**: sweep on hardware; online offset estimation; re-estimate after any driver/MCU change.
 4. **E-stop wind-up**: fix implemented and validated in simulation (`6eb8bd0`; section 7.6); test it on the robot.
 5. **IMU belt-slowing detection** to end the fault walk (designed, not built); IMU belt-acceleration feed-forward (section 9).
