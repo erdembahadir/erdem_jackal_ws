@@ -17,7 +17,7 @@ import sys
 
 import numpy as np
 import rosbag2_py
-from rclpy.serialization import deserialize_message
+from erdem_treadmill_tools.bag_compat import deserialize   # ControlDebug of bags before 6 Nov (compute_us)
 from rosidl_runtime_py.utilities import get_message
 
 NS = '/j100_0948'
@@ -35,7 +35,7 @@ def read(path):
     out = collections.defaultdict(list)
     while r.has_next():
         topic, data, t = r.read_next()
-        out[topic].append((t * 1e-9, deserialize_message(data, get_message(types[topic]))))
+        out[topic].append((t * 1e-9, deserialize(data, get_message(types[topic]), types[topic])))
     info = rosbag2_py.Info().read_metadata(path, 'mcap')
     counts = {tm.topic_metadata.name: tm.message_count for tm in info.topics_with_message_count}
     return out, counts, info.starting_time.nanoseconds * 1e-9, info.duration.nanoseconds * 1e-9
@@ -102,6 +102,10 @@ def main():
         fr = np.array([m.freeze for _, m in db])[eng]; re = np.array([m.reentry for _, m in db])[eng]
         print(f' saturation while engaged: v {100 * sv.mean():.1f} %, w {100 * sw_.mean():.1f} %; freeze {100 * fr.mean():.1f} %, re-entry {100 * re.mean():.1f} %; '
               f'jump_count {db[-1][1].jump_count}')
+        cu = np.array([m.compute_us for _, m in db])[eng]
+        cu = cu[cu > 0]
+        print(f' compute() per cycle: median {np.median(cu):.1f}, p99 {np.percentile(cu, 99):.1f}, max {cu.max():.1f} us ({len(cu)} cycles)'
+              if len(cu) else ' compute() per cycle: not recorded (bag before 6 Nov 2026)')
     else:
         e0 = e1 = None
         print(' never engaged')

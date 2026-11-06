@@ -5,6 +5,7 @@ treadmill_matlab `design/smc/smc_design.md`). Setpoint steps do not reset the in
 evening).
 
     sim_mode && python3 analysis/comparison_gz/run_protocol_gz.py --ctrl pid smc --kmh 1.0 --repeats 3      # ~20 min
+    #   --belt-ramp 0.5 for the old sim ramp; the default is treadmill.yaml (0.2 m/s^2 since 6 Nov)
     python3 analysis/comparison_gz/compare_gz_simulink.py                                                    # table + figure
 
 `run_protocol_gz.py` gives each run a fresh headless sim: estimator in the sim config, `control_robot.launch.py` on the
@@ -23,9 +24,33 @@ All seven attempts are in `~/erdem_jackal_data/protocol_gz/runner*.log`; six cou
 | PID r3, first attempt (`20261106_164231`) | **Aborted by `protocol_steps` before engage:** `/controller_node/get_parameters` not discovered within its 2 s wait, right after sim start-up. Infrastructure, not the controller. The wait is now 10 s (also helps over Wi-Fi to the robot). Repeated as `20261106_164705` |
 | PID r3, repeat | Complete |
 
-## Results: `results/gz_vs_simulink.md`, `results/gz_vs_simulink_transients.png`
+## Update, 6 Nov evening: the sim belt ramp is now the measured 0.2 m/s^2 both ways
 
-Columns: Simulink robot model / Simulink matched to the sim / Gazebo, for PID and SMC.
+One protocol run per controller at 1.0 km/h (`~/erdem_jackal_data/protocol_gz_ramp02/`). The first PID run is kept in
+`first_pid_run/`: its bag missed the first protocol events before `/treadmill/protocol_event` was made latched, and the
+loader now takes the engage time from `control_debug`. Its metrics are close to the rerun's (belt-start peak -54.3
+against -56.9 mm). Three runs whose sim never started are in `failed_starts/`.
+
+| 1.0 km/h, ramp 0.2 | Robot model, PID | Matched model, PID | **Gazebo, PID** | Robot model, SMC | Matched model, SMC | **Gazebo, SMC** |
+|---|---:|---:|---:|---:|---:|---:|
+| Belt-start x peak [mm] | -55.8 | -55.0 | -56.9 | -45.1 | -44.5 | -47.9 |
+| Console STOP x peak [mm] | 54.9 | 54.0 | 55.8 | 44.3 | 43.6 | 47.7 |
+| x-step overshoot [%] | 21.7 | 21.4 | 24.1 | 15.5 | 15.3 | 17.3 |
+| y-step overshoot [%] | 12.4 | 11.4 | 18.5 | 10.3 | 9.6 | 16.4 |
+| Steady y RMS [mm] | 0.40 | 0.40 | 0.88 | 0.40 | 0.40 | 0.96 |
+| Computation per cycle, median / max [us] | - | - | 11 / 103 | - | - | 12.9 / 115 |
+
+- **With the real ramp, Gazebo's belt-start and STOP peaks match the robot model within 1-4 mm**, so the earlier gap
+  (-91 against -56 mm) came from the ramp. The SMC's advantage at the belt start is back at about 16 % (19 % in the model).
+- **The lateral gap remains.** It is smaller for the SMC's y step: 16 % overshoot at ramp 0.2, against 29 % at 0.5.
+  These are single runs.
+- **Computation time** (the new `control_debug.compute_us`, Gazebo PC): PID median 11 us, SMC 12.9 us, max about
+  0.1 ms. That is about 0.5 % of the 20 ms cycle.
+
+## Results at the old sim ramp 0.5 m/s^2 (6 Nov afternoon, 3 repeats each)
+
+Full tables for both ramps: `results/gz_vs_simulink.md`, one per controller. The figure
+`results/gz_vs_simulink_transients.png` is at ramp 0.2.
 
 **Longitudinal: Gazebo reproduces the matched model.** "Matched" means the sim's belt ramp of 0.5 m/s^2 instead of the
 real 0.2 m/s^2, and the sim's actuator fit.
@@ -60,4 +85,4 @@ Candidate causes (none tested):
 The robot runs decide which of these matters on hardware. Steady lateral performance is the one place where the model
 cannot rank the controllers (treadmill_matlab `design/smc/smc_design.md`, section 6).
 
-## P0 sim validation on this branch: `results/p0_validation.md`
+## Sim validation (P0 and the hardening cases) on this branch: `results/p0_validation.md`

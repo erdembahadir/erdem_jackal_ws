@@ -1,0 +1,26 @@
+[INFO] [launch]: All log files can be found below /home/erdem/.ros/log/2026-11-06-17-56-42-255282-erdem-78742
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [controller_node-1]: process started with pid [78745]
+[INFO] [safety_supervisor-2]: process started with pid [78746]
+[controller_node-1] [INFO] [1793977002.352217555] [controller_node]: controller plugin 'pid' = erdem_treadmill_control::PidController
+[controller_node-1] [INFO] [1793977002.352298979] [controller_node]: controller plugin 'ff_only' = erdem_treadmill_control::FeedforwardController
+[controller_node-1] [INFO] [1793977002.352375875] [controller_node]: controller plugin 'smc' = erdem_treadmill_control::SmcController
+[controller_node-1] [INFO] [1793977002.357815843] [controller_node]: controller_node: pid, input /treadmill/estimate, setpoint (0.030, 0.000, 0.000)
+[safety_supervisor-2] [WARN] [1793977005.450443552] [safety_supervisor]: clock jumped forward by 13.880 s: held data is stale
+[controller_node-1] [WARN] [1793977005.451555797] [controller_node]: clock jumped forward by 13.882 s: treated as an estimate outage
+[controller_node-1] [INFO] [1793977007.617598992] [controller_node]: engaged
+[safety_supervisor-2] [INFO] [1793977007.651722792] [safety_supervisor]: supervisor active
+[safety_supervisor-2] [WARN] [1793977058.449163288] [safety_supervisor]: HOLD [lidar_outage]: holding v = 0.402 m/s, w = 0 for up to 0.50 s
+[safety_supervisor-2] [ERROR] [1793977059.119103487] [safety_supervisor]: ESTOP requested [hold_timeout_lidar_outage]: no valid estimate / command for more than hold_time -> FAULT WALK at the belt-speed estimate, then ramp to zero: PULL THE SAFETY KEY
+[safety_supervisor-2] [ERROR] [1793977059.119198003] [safety_supervisor]: fault_walk [hold_timeout_lidar_outage] 0.52 s after the fault: v 0.402 m/s
+[safety_supervisor-2] [ERROR] [1793977060.424578236] [safety_supervisor]: fault_ramp [hold_timeout_lidar_outage] 1.50 s after the fault: v 0.392 m/s
+[safety_supervisor-2] [ERROR] [1793977061.395736854] [safety_supervisor]: fault_stopped [hold_timeout_lidar_outage] 2.32 s after the fault: v 0.000 m/s
+[WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+[INFO] [safety_supervisor-2]: sending signal 'SIGINT' to process[safety_supervisor-2]
+[INFO] [controller_node-1]: sending signal 'SIGINT' to process[controller_node-1]
+[controller_node-1] [INFO] [1793977072.337403951] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[safety_supervisor-2] [INFO] [1793977072.337431191] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[safety_supervisor-2] [INFO] [1793977072.340683298] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[controller_node-1] [INFO] [1793977072.341057007] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[INFO] [safety_supervisor-2]: process has finished cleanly [pid 78746]
+[INFO] [controller_node-1]: process has finished cleanly [pid 78745]

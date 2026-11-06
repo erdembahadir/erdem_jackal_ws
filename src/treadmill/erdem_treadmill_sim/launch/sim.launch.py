@@ -118,7 +118,8 @@ def launch_setup(context):
              parameters=[{'config_file': os.path.join(sim, 'config', 'treadmill_bridge.yaml'),
                           **use_sim_time}], output='screen'),
         Node(package='erdem_treadmill_sim', executable='treadmill_interface',
-             name='treadmill_interface', parameters=[use_sim_time], output='screen'),
+             name='treadmill_interface', output='screen',
+             parameters=[use_sim_time, {'belt_ramp': float(LaunchConfiguration('belt_ramp').perform(context) or -1.0)}]),
     ]
 
     if robot:
@@ -241,6 +242,9 @@ def generate_launch_description():
                                           'estimator publishes it)'),
         DeclareLaunchArgument('setup_path', default_value=os.path.expanduser(
             '~/clearpath_sim_treadmill/'), description='Generated Clearpath setup path'),
+        DeclareLaunchArgument('belt_ramp', default_value='',
+                              description='belt acceleration / deceleration [m/s^2]; empty = treadmill.yaml speed.ramp (0.2, measured); '
+                                          '0.5 = the sim value before 6 Nov 2026'),
         DeclareLaunchArgument('x', default_value='0.0', description='robot x on the belt [m]'),
         DeclareLaunchArgument('y', default_value='0.0'),
         DeclareLaunchArgument('z', default_value='0.25',

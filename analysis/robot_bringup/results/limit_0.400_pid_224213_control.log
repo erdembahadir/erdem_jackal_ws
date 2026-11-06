@@ -1,0 +1,29 @@
+[INFO] [launch]: All log files can be found below /home/erdem/.ros/log/2026-11-06-22-42-35-780841-erdem-103385
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [controller_node-1]: process started with pid [103388]
+[INFO] [safety_supervisor-2]: process started with pid [103389]
+[controller_node-1] [INFO] [1793994155.908377516] [controller_node]: controller plugin 'pid' = erdem_treadmill_control::PidController
+[controller_node-1] [INFO] [1793994155.908452926] [controller_node]: controller plugin 'ff_only' = erdem_treadmill_control::FeedforwardController
+[controller_node-1] [INFO] [1793994155.908562195] [controller_node]: controller plugin 'smc' = erdem_treadmill_control::SmcController
+[controller_node-1] [INFO] [1793994155.917441504] [controller_node]: controller_node: pid, input /treadmill/estimate, setpoint (0.030, 0.000, 0.000)
+[controller_node-1] [WARN] [1793994157.863123819] [controller_node]: clock jumped forward by 12.516 s: treated as an estimate outage
+[safety_supervisor-2] [WARN] [1793994157.864999848] [safety_supervisor]: clock jumped forward by 12.518 s: held data is stale
+[controller_node-1] [INFO] [1793994160.433911497] [controller_node]: engaged
+[safety_supervisor-2] [INFO] [1793994160.476240084] [safety_supervisor]: supervisor active
+[controller_node-1] [WARN] [1793994214.887747057] [controller_node]: set_setpoint (0.450, 0.000, 0.000) refused: footprint -0.004 m from the hood at x 0.450 m (warning margin 0.100 m)
+[controller_node-1] [WARN] [1793994214.939927661] [controller_node]: set_setpoint (0.030, 0.030, 0.000) refused: footprint 0.005 m from the belt side edge at y 0.030 m, yaw 0.0 deg (warning margin 0.015 m)
+[controller_node-1] [INFO] [1793994224.267148164] [controller_node]: estimate jump 21.6 mm / 0.01 deg: rate-limiting feedback for 0.5 s
+[safety_supervisor-2] [WARN] [1793994224.706065174] [safety_supervisor]: HOLD [lidar_outage]: holding v = 0.576 m/s, w = 0 for up to 0.50 s
+[safety_supervisor-2] [ERROR] [1793994225.471958664] [safety_supervisor]: ESTOP requested [hold_timeout_lidar_outage]: no valid estimate / command for more than hold_time -> FAULT WALK at the belt-speed estimate, then ramp to zero: PULL THE SAFETY KEY
+[safety_supervisor-2] [ERROR] [1793994225.472051904] [safety_supervisor]: fault_walk [hold_timeout_lidar_outage] 0.52 s after the fault: v 0.576 m/s
+[safety_supervisor-2] [ERROR] [1793994226.817601099] [safety_supervisor]: fault_ramp [hold_timeout_lidar_outage] 1.50 s after the fault: v 0.566 m/s
+[safety_supervisor-2] [ERROR] [1793994228.773318856] [safety_supervisor]: fault_stopped [hold_timeout_lidar_outage] 2.66 s after the fault: v 0.000 m/s
+[WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+[INFO] [safety_supervisor-2]: sending signal 'SIGINT' to process[safety_supervisor-2]
+[INFO] [controller_node-1]: sending signal 'SIGINT' to process[controller_node-1]
+[controller_node-1] [INFO] [1793994238.675534030] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[safety_supervisor-2] [INFO] [1793994238.675535218] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[safety_supervisor-2] [INFO] [1793994238.678768319] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[controller_node-1] [INFO] [1793994238.679172650] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[INFO] [safety_supervisor-2]: process has finished cleanly [pid 103389]
+[INFO] [controller_node-1]: process has finished cleanly [pid 103388]

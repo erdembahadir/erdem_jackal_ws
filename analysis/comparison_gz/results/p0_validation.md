@@ -1,33 +1,70 @@
-# P0 sim validation on branch comparison-smc-20261106 (6 Nov 2026)
+# Sim validation of the robot launch files, PID and SMC (6 Nov 2026, later)
 
-`analysis/robot_bringup/validate_robot_launch.py --case <case> --controller <pid|smc>`. The `--controller` option is new:
-it calls `~/set_controller` before engaging. The robot launch files run on the sim robot. Full output:
-`p0_validation.log`; CSVs and logs in `analysis/robot_bringup/results/` (not in git).
+`analysis/robot_bringup/validate_robot_launch.py --case <case> --controller <pid|smc>`: the robot launch files on the sim
+robot, belt ramp 0.2 m/s^2 (`treadmill.yaml` since 6 Nov). The table holds the last valid run of each case. Logs:
+`p0_validation_c.log` (dropout, jump/blip PID), `_d` (blip SMC), `_e` (jump), `_f` (limit, teleop).
+`p0_validation_a.log` is the earlier run (before the setpoint check, sim ramp 0.5).
 
-| Case | PID (this branch) | SMC (this branch) | PID, **master's** controller_node |
-|---|---|---|---|
-| dropout (the BRINGUP P0 gate) | **ALL PASS** | **ALL PASS** | not run |
-| limit | FAIL: one check, robot past the hood line (x max 0.471 m, hood margin -25 mm) | FAIL: the same check, identical numbers | FAIL: identical numbers |
-| teleop | ALL PASS (x max 0.424 m, hood margin +22 mm) | FAIL: one check, hood margin -9 mm (x max 0.455 m) | not run |
+| Case | PID | SMC |
+|---|---|---|
+| dropout (the BRINGUP P0 gate) | **ALL PASS** | **ALL PASS** |
+| limit | **ALL PASS** | **ALL PASS** |
+| teleop | all pass except "robot stayed on the belt" (x min -0.774 m) | the same (x min -0.769 m) |
+| jump (estimate jump, re-entry) | **ALL PASS** | **ALL PASS** |
+| blip (hold → resume) | **ALL PASS** | **ALL PASS** |
 
-All the other checks of every case pass for both controllers:
-- wiring;
-- G1 / G2 / G3 errors (max |x| <= 8.6 mm, |y| <= 1.2 mm);
-- the fault latches;
-- fault_track / fault_walk / fault_stopped / fault_teleop as specified;
-- final zero command.
+## What the cases check now
 
-**The limit failure predates today's changes and is the same for both controllers.** `master`'s controller_node
-(integrators reset on `set_setpoint`), built in a separate overlay, gives the identical x range. The case moves the
-setpoint to x = 0.45 m to trigger the limit. In `fault_track` the supervisor keeps forwarding the controller's command,
-which by design keeps tracking that setpoint. But x = 0.45 m leaves 0.70 - 0.254 - 0.45 = 4 mm between the robot and the
-hood, so any overshoot crosses the line. The check fails on the test's setpoint, whatever the controller.
+**limit / teleop:**
+- the protocol's x step to 0.08 m is accepted;
+- `~/set_setpoint` refuses x 0.45 m (`refused: footprint -0.004 m from the hood at x 0.450 m (warning margin 0.100 m)`)
+  and y 0.03 m (`... 0.005 m from the belt side edge ...`);
+- the supervisor's estimate drifts toward the hood (relay, test-only, 0.1 m/s) until its longitudinal limit latches. That
+  happened after 0.32 m of drift for both controllers;
+- `fault_track` keeps the real robot on the protocol setpoint (x 0.03-0.14 m) until the "key" stops the belt;
+  `fault_stopped`.
 
-**The teleop difference is real but has the same root.** Both controllers drive toward the same x = 0.45 m setpoint
-until the teleop stop. Outside its boundary layer the SMC's gain toward that setpoint (lam_x + q_x = 2.1 1/s) is above
-the PID's (kp_x 1.8), so it gets 31 mm further before the stop.
+**jump:**
+- the controller reads the estimate through a relay that jumps +30 mm and back, staying valid;
+- both jumps are detected (`jump_count +2`);
+- the feedback moves at exactly the re-entry rate (largest step 1.000 x `reentry_rate_x * dt`, with dt from the debug
+  stamps);
+- no supervisor event at all.
 
-**Proposal (not implemented):** `~/set_setpoint` should refuse a setpoint whose footprint margin is below the
-supervisor's warning margin (x_warn 0.10 m, y_warn 15 mm). The validation case would then trigger the limit another way,
-e.g. a push, as in the lateral case. The protocol's setpoints (x <= 0.08 m, |y| <= 0.01 m) are far inside. Until then,
-`fault_track` tracks whatever setpoint was set, including one beyond the limits.
+**blip:**
+- the lidar localizer pauses for 0.45 s;
+- supervisor `hold,lidar_outage` → `resume,lidar_outage`, no fault;
+- re-entry from zero feedback, rate-limited.
+
+## Teleop: a property of the fault design, not of the controller or of today's changes
+
+After the teleop message, `fault_teleop` commands zero (FAULT_BEHAVIOUR.md: "zero command from then on, so the robot
+does not resume when the joystick is released"). The wheels stop on a running belt. With the "key" pulled 1 s later and
+the belt stopping at 0.2 m/s^2, the robot is carried 0.85 m back from x 0.08 m, past the rear end: about 0.40 m during
+the 1 s and 0.40 m while the belt stops, plus the time between the fault and the teleop. The result is identical for PID and SMC because no controller acts after the teleop.
+
+The case passed before only because its old setpoint (x 0.45 m) started the robot 0.42 m further forward, and the sim
+belt stopped at 0.5 m/s^2.
+
+On the real belt the key stops at about -0.44 m/s^2. From x 0.08 m with a 1 s reaction, the robot is carried
+v (1 s) + v^2 / 0.88. At 1.0 km/h that is 0.37 m and it stays on; at 1.5 km/h it is **0.61 m**, past the rear end
+(0.53 m of room). **Not changed here** (a supervisor design decision), but the lab
+sheet now says what to do.
+
+## Harness problems found and fixed today (test code, not the code under test)
+
+1. **A physical push as the limit trigger.** At 250 N held, and also at about 65 N ramped, the sim localizer lost track
+   of the shoved robot. The estimate went invalid, so the run tested the dropout path instead of the limit. Replaced by
+   the drift of the supervisor's estimate.
+2. **Drifting both nodes' estimate:** the controller cancelled the drift by moving the robot backwards, so the
+   supervisor never saw the hood. Now only the supervisor reads the drift.
+3. **`ros2 param set` as a blocking subprocess** stopped the relay while the nodes switched to it, which created an
+   artificial outage. The parameters are now set through the probe's own `SetParameters` client.
+4. **The rate-limit check assumed 20 ms cycles;** sim-clock cycles are sometimes 22 ms. It now uses the debug-stamp dt.
+5. **The fixed 6 s wait for the control nodes:** discovery sometimes takes longer, which gave an empty supervisor status.
+   It now waits for the first status (1.9 s typical).
+6. **Sim start failures** (the platform controllers never got `robot_description`; no IMU, so the estimator never
+   became valid, or the mux had no output): 7 times from 18:04 on. Stopping the long-running `ros2` CLI daemon before
+   each run helped, but did not remove them (one more failure afterwards). The runners now stop the daemon and retry
+   once on a failed start. The cause is not found. The failed runs are kept in the logs and in
+   `~/erdem_jackal_data/protocol_gz_ramp02/failed_starts/`.

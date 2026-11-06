@@ -7,7 +7,7 @@ one) -> oracle_estimate (ground truth, test only) -> ~/set_controller <ctrl> whi
 + /treadmill/oracle_estimate, sim time) -> protocol_steps --sim-belt (step timer, belt start / STOP) -> engage -> wait for
 protocol_steps -> teardown -> protocol_metrics on the bag.  The operator's role is played by this script: engage only.
 
-  sim_mode && python3 analysis/comparison_gz/run_protocol_gz.py --ctrl pid smc --kmh 1.0 --repeats 3 [--out DIR]
+  sim_mode && python3 analysis/comparison_gz/run_protocol_gz.py --ctrl pid smc --kmh 1.0 --repeats 3 [--out DIR] [--belt-ramp 0.5]
 Runs in the sim domain only (ROS_DOMAIN_ID 42, localhost, no zenoh).
 """
 import argparse
@@ -85,11 +85,12 @@ def one_run(a, ctrl, kmh, rep, out):
     os.makedirs(d)
     subprocess.run(['ros2', 'run', 'erdem_treadmill_sim', 'sim_kill'], stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
     procs = {}
-    res = {'run': tag, 'ctrl': ctrl, 'kmh': kmh, 'repeat': rep}
+    res = {'run': tag, 'ctrl': ctrl, 'kmh': kmh, 'repeat': rep, 'belt_ramp': a.belt_ramp or 'treadmill.yaml'}
     t_wall = time.time()
     try:
         procs['sim'] = start(['ros2', 'launch', 'erdem_treadmill_sim', 'sim.launch.py', 'gui:=false', 'rviz:=false',
-                              'estimator:=true', 'x:=0.03'], os.path.join(d, 'sim.log'))
+                              'estimator:=true', 'x:=0.03'] + ([f'belt_ramp:={a.belt_ramp}'] if a.belt_ramp else []),
+                             os.path.join(d, 'sim.log'))
         pr = Probe()
         end = time.time() + 180
         while time.time() < end and not (pr.est and pr.est.valid):
@@ -149,6 +150,7 @@ def main():
     ap.add_argument('--ctrl', nargs='+', default=['pid', 'smc'])
     ap.add_argument('--kmh', type=float, default=1.0)
     ap.add_argument('--repeats', type=int, default=3)
+    ap.add_argument('--belt-ramp', default='', help='sim belt ramp [m/s^2] (sim.launch.py belt_ramp); empty = treadmill.yaml (0.2)')
     ap.add_argument('--first-repeat', type=int, default=1, help='number of the first repeat (to repeat an aborted run)')
     ap.add_argument('--timeout', type=float, default=900.0, help='[s wall] per protocol run')
     ap.add_argument('--out', default=os.path.expanduser('~/erdem_jackal_data/protocol_gz'))

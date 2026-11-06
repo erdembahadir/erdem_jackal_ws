@@ -52,6 +52,17 @@ the nominal setpoint, the safe centre.
 
 Added since 28 Oct (same action, KEY first): console `COMMAND BUT NO WHEEL MOTION` (yellow) = abort.
 
+**Joystick on a running belt: decide before the session** (sim finding, 6 Nov,
+`analysis/comparison_gz/results/p0_validation.md` "Teleop"). Any joystick message disengages the controller. Once the
+joystick is released, the supervisor commands **zero wheel speed** (`fault_teleop`), so the belt carries the robot
+backwards. From the protocol setpoint (x 0.08 m), with the key pulled 1 s after the joystick and the belt stopping at
+about -0.44 m/s^2, the robot travels about 0.37 m back at 1.0 km/h and **about 0.61 m at 1.5 km/h**. There is 0.53 m
+of room to the rear end.
+Proposal:
+- if the joystick is ever used with the belt moving, KEY pulls the key at once;
+- the joystick operator keeps the robot driving forward at about the belt speed until the belt has stopped;
+- the tether stays attached.
+
 **The console's x / y are measured from the nominal x0, not from the stepped setpoint.** During the protocol, expect:
 - **x:** about **+50 mm** for 20 s (from t0 + 30 s), with an overshoot to about +60 mm. That is far from the 10 cm abort.
 - **y:** about **+10 mm** for 20 s (from t0 + 70 s), with an overshoot to about +12 mm.
@@ -75,18 +86,26 @@ PC terminals (zenoh client): as on 6 Nov.
 
 ## b) P1 sync and build (~15 min)
 
-Source = ROS branch **`comparison-smc-20261106`**. Compared with master it changes:
-- `erdem_treadmill_control`: plugin list parameter, `~/set_setpoint` no longer resets the integrators, the SMC plugin,
-  tests;
-- `erdem_treadmill_msgs`: a comment in `SetController.srv`;
-- `erdem_treadmill_tools`: `protocol_steps`, `protocol_metrics`, and `run_recorder` now records `/treadmill/protocol_event`;
-- docs and analysis.
+Source = **`master`**, which includes the merge of `comparison-smc-20261106` (6 Nov). Compared with the robot's code
+(the 28 Oct control package; 2 Nov tools) it changes:
+- `erdem_treadmill_control`:
+  - plugin list parameter;
+  - `~/set_setpoint` keeps the integrators, and refuses a setpoint inside the supervisor's warning margins;
+  - the SMC plugin;
+  - `control_debug.compute_us`;
+  - tests;
+- `erdem_treadmill_msgs`: `ControlDebug.compute_us` (new last field), a comment in `SetController.srv`;
+- `erdem_treadmill_tools`:
+  - `protocol_steps`, `protocol_metrics`, `bag_compat`;
+  - `run_recorder` records `/treadmill/protocol_event`;
+- the sim (belt ramp 0.2 m/s^2), docs and analysis.
 
-Before syncing, P0 must have passed on the PC on this branch (section "PC results" at the end).
+The message change means **every package that uses `ControlDebug` is rebuilt** (the build line below does that).
+Before syncing, P0 must have passed on the PC on this code (section "PC results" at the end).
 
 PC (dry run first, read the list, then repeat without `-n`; never `--delete`):
 
-    cd ~/erdem_jackal_ws && git switch comparison-smc-20261106 && git diff --stat master -- src | tail -1
+    cd ~/erdem_jackal_ws && git switch master && git pull --ff-only && git log -1 --oneline     # expected: Merge branch 'comparison-smc-20261106'
     rsync -avn --exclude=build/ --exclude=install/ --exclude=log/ --exclude=src/third_party/ --exclude=.venv_ftms/ --exclude=.git/ \
           --exclude=__pycache__/ --exclude=analysis/baseline_v1/par_n3/ --exclude=analysis/baseline_v1/par_n4/ ./ robot@$ROBOT_IP:erdem_jackal_ws/
 
@@ -95,7 +114,7 @@ Robot, window `build` (same preflight as 6 Nov):
     cd ~/erdem_jackal_ws
     nice -n 19 colcon build --packages-up-to erdem_treadmill_control erdem_treadmill_estimator erdem_treadmill_tools --parallel-workers 2
     source install/setup.bash
-    echo "$(date): P1 synced (comparison-smc-20261106) + built control/estimator/tools/msgs" >> ~/CHANGES_BY_ERDEM.md
+    echo "$(date): P1 synced (master, incl. comparison-smc-20261106) + built control/estimator/tools/msgs" >> ~/CHANGES_BY_ERDEM.md
     ros2 pkg executables erdem_treadmill_tools | grep -E 'protocol_steps|protocol_metrics|station_keeping_console|run_recorder'   # 4 lines
     grep -c SmcController src/treadmill/erdem_treadmill_control/plugins.xml                                                       # 1
 
@@ -111,6 +130,16 @@ Windows `est` and `ctl`, the FTMS terminal on the PC, the **belt guard** and the
     ros2 param get /controller_node smc.v_min_sched         # expected: 0.15 (same as pid.v_min_sched)
     ros2 param get /controller_node smc.ff_filter_tau       # expected: 0.3
     ros2 param get /controller_node limits.v_max            # expected: 0.7
+    ros2 param get /controller_node margins.x_warn          # expected: 0.1 (same as the supervisor)
+
+**Setpoint check** (robot `chk`, controller **disengaged**, so nothing moves). An unsafe setpoint must be refused, and
+the setpoint must stay unchanged:
+
+    ros2 service call /controller_node/set_setpoint erdem_treadmill_msgs/srv/SetSetpoint "{x: 0.45, y: 0.0, yaw: 0.0}"
+        # expected: success=False, message 'refused: footprint ... from the hood ...'
+    ros2 topic echo --once /treadmill/control_debug --field ex       # expected: within a few mm of 0 (robot at x0, setpoint 0.03)
+
+If the call returns `success=True`, the robot runs old code: stop and check the sync.
 
 PC console: `r`, then wait for `est OK`.
 
@@ -178,7 +207,8 @@ Same order and steps, with `--belt-kmh 1.5`, console to **1.5 km/h**, labels `pr
     nice -n 19 python3 ~/erdem_jackal_ws/analysis/robot_bringup/quicklook.py $B | tee $B.quicklook.txt
 
 `protocol_metrics` prints the protocol table: the same code as Simulink and Gazebo (it also writes
-`$B.protocol_metrics.json`). It refuses an aborted run, or a run whose step events are incomplete.
+`$B.protocol_metrics.json`). The last three lines are the controller's computation time per cycle (median / p99 / max,
+microseconds; Gazebo: median about 10-13 us). `quicklook.py` prints it as `compute() per cycle`. It refuses an aborted run, or a run whose step events are incomplete.
 
 Check before the next run:
 - `metadata.yaml` present;
@@ -191,9 +221,10 @@ was larger than the model's):
 
 | | PID | SMC |
 |---|---:|---:|
-| Belt-start x peak [mm] | -56 (model), -72 at the slowest sysid fit | -45, -58 |
-| x step overshoot [%] | 22 | 15 |
-| y step overshoot [%] | 12 | 10 |
+| Belt-start x peak [mm] | -56 (model), -72 at the slowest sysid fit; Gazebo -57 | -45, -58; Gazebo -48 |
+| x step overshoot [%] | 22; Gazebo 24 | 15; Gazebo 17 |
+| y step overshoot [%] | 12; Gazebo 18 | 10; Gazebo 16 |
+| Computation per cycle, median [us] | Gazebo PC 11 | Gazebo PC 13 |
 
 A run far outside these ranges is not an abort reason by itself. Note it next to the run.
 
@@ -209,13 +240,17 @@ out. Robot checksums, then copy the bags **and the protocol event logs** to the 
 
 ## PC results before this session (6 Nov, sim only)
 
-- `colcon test` erdem_treadmill_control: all pass. This includes the SMC port against the MATLAB block (1e-9), the
-  setpoint / plugin node tests and the shared-config check.
-- Gazebo protocol, 1.0 km/h, PID and SMC, 3 repeats each: `analysis/comparison_gz/results/gz_vs_simulink.md`.
-- P0 (`validate_robot_launch.py`) on this branch, `analysis/comparison_gz/results/p0_validation.md`:
-  - the BRINGUP gate case `dropout`: **ALL PASS** for PID and SMC;
-  - `limit` fails one check for both controllers and for master's code alike: its setpoint lies 4 mm from the hood line;
-  - `teleop` fails the same check for the SMC only.
+- `colcon test`: all pass. Control 166 tests, run three times in a row; estimator 77; tools 40; sim 3. They include:
+  - the SMC port against the MATLAB block (1e-9);
+  - the setpoint check (footprint gtest, node tests, refused setpoints);
+  - hardening for PID and SMC (estimate jump, hold → resume);
+  - the config equality checks.
 
-  Neither failure concerns the protocol's setpoints (x <= 0.08 m), but **never set a setpoint beyond x = 0.08 m or
-  |y| > 0.01 m today.**
+  `test_estop_gate` failed once in about seven full runs, under load. It passes alone and in the last three full runs.
+- Gazebo protocol at 1.0 km/h: `analysis/comparison_gz/results/gz_vs_simulink.md`. At the measured belt ramp of
+  0.2 m/s^2 it matches the robot model within a few mm.
+- Sim validation of the robot launch files (`analysis/comparison_gz/results/p0_validation.md`):
+  - dropout (the BRINGUP P0 gate), limit, jump and blip: **ALL PASS** for PID and SMC;
+  - limit and teleop show the refusal of x 0.45 m and y 0.03 m;
+  - teleop fails only "robot stayed on the belt", identically for both controllers: the zero command after a joystick
+    release on a running belt (see "Joystick on a running belt" above).

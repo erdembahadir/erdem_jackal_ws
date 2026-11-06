@@ -148,3 +148,31 @@ def test_plugin_list_parameter():
     p = start(['-p', 'plugins:=[pid, ff_only, mine]'])
     out, _ = p.communicate(timeout=10)
     assert p.returncode != 0 and "has no class: set mine.plugin" in out
+
+
+def test_unsafe_setpoint_refused_with_reason(rig):
+    kw = dict(x=SP, vb=0.30)
+    assert rig.call(SetBool, '/treadmill/controller/engage', SetBool.Request(data=True), **kw).success
+    rig.play(0.5, **kw)
+    res = rig.call(SetSetpoint, '/controller_node/set_setpoint', SetSetpoint.Request(x=0.45, y=0.0, yaw=0.0), **kw)
+    assert not res.success and 'from the hood' in res.message, res.message
+    res = rig.call(SetSetpoint, '/controller_node/set_setpoint', SetSetpoint.Request(x=SP, y=0.03, yaw=0.0), **kw)
+    assert not res.success and 'side edge' in res.message, res.message
+    rig.dbg.clear()
+    rig.play(0.2, **kw)
+    assert abs(last(rig, rig.t - 0.15)[-1].ex) < 1e-9, 'setpoint changed by a refused request'
+    # protocol setpoints are accepted
+    for x, y in ((SP + 0.05, 0.0), (SP, 0.01), (SP, 0.0)):
+        assert rig.call(SetSetpoint, '/controller_node/set_setpoint', SetSetpoint.Request(x=x, y=y, yaw=0.0), **kw).success
+
+
+def test_unsafe_configured_setpoint_refuses_to_start():
+    os.environ['ROS_DOMAIN_ID'] = str(random.randint(150, 200))
+    p = start(['-p', 'setpoint.x:=0.40'])
+    try:
+        out, _ = p.communicate(timeout=10)
+    except subprocess.TimeoutExpired:
+        p.terminate()
+        out, _ = p.communicate(timeout=10)
+        raise AssertionError('controller_node started with an unsafe setpoint')
+    assert p.returncode != 0 and 'configured setpoint refused' in out, out[-500:]

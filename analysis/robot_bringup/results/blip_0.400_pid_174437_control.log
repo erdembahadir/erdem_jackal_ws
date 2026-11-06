@@ -1,0 +1,23 @@
+[INFO] [launch]: All log files can be found below /home/erdem/.ros/log/2026-11-06-17-45-00-103451-erdem-74822
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [controller_node-1]: process started with pid [74825]
+[INFO] [safety_supervisor-2]: process started with pid [74826]
+[controller_node-1] [INFO] [1793976300.237323541] [controller_node]: controller plugin 'pid' = erdem_treadmill_control::PidController
+[controller_node-1] [INFO] [1793976300.237547725] [controller_node]: controller plugin 'ff_only' = erdem_treadmill_control::FeedforwardController
+[controller_node-1] [INFO] [1793976300.238122902] [controller_node]: controller plugin 'smc' = erdem_treadmill_control::SmcController
+[controller_node-1] [INFO] [1793976300.247829724] [controller_node]: controller_node: pid, input /treadmill/estimate, setpoint (0.030, 0.000, 0.000)
+[controller_node-1] [WARN] [1793976301.814213737] [controller_node]: clock jumped forward by 12.654 s: treated as an estimate outage
+[safety_supervisor-2] [WARN] [1793976301.814227017] [safety_supervisor]: clock jumped forward by 12.654 s: held data is stale
+[controller_node-1] [INFO] [1793976305.719950867] [controller_node]: engaged
+[safety_supervisor-2] [INFO] [1793976305.752336263] [safety_supervisor]: supervisor active
+[safety_supervisor-2] [WARN] [1793976356.400211651] [safety_supervisor]: HOLD [lidar_outage]: holding v = 0.403 m/s, w = 0 for up to 0.50 s
+[safety_supervisor-2] [INFO] [1793976356.628873830] [safety_supervisor]: resumed after 0.18 s hold [lidar_outage]
+[WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+[INFO] [safety_supervisor-2]: sending signal 'SIGINT' to process[safety_supervisor-2]
+[INFO] [controller_node-1]: sending signal 'SIGINT' to process[controller_node-1]
+[safety_supervisor-2] [INFO] [1793976370.758914190] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[controller_node-1] [INFO] [1793976370.758916781] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[safety_supervisor-2] [INFO] [1793976370.762735618] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[controller_node-1] [INFO] [1793976370.763165408] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[INFO] [controller_node-1]: process has finished cleanly [pid 74825]
+[INFO] [safety_supervisor-2]: process has finished cleanly [pid 74826]

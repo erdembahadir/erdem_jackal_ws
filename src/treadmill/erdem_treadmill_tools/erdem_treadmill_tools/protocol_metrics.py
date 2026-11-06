@@ -47,7 +47,9 @@ TABLE = [
     ('stop_x_peak_mm', 'Console STOP: x peak [mm]'), ('sat_v_pct', 'Saturation v [% of cycles]'),
     ('sat_w_pct', 'Saturation w [% of cycles]'), ('sat_a_pct', 'Supervisor accel. limit [% of cycles]'),
     ('eff_v_rms_mms', 'Effort: RMS(v - ff) [mm/s]'), ('eff_w_rms_mrads', 'Effort: RMS(w) [mrad/s]'),
-    ('tv_v_mms2', 'Total variation v [mm/s per s]'), ('tv_w_mrads2', 'Total variation w [mrad/s per s]')]
+    ('tv_v_mms2', 'Total variation v [mm/s per s]'), ('tv_w_mrads2', 'Total variation w [mrad/s per s]'),
+    ('compute_median_us', 'Computation per cycle, median [us]'), ('compute_p99_us', 'Computation per cycle, p99 [us]'),
+    ('compute_max_us', 'Computation per cycle, max [us]')]
 
 
 # ----------------------------------------------------------------------------------------------------------------------------
@@ -165,6 +167,16 @@ def metrics(D):
     T = tk[-1] - tk[0]
     m['tv_v_mms2'] = 1e3 * float(np.sum(np.abs(np.diff(v[ke])))) / T
     m['tv_w_mrads2'] = 1e3 * float(np.sum(np.abs(np.diff(w[ke])))) / T
+    # computation time of compute() per cycle (robot / Gazebo bags since 6 Nov; absent in Simulink and in older bags)
+    ct = np.asarray(D.get('compute_t', []), float)
+    cu = np.asarray(D.get('compute_us', []), float)
+    kk = (ct >= sp_t[0]) & (ct < t_stop) & (cu > 0) if len(ct) else np.zeros(0, bool)
+    if kk.any():
+        m['compute_median_us'] = float(np.median(cu[kk]))
+        m['compute_p99_us'] = float(np.percentile(cu[kk], 99))
+        m['compute_max_us'] = float(np.max(cu[kk]))
+    else:
+        m['compute_median_us'] = m['compute_p99_us'] = m['compute_max_us'] = math.nan
     return m
 
 
@@ -189,8 +201,8 @@ def yaw_of(q):
 
 def read_bag(path, a_max):
     import rosbag2_py
-    from rclpy.serialization import deserialize_message
     from rosidl_runtime_py.utilities import get_message
+    from erdem_treadmill_tools.bag_compat import deserialize
     r = rosbag2_py.SequentialReader()
     r.open(rosbag2_py.StorageOptions(uri=path, storage_id=''), rosbag2_py.ConverterOptions('', ''))
     types = {tt.name: tt.type for tt in r.get_all_topics_and_types()}
@@ -208,7 +220,7 @@ def read_bag(path, a_max):
     while r.has_next():
         topic, data, tns = r.read_next()
         t = tns * 1e-9
-        msg = deserialize_message(data, get_message(types[topic]))
+        msg = deserialize(data, get_message(types[topic]), types[topic])
         if topic == '/treadmill/lidar_pose':
             pose.append((t, msg.x, msg.y, msg.yaw))
         elif topic == '/treadmill/estimate':
@@ -216,15 +228,22 @@ def read_bag(path, a_max):
         elif topic == '/treadmill/oracle_estimate':
             gt.append((t, msg.x, msg.y, msg.yaw))
         elif topic == '/treadmill/control_debug':
-            dbg.append((t, msg.ff, float(msg.sat_v), float(msg.sat_w)))
+            dbg.append((t, msg.ff, float(msg.sat_v), float(msg.sat_w), msg.compute_us, msg.mode))
         elif topic == '/treadmill/protocol_event':
             ev.append((t, msg.data.split(',')))
         else:
             cmd.append((t, msg.twist.linear.x, msg.twist.angular.z))
+    # engage time: the first engaged control cycle (control_debug is recorded live); the 'engaged' event is latched and may be
+    # replayed to a late recorder with a later receive time.  Nominal setpoint: from the start / engaged / step_x_back event.
+    first_step = min([t for t, f in ev if f[0] in STEP_EVENTS], default=None)
+    t_eng = next((d_[0] for d_ in dbg if d_[5] not in ('disengaged', '') and (first_step is None or d_[0] < first_step)), None)
+    sp0 = next((tuple(float(v) for v in f[1:4]) for _, f in ev if f[0] in ('engaged', 'start', 'step_x_back')), None)
     sp_rows, t_stop, info = [], None, {}
+    if t_eng is not None and sp0 is not None:
+        sp_rows.append((t_eng,) + sp0)
     for t, f in ev:
         name = f[0]
-        if name == 'engaged' or name in STEP_EVENTS:
+        if name in STEP_EVENTS:
             sp_rows.append((t, float(f[1]), float(f[2]), float(f[3])))
         elif name == 'stop':
             t_stop = t
@@ -234,12 +253,15 @@ def read_bag(path, a_max):
             info['abort'] = ','.join(f[4:])
     if 'abort' in info:
         raise ValueError(f'run aborted ({info["abort"]}): it does not count')
-    if not sp_rows or sp_rows[0][0] is None or t_stop is None or len(sp_rows) < 5:
+    if t_stop is None or len(sp_rows) < 5:
         raise ValueError(f'protocol events incomplete: {[f[0] for _, f in ev]}')
+    comp = np.array([(d_[0], d_[4]) for d_ in dbg if d_[5] in ('run', 'low_speed')], float).reshape(-1, 2)
+    dbg = [d_[:4] for d_ in dbg]
     P, E, C, G = (np.array(x, float) for x in (pose, est, cmd, dbg))
     S = np.array(sp_rows, float)
     D = dict(pose_t=P[:, 0], pose=P[:, 1:4], est_t=E[:, 0], vb_hat=E[:, 1], cmd_t=C[:, 0], v=C[:, 1], w=C[:, 2],
              dbg_t=G[:, 0], ff=G[:, 1], sat_v=G[:, 2], sat_w=G[:, 3], sp_t=S[:, 0], sp=S[:, 1:4], t_stop=t_stop, a_max=a_max)
+    D['compute_t'], D['compute_us'] = comp[:, 0], comp[:, 1]      # cycles in which compute() ran
     if gt:
         Gt = np.array(gt, float)
         # ground truth on the lidar pose times (as sk_protocol_data.m does for Simulink)
@@ -248,8 +270,10 @@ def read_bag(path, a_max):
     return D, info
 
 
-def fmt(v):
-    return 'n/s' if isinstance(v, float) and math.isnan(v) else f'{v:.3g}'
+def fmt(v, key=''):
+    if isinstance(v, float) and math.isnan(v):
+        return 'n/a' if key.startswith('compute_') else 'n/s'
+    return f'{v:.3g}'
 
 
 def main():
@@ -265,6 +289,8 @@ def main():
             D, ref = read_sim_csv(p)
             m = metrics(D)
             for k, v in m.items():
+                if k.startswith('compute_'):
+                    continue                       # not measured in Simulink (MATLAB: timing stage, MEX)
                 r = ref.get(k, math.nan)
                 if math.isnan(v) != math.isnan(r):
                     print(f'MISMATCH {os.path.basename(p)} {k}: python {v} matlab {r}')
@@ -296,7 +322,7 @@ def main():
         tp = out.get('metrics_true_pose')
         print(f'  {"metric":42s} {"lidar pose":>11s}' + (f' {"true pose":>10s}' if tp else ''))
         for k, label in TABLE:
-            print(f'  {label:42s} {fmt(m[k]):>11s}' + (f' {fmt(tp[k]):>10s}' if tp else ''))
+            print(f'  {label:42s} {fmt(m[k], k):>11s}' + (f' {fmt(tp[k], k):>10s}' if tp else ''))
     return rc
 
 

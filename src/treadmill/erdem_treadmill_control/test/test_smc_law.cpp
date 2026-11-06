@@ -204,3 +204,46 @@ TEST(SmcLaw, ReentryRateLimitsTheFeedback)
   const SmcOutput o = law.step(in, p, DT);
   EXPECT_NEAR(o.v - o.ff, p.reentry_rate_x * DT, 1e-12);   // starts from zero applied feedback
 }
+
+TEST(SmcLaw, HoldThenResumeStartsFromZeroFeedbackAndKeepsTheIntegral)
+{
+  // a supervisor hold: notify_hold() each cycle without compute, then the first cycles with re-entry
+  const SmcParams p = robot_params();
+  SmcLaw law;
+  SmcOutput o;
+  for (int i = 0; i < 100; ++i) o = law.step(at(-0.01), p, DT);         // feedback built up, integral moving
+  const double sig = law.sigma();
+  ASSERT_GT(std::abs(o.v - o.ff), 0.004);
+  for (int i = 0; i < 15; ++i) law.notify_hold();                        // 0.3 s hold: no compute, integral untouched
+  EXPECT_DOUBLE_EQ(law.sigma(), sig);
+  SmcInput in = at(-0.01);
+  in.reentry = true;
+  double u_prev = 0.0;
+  for (int i = 0; i < 10; ++i) {
+    o = law.step(in, p, DT);
+    const double u = o.v - o.ff;
+    EXPECT_LE(std::abs(u - u_prev), p.reentry_rate_x * DT + 1e-12) << "cycle " << i;
+    u_prev = u;
+  }
+  EXPECT_NEAR(u_prev, 10 * p.reentry_rate_x * DT, 1e-12);               // ramped from zero at the re-entry rate
+}
+
+TEST(SmcLaw, EstimateJumpIsRateLimited)
+{
+  const SmcParams p = robot_params();
+  SmcLaw law;
+  SmcOutput o;
+  for (int i = 0; i < 100; ++i) o = law.step(at(0.0), p, DT);
+  double u_prev = o.v - o.ff;
+  SmcInput in = at(0.03);                                                // the estimate jumps by 30 mm
+  in.reentry = true;
+  for (int i = 0; i < 10; ++i) {
+    o = law.step(in, p, DT);
+    const double u = o.v - o.ff;
+    EXPECT_LE(std::abs(u - u_prev), p.reentry_rate_x * DT + 1e-12) << "cycle " << i;
+    u_prev = u;
+  }
+  in.reentry = false;                                                    // after the window the full law applies
+  o = law.step(in, p, DT);
+  EXPECT_GT(std::abs((o.v - o.ff) - u_prev), p.reentry_rate_x * DT);
+}

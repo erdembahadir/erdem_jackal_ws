@@ -41,7 +41,9 @@ class TreadmillInterface(Node):
         p = load_params(path)
         self.v_min = min_speed_ms(p['speed']['min_kmh'])
         self.v_max = p['speed']['max']
-        self.accel = p['speed']['ramp']
+        # belt ramp [m/s^2], both ways: treadmill.yaml speed.ramp unless the parameter belt_ramp (> 0) overrides it
+        ramp = self.declare_parameter('belt_ramp', -1.0).value
+        self.accel = ramp if ramp > 0 else p['speed']['ramp']
         self.inc_min = p['incline']['min_percent']
         self.inc_max = p['incline']['max_percent']
         self.inc_rate = p['incline']['ramp']

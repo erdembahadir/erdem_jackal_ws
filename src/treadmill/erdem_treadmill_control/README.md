@@ -20,7 +20,18 @@ which also checks this package).
   `~/set_setpoint`.
   **Controllers are reset (integrators cleared) on:** engage, `~/reset`, a controller change, a backward clock jump.
   They are **not** reset on `~/set_setpoint`: a setpoint step keeps the integral state, which holds the steady residual
-  (wheel scale, belt-speed bias). Until 6 Nov 2026 `~/set_setpoint` reset every plugin. Debug topic `/treadmill/control_debug`: errors, v_b_hat, FF/P/I
+  (wheel scale, belt-speed bias). Until 6 Nov 2026 `~/set_setpoint` reset every plugin.
+
+  **Setpoint check.** `~/set_setpoint` refuses (`success: false`, the reason in `message`) any setpoint at which the
+  robot's yaw-rotated footprint would be inside the supervisor's **warning** margins: `margins.x_warn` to the hood or to
+  the rear belt end, `margins.y_warn` to a side edge. The configured `setpoint.*` is checked at start-up, and the node
+  refuses to start if it fails. The margin computation is the supervisor's (`include/erdem_treadmill_control/footprint.hpp`).
+  The node carries the same `geometry.*` / `margins.*` values as the supervisor (`test/test_geometry_config.py`). With the
+  current geometry the accepted region at yaw 0 is |x| <= 0.346 m, |y| <= 0.020 m.
+
+  **Computation time.** `control_debug.compute_us` is the steady-clock wall time of the active plugin's `compute()` in
+  that cycle (0 when nothing was computed). The bag readers (`erdem_treadmill_tools.bag_compat`) also read bags recorded
+  before the field existed (value 0 = not measured). Debug topic `/treadmill/control_debug`: errors, v_b_hat, FF/P/I
   terms, saturation flags, active controller, mode (`run` | `low_speed` | `ff` | `invalid`).
   Without a fresh valid estimate (older than 0.2 s) it publishes nothing and the supervisor's watchdog takes over.
 * `safety_supervisor` (50 Hz): sits between controller and robot. Limits v in [-0.2, 1.2] m/s, |w| <= 1 rad/s,
@@ -73,6 +84,10 @@ Design, parameter choice and the comparison with the PID: treadmill_matlab `desi
 After a reset, the integral starts on the surface (`sig = -ex / lam_x`). The integral is frozen while the supervisor
 holds and while v saturates. The feed-forward low-pass, low-speed mode, hysteresis and re-entry rates are the PID's:
 they are declared under `smc.*` with the same values (`test/test_smc_config.py` checks both configs).
+
+Hardening (re-entry after an estimate jump, hold → resume, freeze) is tested for every plugin with the same node-level
+test, `test/test_hardening.py` (parametrized over `pid` and `smc`), and in the sim with
+`analysis/robot_bringup/validate_robot_launch.py --case jump|blip --controller <name>`.
 
 `control_debug` slots for the SMC:
 - `p_x`: the linear part of u_x;

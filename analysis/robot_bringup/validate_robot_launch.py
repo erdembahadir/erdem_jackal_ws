@@ -11,8 +11,15 @@ running on a fault like the real one.  Then, as the operator would:
             reaches the commanded speed (/treadmill/state, evaluation only)
   case      dropout: SIGSTOP the lidar_localizer (estimate invalid) -> hold -> fault walk -> ramp; "safety key" = belt to 0
               key_delay s after the fault latched (sim belt decel 0.5 m/s^2, real 0.14)
-            limit: setpoint moved toward the hood until the supervisor limit fires; key pulled the same way
-            teleop: limit fault, then a joy_teleop message ends the fault phase
+            limit: protocol setpoint step x +0.05 (accepted), unsafe setpoints x 0.45 / y 0.03 (must be refused by
+              ~/set_setpoint: footprint inside the warning margin), then the supervisor's estimate drifts toward the hood
+              (relay offset ramp, test-only) until its longitudinal limit fires -> fault_track keeps station keeping on the
+              protocol setpoint; key pulled the same way
+            teleop: the same limit fault, then a joy_teleop message ends the fault phase
+            jump: the controller reads the estimate through a relay (estimate_topic, test-only) whose x jumps by +30 mm
+              and back (estimate valid): jump detected, re-entry window, feedback rate-limited; no fault
+            blip: lidar_localizer paused 0.45 s (estimate invalid ~0.2 s < hold_time): supervisor hold -> resume, no fault,
+              re-entry from zero feedback, rate-limited
             lateral: a y push (Gazebo wrench) to the side limit with the estimate valid -> fault_track keeps station keeping
               (steers back to y = 0) until the "key" stops the belt -> fault_stopped
 
@@ -36,8 +43,10 @@ from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 from std_msgs.msg import Bool, Float64, String
 from std_srvs.srv import SetBool
 
-from erdem_treadmill_msgs.msg import TreadmillEstimate, TreadmillState
+from erdem_treadmill_msgs.msg import ControlDebug, TreadmillEstimate, TreadmillState
 from erdem_treadmill_msgs.srv import SetController, SetSetpoint
+from rcl_interfaces.msg import Parameter as ParamMsg, ParameterType, ParameterValue
+from rcl_interfaces.srv import SetParameters
 from erdem_treadmill_sim.ground_truth import GroundTruth
 from sim_constants import BELT_REACHED_TOL, G2_BELT
 
@@ -54,7 +63,12 @@ class Probe:
         self.cmd, self.mux = None, None
         self.belt_state = None
         self.n_cmd = self.n_mux = 0
-        self.n.create_subscription(TreadmillEstimate, '/treadmill/estimate', lambda m: setattr(self, 'est', m), 10)
+        self.n.create_subscription(TreadmillEstimate, '/treadmill/estimate', self.on_est, 10)
+        # jump case: relay of the estimate with an x offset; the controller is pointed at it (estimate_topic, test-only)
+        self.relay = self.n.create_publisher(TreadmillEstimate, '/sim_validation/estimate', 10)
+        self.relay_dx = 0.0
+        self.dbg = []
+        self.n.create_subscription(ControlDebug, '/treadmill/control_debug', self.dbg.append, 200)
         self.n.create_subscription(String, '/treadmill/supervisor_status', lambda m: setattr(self, 'sup', m.data), 10)
         self.n.create_subscription(String, '/treadmill/supervisor_event', lambda m: self.events.append((self.t(), m.data)), 50)
         self.n.create_subscription(String, '/treadmill/controller/status', lambda m: setattr(self, 'mode', m.data), LATCHED)
@@ -70,6 +84,23 @@ class Probe:
         self.estop_pub = self.n.create_publisher(Bool, f'/{NS}/platform/emergency_stop', qos_profile_sensor_data)
         self.estop = False
         self.estop_t = 0.0
+
+    def on_est(self, m):
+        self.est = m
+        r = TreadmillEstimate()
+        r.header, r.x, r.y, r.yaw, r.covariance = m.header, m.x + self.relay_dx, m.y, m.yaw, m.covariance
+        r.belt_speed, r.belt_speed_variance, r.valid, r.lidar_age = m.belt_speed, m.belt_speed_variance, m.valid, m.lidar_age
+        r.v_wheel, r.gyro_bias, r.icp_fitness, r.icp_eigenvalues = m.v_wheel, m.gyro_bias, m.icp_fitness, m.icp_eigenvalues
+        self.relay.publish(r)
+
+    def set_string_param(self, node, name, value):
+        """SetParameters through the probe (it keeps spinning, so the relay keeps publishing; a blocking `ros2 param set`
+        subprocess would starve the relay and look like an estimate outage)"""
+        cli = self.n.create_client(SetParameters, f'{node}/set_parameters')
+        req = SetParameters.Request()
+        req.parameters = [ParamMsg(name=name, value=ParameterValue(type=ParameterType.PARAMETER_STRING, string_value=value))]
+        r = self.call(cli, req)
+        return r is not None and all(x.successful for x in r.results)
 
     def on_cmd(self, m):
         self.cmd, self.n_cmd = m, self.n_cmd + 1
@@ -144,9 +175,84 @@ def write_csv(pr, tag):
             fh.write(','.join(f'{c:.4f}' if isinstance(c, float) else str(c) for c in row) + '\n')
 
 
+def feedback_steps(dbg, rate=0.1):
+    """inside re-entry windows: the largest change of the feedback part of the wheel speed (v_cmd - ff) per cycle, as a
+    fraction of what the re-entry rate allows over that cycle's dt (from the debug stamps: sim-clock cycles are not all
+    20 ms), and the number of re-entry cycles.  A fraction <= 1 means rate-limited."""
+    worst, n, prev, tprev = 0.0, 0, None, None
+    for d in dbg:
+        t = d.header.stamp.sec + 1e-9 * d.header.stamp.nanosec
+        if d.mode not in ('run', 'low_speed'):
+            prev, tprev = 0.0, None       # no feedback applied while held: re-entry restarts from zero
+            continue
+        u = d.v_cmd - d.ff
+        if d.reentry:
+            n += 1
+            if prev is not None:
+                dt = (t - tprev) if tprev is not None else 0.02
+                worst = max(worst, abs(u - prev) / (rate * dt + 1e-9))
+        prev, tprev = u, t
+    return worst, n
+
+
+def recovery_case(a, pr, ok, tag):
+    """jump / blip: the estimate jumps (valid) or is lost briefly; the controller must re-enter rate-limited, no fault."""
+    t_case = pr.t()
+    n_dbg = len(pr.dbg)
+    jumps0 = pr.dbg[-1].jump_count if pr.dbg else 0
+    stopped = []
+    if a.case == 'jump':
+        ok &= check(pr.set_string_param('/controller_node', 'estimate_topic', '/sim_validation/estimate'), 'controller reads the relay')
+        pr.spin(3.0, 'relay')
+        ok &= check(pr.sup == 'normal', f'relay in the loop, no jump yet: supervisor {pr.sup!r}')
+        pr.relay_dx = 0.03
+        pr.spin(6.0, 'jump')
+        pr.relay_dx = 0.0
+        pr.spin(6.0, 'jump_back')
+        pr.set_string_param('/controller_node', 'estimate_topic', '/treadmill/estimate')
+        jumps = pr.dbg[-1].jump_count - jumps0
+        ok &= check(jumps >= 2, f'both jumps detected by the controller (jump_count +{jumps})')
+        ev = [e for t, e in pr.events if t >= t_case]
+        ok &= check(not ev, f'no supervisor event at all (the estimate stayed valid): {ev}')
+    else:
+        loc = subprocess.run(['pgrep', '-f', 'lib/erdem_treadmill_estimator/lidar_localizer'], capture_output=True, text=True)
+        stopped = [int(p) for p in loc.stdout.split()]
+        for p in stopped:
+            os.kill(p, signal.SIGSTOP)
+        t0 = time.time()
+        while time.time() - t0 < 0.45:
+            pr.spin(0.01, 'blip')
+        for p in stopped:
+            os.kill(p, signal.SIGCONT)
+        print(f'lidar_localizer paused {time.time() - t0:.2f} s', flush=True)
+        pr.spin(6.0, 'resume')
+        ev = [e for t, e in pr.events if t >= t_case]
+        ok &= check(any(e.startswith('hold') for e in ev) and any(e.startswith('resume') for e in ev),
+                    f'supervisor hold -> resume ({ev})')
+    seg = pr.dbg[n_dbg:]
+    worst, nre = feedback_steps(seg)
+    ok &= check(nre >= 15, f're-entry window active ({nre} cycles)')
+    ok &= check(worst <= 1.0 + 1e-3, f'feedback rate-limited in re-entry: largest step {worst:.3f} x reentry_rate_x * dt')
+    ev = [e for t, e in pr.events if t >= t_case]
+    ok &= check(not any(e.startswith(('estop', 'fault')) for e in ev) and pr.sup == 'normal',
+                f'no fault, supervisor {pr.sup!r} (events {ev})')
+    # planned end: console STOP, the robot follows the belt down
+    pr.set_belt(0.0)
+    pr.spin(8.0, 'stop')
+    f = [row for row in pr.rows if row[0] >= t_case]
+    xs = [row[1] for row in f]
+    ys = [row[2] for row in f]
+    ok &= check(max(abs(x - 0.03) for x in xs) < 0.10 and max(abs(y) for y in ys) < 0.02,
+                f'robot near the setpoint throughout (true pose): max |x err| {1e3 * max(abs(x - 0.03) for x in xs):.1f} mm, '
+                f'|y| {1e3 * max(abs(y) for y in ys):.1f} mm')
+    write_csv(pr, tag)
+    print(f'{"ALL PASS" if ok else "SOME CHECKS FAILED"}: {tag}', flush=True)
+    return 0 if ok else 1
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--case', choices=['dropout', 'limit', 'teleop', 'lateral', 'none'], default='dropout')
+    ap.add_argument('--case', choices=['dropout', 'limit', 'teleop', 'lateral', 'jump', 'blip', 'none'], default='dropout')
     ap.add_argument('--ekf-lidar-offset', type=float, default=None,
                     help='set the sim EKF lidar_time_offset (e.g. -0.19 reproduces the real robot misalignment)')
     ap.add_argument('--push', type=float, default=100.0, help='lateral: y force [N]')
@@ -178,7 +284,12 @@ def main():
             print(f'EKF lidar_time_offset {a.ekf_lidar_offset:+.3f}: {r.stdout.strip() or r.stderr.strip()}', flush=True)
         ctl = start(['ros2', 'launch', 'erdem_treadmill_control', 'control_robot.launch.py', f'robot_ns:={NS}', 'use_sim_time:=true',
                      'estop_request_topic:=/sim_validation/estop_request'], os.path.join(OUT, f'{tag}_control.log'))
-        pr.spin(6.0)
+        # discovery of the freshly started nodes can take a few s under load: wait for their first status messages
+        t_up = time.time()
+        while time.time() - t_up < 20.0 and not (pr.sup and pr.mode):
+            pr.spin(0.2)
+        print(f'control nodes discovered after {time.time() - t_up:.1f} s', flush=True)
+        pr.spin(2.0)
         # wiring
         ok &= check(pr.mode.startswith('disengaged'), f'controller starts disengaged ({pr.mode!r})')
         ok &= check(pr.sup == 'monitor', f'supervisor monitors while disengaged ({pr.sup!r})')
@@ -210,6 +321,8 @@ def main():
             write_csv(pr, tag)
             print(f'{"ALL PASS" if ok else "SOME CHECKS FAILED"}: {tag}', flush=True)
             return 0 if ok else 1
+        if a.case in ('jump', 'blip'):
+            return recovery_case(a, pr, ok, tag)
         # fault case
         t_case = pr.t()
         stopped = None
@@ -237,8 +350,32 @@ def main():
             cl.publish(e)
             print(f'y push {-a.push:.0f} N for {a.push_time:.2f} s', flush=True)
         else:
+            # protocol-realistic setpoint: the comparison protocol's x step (accepted)
+            r = pr.call(pr.setpoint, SetSetpoint.Request(x=0.08, y=0.0, yaw=0.0))
+            ok &= check(r.success, f'protocol setpoint x 0.08 accepted ({r.message})')
+            pr.spin(4.0, 'setpoint')
+            # unsafe setpoint: footprint inside the supervisor's warning margin to the hood -> must be refused
             r = pr.call(pr.setpoint, SetSetpoint.Request(x=0.45, y=0.0, yaw=0.0))
-            print(f'setpoint -> x 0.45 (toward the hood): {r.message}', flush=True)
+            ok &= check(not r.success and 'hood' in r.message, f'unsafe setpoint x 0.45 refused: {r.message!r}')
+            r = pr.call(pr.setpoint, SetSetpoint.Request(x=0.03, y=0.03, yaw=0.0))
+            ok &= check(not r.success and 'side edge' in r.message, f'unsafe setpoint y 0.03 refused: {r.message!r}')
+            # the limit is triggered by the supervisor's estimate drifting toward the hood: it reads the estimate through the
+            # relay (estimate_topic, test-only), whose x offset ramps at 0.1 m/s until the supervisor faults; the offset then
+            # stays.  The robot itself stays on the protocol setpoint.  A physical push is not usable: the sim localizer loses
+            # track under a shove (6 Nov).
+            ok &= check(pr.sup == 'normal', f'supervisor normal before the trigger ({pr.sup!r})')
+            # only the supervisor reads the drifting relay: the controller keeps the true estimate and holds the robot on the
+            # protocol setpoint (were it on the relay too, it would cancel the drift by moving the robot backwards)
+            ok &= check(pr.set_string_param('/safety_supervisor', 'estimate_topic', '/sim_validation/estimate'),
+                        'supervisor reads the relay')
+            pr.spin(2.0, 'relay')
+            ok &= check(pr.sup == 'normal', f'relay in the loop, no fault before the drift ({pr.sup!r})')
+            t_drift = time.time()
+            while time.time() - t_drift < 8.0 and pr.sup == 'normal':
+                pr.relay_dx = 0.1 * (time.time() - t_drift)
+                pr.spin(0.01, 'drift')
+            print(f'estimate drift +{pr.relay_dx:.3f} m toward the hood in {time.time() - t_drift:.2f} s '
+                  f'(supervisor {pr.sup!r})', flush=True)
         t_fault = None
         end = time.time() + 30
         while time.time() < end and t_fault is None:

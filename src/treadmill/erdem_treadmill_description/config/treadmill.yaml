@@ -65,10 +65,12 @@ treadmill:
   speed:
     min_kmh:          {value: 1.0,  status: measured, note: real console minimum in km/h; belt is either stopped or at least this; converted to m/s where used}
     max:              {value: 6.1,  status: estimated}
-    # Real belt ramps for the sim calibration (not applied yet; the sim ramp below is symmetric):
+    # Real belt ramps (the sim ramp below is symmetric):
     #   accel +0.10 m/s^2 (28 Oct, 1.5 -> 9 km/h over 20 s); console speed DECREASE ~2 m/s^2 (28 Oct, 10 -> 3 km/h in ~1 s,
     #   sharp even for small steps); console STOP -0.14 (26 Oct); safety key ~-0.44 (28 Oct, stopwatch from 0.83 m/s; FTMS >= 0.8, coarse)
-    ramp:             {value: 0.5,  status: estimated, note: "m/s^2, sim value, not yet calibrated (real ramps in the comment above)"}
+    #   wheels + lidar on the robot runs 28 Oct: console start +0.13..0.22, console STOP -0.20 (the Simulink model's 0.2 both ways)
+    # 0.2 since 6 Nov 2026 (was 0.5); sim.launch.py belt_ramp:=0.5 restores the old value
+    ramp:             {value: 0.2,  status: measured, note: "m/s^2, both ways: the measured ~0.2 of console start / STOP (28 Oct); not the key (-0.44) or a speed decrease (~-2)"}
 
   incline:
     min_percent:      {value: 0.0,  status: measured}

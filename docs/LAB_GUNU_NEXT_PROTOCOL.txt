@@ -41,6 +41,16 @@ DURDURMA SIRASI (bant dönen her koşu)
   5 cm iptali bantta hiç gelmez. Pratikte |y| > 2 cm (denetleyici uyarısı) İPTAL sayılır.
   28 Ekim'den beri eklenen (aynı eylem, ÖNCE ANAHTAR): konsolda sarı "COMMAND BUT NO WHEEL MOTION" = iptal.
 
+  BANT DÖNERKEN JOYSTICK: OTURUMDAN ÖNCE KARAR VERİN (simülasyon bulgusu, 6 Kasım; analysis/comparison_gz/results/p0_validation.md
+  "Teleop"). Her joystick mesajı kontrolcünün bağlantısını keser. Joystick bırakılınca denetleyici TEKERLEK HIZINI SIFIR
+  komut eder (fault_teleop) ve bant robotu geriye taşır. Protokol ayar noktasından (x 0.08 m), anahtar joystick'ten 1 s sonra
+  çekilir ve bant yaklaşık -0.44 m/s^2 ile durursa, robot 1.0 km/h'de yaklaşık 0.37 m, 1.5 km/h'de YAKLAŞIK 0.61 m geri
+  gider. Arka uca kadar 0.53 m yer var.
+  Öneri:
+    bant dönerken joystick kullanılırsa ANAHTAR hemen anahtarı çeker;
+    joystick'i kullanan kişi bant durana kadar robotu yaklaşık bant hızında ileri sürer;
+    bağlama ipi takılı kalır.
+
   KONSOLDAKİ x / y, ADIMLANAN AYAR NOKTASINDAN DEĞİL NOMİNAL x0'DAN ÖLÇÜLÜR. Protokol sırasında beklenen:
     x: 20 s boyunca (t0 + 30 s'den itibaren) yaklaşık +50 mm, aşmayla yaklaşık +60 mm'ye kadar (10 cm iptal sınırından uzak);
     y: 20 s boyunca (t0 + 70 s'den itibaren) yaklaşık +10 mm, aşmayla yaklaşık +12 mm'ye kadar.
@@ -59,16 +69,25 @@ a) ROBOTU BUL, BATARYA (~5 dk)
   PC terminalleri (zenoh istemcisi): 6 Kasım'daki gibi.
 
 b) P1 EŞİTLEME VE DERLEME (~15 dk)
-  Kaynak = ROS dalı comparison-smc-20261106. Master'a göre değişenler:
-    erdem_treadmill_control: eklenti listesi parametresi, ~/set_setpoint artık integratörleri sıfırlamıyor, SMC eklentisi, testler;
-    erdem_treadmill_msgs: SetController.srv'de bir yorum;
-    erdem_treadmill_tools: protocol_steps, protocol_metrics; run_recorder artık /treadmill/protocol_event'i de kaydediyor;
-    belgeler ve analiz.
-  Eşitlemeden önce P0 bu dalda PC'de geçmiş olmalı (sondaki "PC sonuçları" bölümü).
+  Kaynak = MASTER (6 Kasım'da comparison-smc-20261106 birleştirildi). Robottaki koda göre (28 Ekim kontrol paketi; 2 Kasım
+  araçları) değişenler:
+    erdem_treadmill_control:
+      eklenti listesi parametresi;
+      ~/set_setpoint integratörleri korur ve denetleyicinin uyarı paylarının içindeki bir ayar noktasını reddeder;
+      SMC eklentisi;
+      control_debug.compute_us;
+      testler;
+    erdem_treadmill_msgs: ControlDebug.compute_us (yeni son alan), SetController.srv'de bir yorum;
+    erdem_treadmill_tools:
+      protocol_steps, protocol_metrics, bag_compat;
+      run_recorder artık /treadmill/protocol_event'i de kaydediyor;
+    simülasyon (bant rampası 0.2 m/s^2), belgeler ve analiz.
+  Mesaj değiştiği için ControlDebug kullanan HER paket yeniden derlenir (aşağıdaki derleme satırı bunu yapar).
+  Eşitlemeden önce P0 bu kodla PC'de geçmiş olmalı (sondaki "PC sonuçları" bölümü).
 
   PC (önce deneme, listeyi okuyun, sonra -n olmadan tekrarlayın; asla --delete):
 
-    cd ~/erdem_jackal_ws && git switch comparison-smc-20261106 && git diff --stat master -- src | tail -1
+    cd ~/erdem_jackal_ws && git switch master && git pull --ff-only && git log -1 --oneline     # beklenen: Merge branch 'comparison-smc-20261106'
     rsync -avn --exclude=build/ --exclude=install/ --exclude=log/ --exclude=src/third_party/ --exclude=.venv_ftms/ --exclude=.git/ \
           --exclude=__pycache__/ --exclude=analysis/baseline_v1/par_n3/ --exclude=analysis/baseline_v1/par_n4/ ./ robot@$ROBOT_IP:erdem_jackal_ws/
 
@@ -77,7 +96,7 @@ b) P1 EŞİTLEME VE DERLEME (~15 dk)
     cd ~/erdem_jackal_ws
     nice -n 19 colcon build --packages-up-to erdem_treadmill_control erdem_treadmill_estimator erdem_treadmill_tools --parallel-workers 2
     source install/setup.bash
-    echo "$(date): P1 synced (comparison-smc-20261106) + built control/estimator/tools/msgs" >> ~/CHANGES_BY_ERDEM.md
+    echo "$(date): P1 synced (master, incl. comparison-smc-20261106) + built control/estimator/tools/msgs" >> ~/CHANGES_BY_ERDEM.md
     ros2 pkg executables erdem_treadmill_tools | grep -E 'protocol_steps|protocol_metrics|station_keeping_console|run_recorder'   # 4 satır
     grep -c SmcController src/treadmill/erdem_treadmill_control/plugins.xml                                                       # 1
 
@@ -92,6 +111,16 @@ b) P1 EŞİTLEME VE DERLEME (~15 dk)
     ros2 param get /controller_node smc.v_min_sched         # beklenen: 0.15 (pid.v_min_sched ile aynı)
     ros2 param get /controller_node smc.ff_filter_tau       # beklenen: 0.3
     ros2 param get /controller_node limits.v_max            # beklenen: 0.7
+    ros2 param get /controller_node margins.x_warn          # beklenen: 0.1 (denetleyiciyle aynı)
+
+  AYAR NOKTASI KONTROLÜ (robot "chk", kontrolcü BAĞLI DEĞİLKEN; hiçbir şey hareket etmez). Güvensiz bir ayar noktası
+  reddedilmeli ve ayar noktası değişmeden kalmalı:
+
+    ros2 service call /controller_node/set_setpoint erdem_treadmill_msgs/srv/SetSetpoint "{x: 0.45, y: 0.0, yaw: 0.0}"
+        # beklenen: success=False, mesaj 'refused: footprint ... from the hood ...'
+    ros2 topic echo --once /treadmill/control_debug --field ex       # beklenen: 0'a birkaç mm yakın (robot x0'da, ayar noktası 0.03)
+
+  Çağrı success=True dönerse robotta eski kod çalışıyordur: durun ve eşitlemeyi kontrol edin.
 
   PC konsolunda "r", "est OK" görünene kadar bekleyin.
 
@@ -152,7 +181,9 @@ f) HER KOŞUDAN SONRA HIZLI BAKIŞ (robot, "chk" penceresi, ~15 s)
     nice -n 19 ros2 run erdem_treadmill_tools protocol_metrics $B | tee $B.protocol_metrics.txt
     nice -n 19 python3 ~/erdem_jackal_ws/analysis/robot_bringup/quicklook.py $B | tee $B.quicklook.txt
 
-  protocol_metrics protokol tablosunu yazar: Simulink ve Gazebo ile aynı kod ($B.protocol_metrics.json da yazar). İptal edilmiş
+  protocol_metrics protokol tablosunu yazar: Simulink ve Gazebo ile aynı kod ($B.protocol_metrics.json da yazar). Son üç
+  satır kontrolcünün döngü başına hesaplama süresidir (medyan / p99 / maksimum, mikrosaniye; Gazebo'da medyan yaklaşık 10-13 us);
+  quicklook.py bunu "compute() per cycle" olarak yazar. İptal edilmiş
   veya adım olayları eksik bir koşuyu reddeder.
   Sonraki koşudan önce kontrol edin:
     metadata.yaml var;
@@ -162,10 +193,11 @@ f) HER KOŞUDAN SONRA HIZLI BAKIŞ (robot, "chk" penceresi, ~15 s)
 
   Simulink'te (robot modeli, 1.0 km/h) ve Gazebo'da görülen aralıklar, yalnızca yön bulmak için (2 Kasım'da robotun bant başlangıcı
   tepesi modelinkinden büyüktü):
-                                     PID                                       SMC
-    Bant başlangıcı x tepesi [mm]    -56 (model), en yavaş sysid uyumunda -72  -45, -58
-    x adımı aşması [%]               22                                        15
-    y adımı aşması [%]               12                                        10
+                                     PID                                                  SMC
+    Bant başlangıcı x tepesi [mm]    -56 (model), en yavaş sysid uyumunda -72; Gazebo -57  -45, -58; Gazebo -48
+    x adımı aşması [%]               22; Gazebo 24                                        15; Gazebo 17
+    y adımı aşması [%]               12; Gazebo 18                                        10; Gazebo 16
+    Döngü başına hesaplama, medyan   Gazebo PC'de 11 us                                   Gazebo PC'de 13 us
   Bu aralıkların çok dışındaki bir koşu tek başına iptal nedeni değildir; koşunun yanına not edin.
 
 GÜNÜN SONU
@@ -178,12 +210,16 @@ GÜNÜN SONU
     rsync -av robot@$ROBOT_IP:erdem_jackal_data/robot_sha256_<tarih>.txt ~/erdem_jackal_data/                                                       # PC
 
 BU OTURUMDAN ÖNCEKİ PC SONUÇLARI (6 Kasım, yalnızca simülasyon)
-  colcon test erdem_treadmill_control: hepsi geçti. Buna SMC portunun MATLAB bloğuyla karşılaştırması (1e-9), ayar noktası /
-  eklenti düğüm testleri ve ortak yapılandırma kontrolü dahil.
-  Gazebo protokolü, 1.0 km/h, PID ve SMC, her biri 3 tekrar: analysis/comparison_gz/results/gz_vs_simulink.md.
-  P0 (validate_robot_launch.py) bu dalda, analysis/comparison_gz/results/p0_validation.md:
-    BRINGUP kapısı olan "dropout" durumu: PID ve SMC için TÜMÜ GEÇTİ;
-    "limit" durumu her iki kontrolcüde ve master kodunda aynı şekilde bir kontrolden kalır: ayar noktası kaput çizgisine 4 mm;
-    "teleop" durumu aynı kontrolden yalnızca SMC'de kalır.
-  Bu kalışların hiçbiri protokolün ayar noktalarıyla (x <= 0.08 m) ilgili değildir; ama BUGÜN x = 0.08 m'nin ötesinde veya
-  |y| > 0.01 m bir ayar noktası ASLA girilmez.
+  colcon test: hepsi geçti. Kontrol 166 test, art arda üç kez; kestirici 77; araçlar 40; simülasyon 3. Bunlara dahil:
+    SMC portunun MATLAB bloğuyla karşılaştırması (1e-9);
+    ayar noktası kontrolü (footprint gtest, düğüm testleri, reddedilen ayar noktaları);
+    PID ve SMC için sağlamlık testleri (kestirim sıçraması, hold -> resume);
+    yapılandırma eşitlik kontrolleri.
+  test_estop_gate yük altında yaklaşık yedi tam koşudan birinde kaldı; tek başına ve son üç tam koşuda geçiyor.
+  Gazebo protokolü, 1.0 km/h: analysis/comparison_gz/results/gz_vs_simulink.md. Ölçülen 0.2 m/s^2 bant rampasında robot
+  modeliyle birkaç mm içinde örtüşüyor.
+  Robot başlatma dosyalarının simülasyon doğrulaması (analysis/comparison_gz/results/p0_validation.md):
+    dropout (BRINGUP P0 kapısı), limit, jump ve blip: PID ve SMC için TÜMÜ GEÇTİ;
+    limit ve teleop durumları x 0.45 m ve y 0.03 m'nin reddedildiğini gösteriyor;
+    teleop yalnızca "robot bantta kaldı" kontrolünden, iki kontrolcüde de aynı şekilde kalır: dönen bantta joystick
+    bırakıldıktan sonraki sıfır komut (yukarıdaki "BANT DÖNERKEN JOYSTICK").

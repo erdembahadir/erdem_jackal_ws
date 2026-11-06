@@ -1,0 +1,137 @@
+=== case blip controller smc attempt 1 22:19:19
+PASS estimate valid (sim estimator, reference captured)
+control nodes discovered after 3.1 s
+PASS controller starts disengaged ('disengaged,startup')
+PASS supervisor monitors while disengaged ('monitor')
+PASS no supervisor output while disengaged (0 msgs on /j100_0000/cmd_vel)
+PASS controller smc: active controller: smc
+PASS engage: engaged
+PASS output wired: 345 on /j100_0000/cmd_vel, 345 on platform/cmd_vel (mux)
+PASS G1 belt 0, 10 s: max |x err| 1.4 mm, |y| 0.0 mm
+PASS G2 belt reached the commanded 0.300 m/s (sim state 0.3)
+PASS G2 belt 0.300: max |x err| 8.2 mm, |y| 0.6 mm, sup normal
+PASS G3 belt reached the commanded 0.400 m/s (sim state 0.4)
+PASS G3 belt 0.400: max |x err| 1.6 mm, |y| 0.7 mm, sup normal
+lidar_localizer paused 0.46 s
+PASS supervisor hold -> resume (['hold,lidar_outage', 'resume,lidar_outage'])
+PASS re-entry window active (26 cycles)
+PASS feedback rate-limited in re-entry: largest step 1.000 x reentry_rate_x * dt
+PASS no fault, supervisor 'normal' (events ['hold,lidar_outage', 'resume,lidar_outage'])
+PASS robot near the setpoint throughout (true pose): max |x err| 49.2 mm, |y| 0.4 mm
+ALL PASS: blip_0.400_smc_221919
+=== exit 0
+=== case limit controller pid attempt 1 22:20:54
+PASS estimate valid (sim estimator, reference captured)
+control nodes discovered after 1.9 s
+PASS controller starts disengaged ('disengaged,startup')
+PASS supervisor monitors while disengaged ('monitor')
+PASS no supervisor output while disengaged (0 msgs on /j100_0000/cmd_vel)
+PASS engage: engaged
+PASS output wired: 351 on /j100_0000/cmd_vel, 351 on platform/cmd_vel (mux)
+PASS G1 belt 0, 10 s: max |x err| 0.7 mm, |y| 0.0 mm
+PASS G2 belt reached the commanded 0.300 m/s (sim state 0.3)
+PASS G2 belt 0.300: max |x err| 7.2 mm, |y| 0.5 mm, sup normal
+PASS G3 belt reached the commanded 0.400 m/s (sim state 0.4)
+PASS G3 belt 0.400: max |x err| 1.1 mm, |y| 0.7 mm, sup normal
+PASS protocol setpoint x 0.08 accepted (setpoint updated)
+PASS unsafe setpoint x 0.45 refused: 'refused: footprint -0.004 m from the hood at x 0.450 m (warning margin 0.100 m)'
+PASS unsafe setpoint y 0.03 refused: 'refused: footprint 0.005 m from the belt side edge at y 0.030 m, yaw 0.0 deg (warning margin 0.015 m)'
+/controller_node estimate_topic -> relay: Set parameter successful
+/safety_supervisor estimate_topic -> relay: Set parameter successful
+estimate drift +0.000 m toward the hood in 0.00 s (supervisor 'fault_track')
+PASS fault latched (['hold,watchdog', 'estop,hold_timeout_watchdog', 'fault_track,hold_timeout_watchdog'])
+"safety key" pulled 0.80 s after the alarm
+events: ['hold,watchdog', 'estop,hold_timeout_watchdog', 'fault_track,hold_timeout_watchdog', 'fault_stopped,hold_timeout_watchdog']
+PASS fault_track entered (estimate valid)
+PASS no open-loop walk / ramp
+PASS fault_stopped after the belt stopped
+PASS final command zero (0.000)
+PASS robot stayed on the belt: x range +0.030 .. +0.146 m; margins rear +0.476 hood +0.300 m
+ALL PASS: limit_0.400_pid_222054
+=== exit 0
+=== case limit controller smc attempt 1 22:22:42
+PASS estimate valid (sim estimator, reference captured)
+control nodes discovered after 3.3 s
+PASS controller starts disengaged ('disengaged,startup')
+PASS supervisor monitors while disengaged ('monitor')
+PASS no supervisor output while disengaged (0 msgs on /j100_0000/cmd_vel)
+PASS controller smc: active controller: smc
+PASS engage: engaged
+PASS output wired: 302 on /j100_0000/cmd_vel, 302 on platform/cmd_vel (mux)
+PASS G1 belt 0, 10 s: max |x err| 1.0 mm, |y| 0.0 mm
+PASS G2 belt reached the commanded 0.300 m/s (sim state 0.3)
+PASS G2 belt 0.300: max |x err| 6.2 mm, |y| 0.4 mm, sup normal
+PASS G3 belt reached the commanded 0.400 m/s (sim state 0.4)
+PASS G3 belt 0.400: max |x err| 1.5 mm, |y| 1.0 mm, sup normal
+PASS protocol setpoint x 0.08 accepted (setpoint updated)
+PASS unsafe setpoint x 0.45 refused: 'refused: footprint -0.004 m from the hood at x 0.450 m (warning margin 0.100 m)'
+PASS unsafe setpoint y 0.03 refused: 'refused: footprint 0.005 m from the belt side edge at y 0.030 m, yaw 0.0 deg (warning margin 0.015 m)'
+/controller_node estimate_topic -> relay: Set parameter successful
+/safety_supervisor estimate_topic -> relay: Set parameter successful
+estimate drift +0.000 m toward the hood in 0.00 s (supervisor 'fault_track')
+PASS fault latched (['hold,watchdog', 'estop,hold_timeout_watchdog', 'fault_track,hold_timeout_watchdog'])
+"safety key" pulled 0.80 s after the alarm
+events: ['hold,watchdog', 'estop,hold_timeout_watchdog', 'fault_track,hold_timeout_watchdog', 'fault_stopped,hold_timeout_watchdog']
+PASS fault_track entered (estimate valid)
+PASS no open-loop walk / ramp
+PASS fault_stopped after the belt stopped
+PASS final command zero (0.000)
+PASS robot stayed on the belt: x range +0.030 .. +0.135 m; margins rear +0.476 hood +0.311 m
+ALL PASS: limit_0.400_smc_222243
+=== exit 0
+=== case teleop controller pid attempt 1 22:24:25
+PASS estimate valid (sim estimator, reference captured)
+control nodes discovered after 3.7 s
+PASS controller starts disengaged ('disengaged,startup')
+PASS supervisor monitors while disengaged ('monitor')
+PASS no supervisor output while disengaged (0 msgs on /j100_0000/cmd_vel)
+PASS engage: engaged
+FAIL output wired: 352 on /j100_0000/cmd_vel, 0 on platform/cmd_vel (mux)
+PASS G1 belt 0, 10 s: max |x err| 0.0 mm, |y| 0.0 mm
+PASS G2 belt reached the commanded 0.300 m/s (sim state 0.3)
+FAIL G2 belt 0.300: max |x err| 928.9 mm, |y| 0.0 mm, sup fault_stopped
+PASS G3 belt reached the commanded 0.400 m/s (sim state 0.4)
+FAIL G3 belt 0.400: max |x err| 922.8 mm, |y| 0.0 mm, sup fault_stopped
+PASS protocol setpoint x 0.08 accepted (setpoint updated)
+PASS unsafe setpoint x 0.45 refused: 'refused: footprint -0.004 m from the hood at x 0.450 m (warning margin 0.100 m)'
+PASS unsafe setpoint y 0.03 refused: 'refused: footprint 0.005 m from the belt side edge at y 0.030 m, yaw 0.0 deg (warning margin 0.015 m)'
+/controller_node estimate_topic -> relay: Set parameter successful
+/safety_supervisor estimate_topic -> relay: Set parameter successful
+estimate drift +0.000 m toward the hood in 0.00 s (supervisor 'fault_stopped')
+PASS fault latched (['estop,longitudinal_limit', 'fault_track,longitudinal_limit', 'fault_walk,longitudinal_limit', 'fault_ramp,longitudinal_limit', 'fault_stopped,longitudinal_limit'])
+"safety key" pulled 1.54 s after the alarm
+events: ['fault_teleop,longitudinal_limit']
+PASS teleop ended the fault phase
+PASS final command zero (0.000)
+FAIL robot stayed on the belt: x range -0.893 .. -0.893 m; margins rear -0.447 hood +1.339 m
+SOME CHECKS FAILED: teleop_0.400_pid_222426
+=== exit 1
+=== case teleop controller smc attempt 1 22:26:12
+PASS estimate valid (sim estimator, reference captured)
+control nodes discovered after 5.3 s
+PASS controller starts disengaged ('disengaged,startup')
+PASS supervisor monitors while disengaged ('monitor')
+PASS no supervisor output while disengaged (0 msgs on /j100_0000/cmd_vel)
+PASS controller smc: active controller: smc
+PASS engage: engaged
+PASS output wired: 356 on /j100_0000/cmd_vel, 356 on platform/cmd_vel (mux)
+PASS G1 belt 0, 10 s: max |x err| 0.7 mm, |y| 0.0 mm
+PASS G2 belt reached the commanded 0.300 m/s (sim state 0.3)
+PASS G2 belt 0.300: max |x err| 5.6 mm, |y| 0.1 mm, sup normal
+PASS G3 belt reached the commanded 0.400 m/s (sim state 0.4)
+PASS G3 belt 0.400: max |x err| 1.7 mm, |y| 0.9 mm, sup normal
+PASS protocol setpoint x 0.08 accepted (setpoint updated)
+PASS unsafe setpoint x 0.45 refused: 'refused: footprint -0.004 m from the hood at x 0.450 m (warning margin 0.100 m)'
+PASS unsafe setpoint y 0.03 refused: 'refused: footprint 0.005 m from the belt side edge at y 0.030 m, yaw 0.0 deg (warning margin 0.015 m)'
+/controller_node estimate_topic -> relay: Set parameter successful
+/safety_supervisor estimate_topic -> relay: Set parameter successful
+estimate drift +0.000 m toward the hood in 0.00 s (supervisor 'fault_track')
+PASS fault latched (['hold,watchdog', 'estop,hold_timeout_watchdog', 'fault_track,hold_timeout_watchdog'])
+"safety key" pulled 1.55 s after the alarm
+events: ['hold,watchdog', 'estop,hold_timeout_watchdog', 'fault_track,hold_timeout_watchdog', 'fault_teleop,hold_timeout_watchdog']
+PASS teleop ended the fault phase
+PASS final command zero (0.000)
+FAIL robot stayed on the belt: x range -0.754 .. +0.095 m; margins rear -0.308 hood +0.351 m
+SOME CHECKS FAILED: teleop_0.400_smc_222612
+=== exit 1
+=== chain done 22:34:57

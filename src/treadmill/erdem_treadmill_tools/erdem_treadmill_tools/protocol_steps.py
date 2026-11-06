@@ -32,7 +32,7 @@ import time
 
 import rclpy
 from rclpy.node import Node
-from rclpy.qos import QoSProfile, DurabilityPolicy
+from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 from rcl_interfaces.srv import GetParameters
 from std_msgs.msg import Float64, String
 from erdem_treadmill_msgs.msg import TreadmillEstimate
@@ -68,7 +68,11 @@ class ProtocolSteps(Node):
         self.csv = open(self.csv_path, 'w', newline='')
         self.w = csv.writer(self.csv)
         self.w.writerow(['t_node', 't_wall', 'event', 'x', 'y', 'yaw', 'detail'])
-        self.pub_ev = self.create_publisher(String, '/treadmill/protocol_event', 10)
+        # latched with the whole run's history (about 15 events): a recorder that discovers this publisher late (new
+        # process, Wi-Fi) still receives the first events (start, engaged), which define the engage time in the metrics
+        self.pub_ev = self.create_publisher(
+            String, '/treadmill/protocol_event',
+            QoSProfile(depth=100, durability=DurabilityPolicy.TRANSIENT_LOCAL, reliability=ReliabilityPolicy.RELIABLE))
         self.pub_belt = self.create_publisher(Float64, '/treadmill/cmd_speed', 10) if a.sim_belt else None
         self.create_subscription(String, '/treadmill/controller/status', self.on_status,
                                  QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
@@ -164,6 +168,12 @@ class ProtocolSteps(Node):
     def run(self):
         a = self.a
         self.sp0 = self.read_setpoint()
+        t_sub = time.monotonic()
+        while time.monotonic() - t_sub < 5.0 and self.pub_ev.get_subscription_count() == 0:
+            rclpy.spin_once(self, timeout_sec=0.1)
+        if self.pub_ev.get_subscription_count() == 0:
+            print('\a\nWARNING: nobody records /treadmill/protocol_event (start run_recorder first, or the run has no '
+                  'protocol events in its bag)\n', flush=True)
         self.log('start', self.sp0, f'controller={a.controller} belt_kmh={a.belt_kmh} repeat={a.repeat}')
         print(f'\nnominal setpoint {self.sp0}; waiting for the controller to be ENGAGED with the belt stopped '
               '(station_keeping_console: e) ...', flush=True)

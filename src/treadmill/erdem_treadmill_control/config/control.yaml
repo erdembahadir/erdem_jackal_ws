@@ -25,6 +25,10 @@ controller_node:
       ki_y: 0.0
       kt_y: 5.0
       d_filter_tau: 0.2
+    # same geometry and warning margins as safety_supervisor below (test/test_geometry_config.py): ~/set_setpoint refuses a
+    # setpoint whose footprint would be inside the warning margins
+    geometry: {rear_edge_x: -0.70, front_obstacle_x: 0.70, side_edge_y: 0.25, robot_length: 0.508, robot_width: 0.43}
+    margins: {x_warn: 0.10, y_warn: 0.015}
     smc:                             # sliding mode (treadmill_matlab design/smc/smc_design.md); shared logic = pid.* values
       lam_x: 0.5       # [1/s]   surface slope: on s_x = 0, ex' = -lam_x ex
       q_x: 1.6         # [1/s]   proportional reaching rate; inside the layer the slope is q + k/phi = 2.0

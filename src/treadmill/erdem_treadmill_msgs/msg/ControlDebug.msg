@@ -23,3 +23,5 @@ bool freeze                       # integrators frozen (supervisor hold / estop)
 bool reentry                      # bumpless re-entry rate limit active
 string supervisor                 # supervisor state seen by the controller: normal | hold | estop | ''
 uint32 jump_count                 # cumulative estimate-jump detections (jump_position / jump_yaw)
+float64 compute_us                # wall time of the active controller's compute() in this cycle [us], steady clock; 0 = no
+                                  # compute this cycle (disengaged, invalid, e-stop) or a bag recorded before the field existed
