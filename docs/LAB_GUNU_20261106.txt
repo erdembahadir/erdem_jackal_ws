@@ -1,0 +1,209 @@
+LAB OTURUMU 6 KASIM 2026 (KISA)
+===============================
+İngilizce asıl: docs/LAB_20261106.md (adımlar ve komutlar aynı).
+
+KAPSAM, bu sırayla: a) robotu bul, batarya; b) P1 eşitleme + derleme + bant koruması; c) bir kez bağlanma (engage) duman testi;
+d) 1.5 km/h'de G3, 2 koşu; e) isteğe bağlı: yanal wn 0.7, 1.0 km/h; f) isteğe bağlı: yalnız bant, tur süresi;
+g) her koşudan sonra hızlı bakış. BUGÜN BAŞKA E-STOP TESTİ YOK. Açık bir nedeni olmayan ilk iptalde gün biter.
+
+KURALLAR. docs/LAB_DAY.md robot kuralları: robotta yalnızca ~/erdem_jackal_ws, ~/erdem_jackal_data, ~/CHANGES_BY_ERDEM.md
+değişir; apt / pip yok; /etc/clearpath, robot.yaml, ~/colcon_ws, ~/jackal_*, ~/maps, ~/bags'e dokunulmaz; her değişiklik
+~/CHANGES_BY_ERDEM.md'ye yazılır. Robotun her hareketini operatör elle başlatır. Bantta asla kimse olmaz.
+Bant verisi kuralı: robottaki kestirici / kontrolcü /treadmill/state'i okumaz.
+
+GÖREVLER (her an, docs/BRINGUP.md)
+  ANAHTAR: bir kişi koşu bandının güvenlik anahtarında, eli anahtarda, gözü robotta, başka iş yapmaz; robot e-stop'u onun erişiminde.
+  PC: bir kişi PC başında (konsol, kayıt), Jackal joystick'i elinin altında.
+  Bant dönen her koşuda robottan tutamağa gevşek bir bağlama ipi takılı.
+
+DURDURMA SIRASI (bant dönen her koşu)
+  PLANLI BİTİŞ: koşu bandı konsolunda STOP (hız azaltma ASLA) -> robot bağlı kalır, bandın yavaşlamasını izler -> bant durdu ->
+  PC "d" -> rec penceresinde Ctrl-C -> robot e-stop AÇIK -> güvenlik anahtarı çıkar.
+  İPTAL: ÖNCE ANAHTAR. ANAHTAR güvenlik anahtarını çeker -> robot bağlı kalır, yavaşlamayı izler -> bant durdu -> PC "d" ->
+  robot e-stop AÇIK. BANT DÖNERKEN ASLA ROBOT E-STOP'U VE ASLA "d" (tekerlekler durur, bant robotu arkadan düşürür).
+  Joystick yalnızca robot bir kenara gidiyorsa.
+
+İPTAL KURALLARI (aynen, docs/BRINGUP.md 28 Ekim hâli, commit 29b1c35; Türkçesi BRINGUP_TR.txt ile aynı)
+  İPTAL (her kapıda, hemen): |x hatası| > 10 cm, |y hatası| > 5 cm, gözle görülen salınım, kestirim arızası
+  (konsolda "est INVALID") veya konsolda "!!! PULL THE SAFETY KEY !!!" alarmı.
+  İptal eylemi: ÖNCE ANAHTAR güvenlik anahtarını çeker. Bant dönerken PC "d" tuşuna BASMAZ (robot durur, bant onu
+  sondan düşürür). Kestirim geçerliyse kontrolcü bandın yavaşlamasını izler. Bant durunca PC "d" tuşuna basar.
+  Joystick yalnızca robot bir kenara gidiyorsa.
+  y hakkında not: bant 0.50 m, robot 0.43 m, yani HER YANDA 3.5 cm boşluk. Süpervizör |y| ~ 3.0 cm'de (5 mm pay,
+  yaw 0) arızaya geçer, 2.0 cm'de uyarır; bant üzerinde 5 cm kriterine hiç ulaşılmaz. Uygulamada |y| > 2 cm
+  (süpervizör uyarısı) = İPTAL.
+  28 Ekim'den sonra eklenen (aynı eylem, önce ANAHTAR): konsolda sarı "COMMAND BUT NO WHEEL MOTION" = İPTAL
+  (bugünkü eşitlemeden sonra etkin).
+
+BANT SINIRLARI: yalnızca hız artırma; robot banttayken hız azaltma asla; konsolda asla 1.8 km/h üstü.
+
+
+a) ROBOTU BUL, BATARYA (~5 dk)
+------------------------------
+PC robotun ağında olmalı (bu sabah eduroam'daydı: oradan robota ulaşılamıyor). Robotun kendi erişim noktası: 192.168.131.1
+(2 Kasım'da kullanıldı); lab Wi-Fi: 192.168.1.4; telefon paylaşımı: 172.20.10.6.
+
+PC:
+    for h in 192.168.131.1 192.168.1.4 192.168.1.6 172.20.10.6; do ping -c1 -W1 $h >/dev/null && echo "UP $h"; done
+    export ROBOT_IP=<yanıt veren adres>
+    ssh robot@$ROBOT_IP hostname                       # beklenen: cpr-j100-0948
+    ping -c 5 $ROBOT_IP                                # süreleri not et (tipik < 20 ms)
+
+Robot: ssh robot@$ROBOT_IP, tmux new -s erdem (yeniden bağlan: tmux attach -t erdem), HER pencerede:
+    source /etc/clearpath/setup.bash && source ~/erdem_jackal_ws/install/setup.bash && export ROS_LOG_DIR=~/erdem_jackal_data/ros_log
+
+Batarya ve disk (chk penceresi):
+    ros2 topic echo --once /j100_0948/platform/bms/state | grep -E "percentage|voltage"     # >= %50, değilse önce şarj
+    df -h ~                                                                                  # >= 15 GB boş
+
+PC terminalleri (zenoh istemcisi):
+    source /opt/ros/jazzy/setup.bash && source ~/erdem_jackal_ws/install/setup.bash
+    export RMW_IMPLEMENTATION=rmw_zenoh_cpp ROS_DOMAIN_ID=0
+    export ZENOH_CONFIG_OVERRIDE="mode=\"client\";connect/endpoints=[\"tcp/$ROBOT_IP:7447\"]"
+
+
+b) P1 EŞİTLEME VE DERLEME, BANT KORUMASI (~15 dk)
+-------------------------------------------------
+Kaynak = lab-20261106 dalı = master (e-stop kapısı 6eb8bd0 ve 28 Ekim'den beri her şey) + bugünkü belgeler +
+analysis/robot_bringup/quicklook.py; src/ master ile aynı. Robottaki kontrol paketi hâlâ 28 Ekim kodu (2 Kasım: yalnız tools).
+
+PC (önce deneme -n, listeyi oku, sonra -n olmadan; asla --delete; par_n3 / par_n4 geçersiz eski sonuçlar, PC'de kalır):
+    cd ~/erdem_jackal_ws && git switch lab-20261106 && git diff --stat master -- src      # beklenen: çıktı yok
+    rsync -avn --exclude=build/ --exclude=install/ --exclude=log/ --exclude=src/third_party/ --exclude=.venv_ftms/ --exclude=.git/ \
+          --exclude=__pycache__/ --exclude=analysis/baseline_v1/par_n3/ --exclude=analysis/baseline_v1/par_n4/ ./ robot@$ROBOT_IP:erdem_jackal_ws/
+
+Robot, build penceresi:
+    cd ~/erdem_jackal_ws
+    ls src/third_party/small_gicp >/dev/null && echo small_gicp present
+    for p in rclcpp pluginlib std_srvs tf2_ros tf2_geometry_msgs rosidl_default_generators rosidl_runtime_py rosbag2_py ros2bag rosbag2_storage_mcap ament_cmake_pytest; do
+      ros2 pkg prefix $p >/dev/null 2>&1 || echo "MISSING $p"; done; python3 -c "import numpy, yaml" && echo preflight done
+    nice -n 19 colcon build --packages-up-to erdem_treadmill_control erdem_treadmill_estimator erdem_treadmill_tools --parallel-workers 2
+    source install/setup.bash
+    echo "$(date): P1 synced (lab-20261106 = master src) + built control/estimator/tools" >> ~/CHANGES_BY_ERDEM.md
+    grep -c platform_estop_topic src/treadmill/erdem_treadmill_control/src/controller_node.cpp       # beklenen: >= 1 (e-stop kapısı var)
+    ros2 pkg executables erdem_treadmill_control; ros2 pkg executables erdem_treadmill_tools | grep -E 'station_keeping_console|run_recorder'
+    ls analysis/robot_bringup/quicklook.py
+
+GEÇER: derleme hatasız ("Summary: N packages finished"), yukarıdaki kontroller beklendiği gibi. Değilse: dur, PC'de karar ver.
+Bu geçmeden hiçbir şey hareket etmez.
+
+YIĞINI BAŞLAT (robot bantta x0 bandında, orta çizgide, konsola bakıyor; bant duruyor, güvenlik anahtarı çıkık, e-stop AÇIK)
+
+Robot, est penceresi:
+    systemctl is-active clearpath-sensors
+    ros2 launch erdem_treadmill_estimator estimator_robot.launch.py auto_capture_delay:=-1
+
+Robot, ctl penceresi:
+    ros2 launch erdem_treadmill_control control_robot.launch.py
+
+PC terminal 1 (FTMS, yalnız bant kaydı için):
+    $(ros2 pkg prefix erdem_treadmill_ftms)/lib/erdem_treadmill_ftms/ftms_logger.sh --zenoh tcp/$ROBOT_IP:7447
+
+Robot, chk penceresi, BANT KORUMASI (her düğümün altında "clean" beklenir; başka bir satır: gün biter):
+    for n in lidar_localizer treadmill_ekf controller_node safety_supervisor; do echo "== $n"; ros2 node info /$n | sed -n '/Subscribers/,/Publishers/p' \
+      | grep -iE 'treadmill/state|treadmill/cmd_|ftms|TreadmillState' | grep -v 'treadmill/cmd_vel_raw' || echo clean; done
+    ros2 param get /controller_node platform_estop_topic            # beklenen: /j100_0948/platform/emergency_stop
+    ros2 param get /controller_node pid.wn                          # beklenen: 1.0
+
+PC terminal 2, konsol; "r" (referans + kestirici sıfırlama), "est OK" bekle:
+    ros2 run erdem_treadmill_tools station_keeping_console --ros-args -p robot_ns:=j100_0948
+
+
+c) BAĞLANMA DUMAN TESTİ (bant duruyor, ~3 dk)
+---------------------------------------------
+Güvenlik anahtarı çıkık, bant duruyor, "est OK", kimse dokunmuyor.
+  1. Robot e-stop'unu bırak. Robot chk: ros2 topic echo --once /j100_0948/platform/emergency_stop -> "data: false";
+     konsoldaki "ROBOT E-STOP" kaybolana kadar ~2 s bekle.
+  2. Robot rec: ros2 run erdem_treadmill_tools run_recorder --ros-args -p label:=smoke_engage
+  3. PC konsol: "e". GEÇER: "ENGAGED", "sup normal", "est OK", robot yerinde (|x|, |y| < 1 cm), "engage refused" yok.
+     20 s tut, sonra "d", rec'te Ctrl-C.
+  4. KALIR ("engage refused: ..."): metni aynen not et, ros2 topic hz /j100_0948/platform/emergency_stop (beklenen ~1 Hz);
+     bugün bant koşuları yapılmaz. BAŞKA E-STOP TESTİ YOK.
+
+
+d) 1.5 km/h'DE G3, YALNIZ KONSOLDAN, 2 KOŞU (her biri ~6 dk)
+------------------------------------------------------------
+Konsolda 1.5 km/h = FTMS ~0.417 m/s, gerçek bant ~0.40 m/s (FTMS %11'e kadar düşük okur); v_max 0.7'nin altında.
+Koşu 1 standart kayıt, koşu 2 raw_lidar:=true ile (~2 GB/dk, ~5 GB; yalnız koşu 1 geçtiyse ve df -h ~ >= 10 GB ise).
+
+ÖN KOŞULLAR: c) geçti; robot x0'da, "est OK", bağlama ipi takılı, GÜVENLİK ANAHTARI TAKILI, klipsi ANAHTAR kişisinde,
+e-stop bırakılmış ve "ROBOT E-STOP" yok, FTMS terminali çalışıyor, konsoldaki ANAHTAR dışında kimse bir şeye dokunmuyor.
+
+Robot rec (koşu 1, sonra koşu 2):
+    ros2 run erdem_treadmill_tools run_recorder --ros-args -p label:=g3_15kmh_1
+    ros2 run erdem_treadmill_tools run_recorder --ros-args -p label:=g3_15kmh_2_raw -p raw_lidar:=true
+
+Sonra:
+  1. PC konsol "e". "ENGAGED", "sup normal", "est OK". Bant 0'da 15 s tut.
+  2. ANAHTAR, koşu bandı konsolu: START, sonra YALNIZ hız artırma ile 1.5 km/h (0'dan yukarı adım; hız azaltma asla).
+  3. Ekran 1.5'e ulaştıktan sonra 60 s. Kimse robota ya da banda dokunmaz.
+  4. Konsolda STOP. Robot bağlı kalır, yavaşlamayı izler.
+  5. Bant durdu -> PC "d" -> rec'te Ctrl-C. Koşular arasında e-stop AÇIK.
+  6. Yalnız koşu 2: referansı bag'in yanına koy (çevrimdışı tesviye karşılaştırması için, docs/next_lab_candidates.md a):
+         cp ~/erdem_jackal_data/estimator/treadmill_reference.pcd $B.reference.pcd
+
+GEÇER (G3, docs/BRINGUP.md): |x hatası| < 5 cm, |y hatası| < 2 cm, salınım yok, baştan sona "sup normal".
+KOŞU 2'DE İZLE: est penceresinin 10 s'lik gecikme özeti (p95). Her satırı not et. Art arda iki özette p95 > 60 ms ise koşuyu
+konsolda STOP ile erken bitir (planlı bitiş, iptal değil). İptal kuralları değişmeden geçerli.
+
+
+e) İSTEĞE BAĞLI: YANAL wn 0.7, 1.0 km/h, 2.5 dk (yalnız iki d koşusu da temizse)
+--------------------------------------------------------------------------------
+Yalnız pid.wn değişir (yanal / yönelim döngüsü; boyuna kazançlar ve süpervizörün yedek yasası aynı). Çalışma anı parametresi,
+dosya değişmez; ctl yeniden başlatılınca 1.0'a döner. Bugün PC'de model kontrolü (sk_linearize, EKF 0.19, 0.278 ve 0.417 m/s):
+yanal faz payı 50.3 -> 55.2 derece, kazanç payı 18.5 -> 21.9 dB, gecikme payı 0.61 -> 0.96 s; paylar artıyor, yanal hata
+daha yavaş düzeltilir.
+
+Robot chk, robot bağlı değil, bant duruyor:
+    ros2 param set /controller_node pid.wn 0.7 && ros2 param get /controller_node pid.wn       # beklenen: 0.7
+    echo "$(date): runtime param controller_node pid.wn 0.7 for g2c_wn07" >> ~/CHANGES_BY_ERDEM.md
+    ros2 run erdem_treadmill_tools run_recorder --ros-args -p label:=g2c_wn07                # rec penceresi
+
+Adımlar d) ile aynı, ama konsol 1.0 km/h'ye gider ve 2.5 dk tutulur; sonra STOP, yavaşlamayı izle, "d", rec'te Ctrl-C. Sonra:
+    ros2 param set /controller_node pid.wn 1.0 && ros2 param get /controller_node pid.wn       # beklenen: 1.0
+    echo "$(date): runtime param controller_node pid.wn back to 1.0" >> ~/CHANGES_BY_ERDEM.md
+
+GEÇER / YANIT: hızlı bakıştaki "spectral line y", G2c_rep2 (0.143 Hz, wn 1.0) ile karşılaştırılır: >= 0.03 Hz kayarsa
+patlamalar yanal döngünün kendi modu; 0.01 Hz içinde kalırsa dışarıdan bir girdi. Patlama yok ve belirgin çizgi yok ->
+sonuçsuz (daha uzun koşu gerekir, başka koşu değil). İptal kuralları aynı; |y| > 2 cm = İPTAL.
+
+
+f) İSTEĞE BAĞLI: YALNIZ BANT, TUR SÜRESİ (~10 dk)
+-------------------------------------------------
+Robot BANTTAN İNDİRİLMİŞ (e-stop AÇIK iken taşınır), bantta kimse yok. Bant işaretlenirken güvenlik anahtarı çıkık:
+bandın enine bir şerit bant, yan rayda sabit referans olarak bir işaret.
+  1. Yandan telefon videosu, bant kenarı ve yan ray kadrajda, bant kenarının yanında rayda bir cetvel (bandın yanal kayması, mm).
+  2. Güvenlik anahtarı takılı, konsol 1.0 km/h, 3 dk; şeridin 10 geçişini kronometreyle (ve videoda) ölç.
+     Zaman kalırsa aynısı 1.5 km/h'de.
+  3. STOP, anahtar çıkar.
+
+DÖNGÜ UZUNLUĞU (gerçek bant hızı = döngü uzunluğu / tur süresi): anahtar çıkık, bant duruyor. Bandı ray işaretinde işaretle,
+bandı üstten elle çek, bant yüzeyi boyunca şerit metreyle her metreyi bantla işaretle, ilk işaret geri gelene kadar; toplam =
+döngü uzunluğu. Çapraz kontrol: 2 x merdane merkez mesafesi + pi x merdane çapı (motor kapağı altında, yalnızca alet
+gerekmeden erişilebiliyorsa).
+~/CHANGES_BY_ERDEM.md'ye yaz: döngü uzunluğu, tur süreleri, hızlar, kenarın yanal kayması.
+
+
+g) HER KOŞUDAN SONRA HIZLI BAKIŞ (robot, chk penceresi, ~10 s; raw bag'de daha uzun)
+------------------------------------------------------------------------------------
+    B=~/erdem_jackal_data/bags/run_<zaman>_<etiket>                 # kaydedicinin yazdığı yol
+    nice -n 19 python3 ~/erdem_jackal_ws/analysis/robot_bringup/quicklook.py $B | tee $B.quicklook.txt
+
+Yazdıkları: mesaj sayıları, x / y / yaw RMS ve tepe (kararlı pencere: bant başlangıcı + 15 s .. duruş - 3 s), bant başlangıcı
+tepesi, bant hızı kestiriminin ortalaması / std'si ve FTMS, mod geçişleri, doyum %'si, süpervizör durumları / olayları,
+yerelleştirici latency_ms p95 ve > 50 ms sayısı, yanal patlamalar (|y| > 6 mm veya |yaw| > 0.6 derece) ve en büyük
+y / yaw / x spektral çizgileri. Sonraki koşudan önce kontrol: metadata.yaml var, sayılar makul (cmd_vel_raw, cmd_vel ve
+platform/cmd_vel yaklaşık eşit; lidar3d_0/points ~600/dk yalnız koşu 2'de), "supervisor events 0",
+"robot e-stop true ... while engaged 0".
+
+Karşılaştırma (2 Kasım, G2c_rep2, 1.0 km/h): kararlı x RMS 1.80, y RMS 3.05 mm, bant başlangıcı tepesi -70.5 mm,
+vb std 4.7 mm/s, gecikme p95 49.7 ms, 3 patlama, y çizgisi 0.143 Hz.
+
+
+GÜN SONU
+--------
+Her yerde Ctrl-C (FTMS terminali de), tmux kill-session -t erdem, robot şarja, güvenlik anahtarı çıkık. Robotta sağlama
+toplamları, sonra PC'ye kopya:
+    cd ~/erdem_jackal_data/bags && find . -type f -newermt 2026-11-06 -print0 | sort -z | xargs -0 sha256sum > ~/erdem_jackal_data/robot_sha256_20261106.txt   # robot
+    rsync -avP robot@$ROBOT_IP:erdem_jackal_data/bags/ ~/erdem_jackal_data/bags/                                                                           # PC
+    rsync -av robot@$ROBOT_IP:erdem_jackal_data/robot_sha256_20261106.txt ~/erdem_jackal_data/                                                             # PC
