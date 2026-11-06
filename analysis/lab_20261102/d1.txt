@@ -1,0 +1,21 @@
+joints ['front_left_wheel_joint', 'front_right_wheel_joint', 'rear_left_wheel_joint', 'rear_right_wheel_joint']
+identical within a side: FL=RL True, FR=RR True
+e-stop {False}; command 13364 msgs, 2.03..267.80 s, peak -15.00 +15.00 mm/s; w_cmd max 0.0
+position step (wheel surface) 0.0120 mm; velocity step 0.0060 mm/s; 1 step per 0.5 s = 0.0239 mm/s
+rest samples 332: |v| max L 0.487 R 0.487 mm/s; nonzero 6.6 %
+forward  left   thr mean+5std  0.107 mm/s | first crossing cmd 1.08 (t 11.4) | breakaway, stays >= 1 s: cmd 1.08 (t 11.4), run lasts to t 68.1 | stop: cmd 0.89 (t 128.5) | breakaway - stop +0.19 mm/s
+forward  left   thr fixed 0.25 0.250 mm/s | first crossing cmd 1.17 (t 11.8) | breakaway, stays >= 1 s: cmd 1.17 (t 11.8), run lasts to t 68.1 | stop: cmd 0.91 (t 128.5) | breakaway - stop +0.26 mm/s
+forward  right  thr mean+5std  0.058 mm/s | first crossing cmd 1.00 (t 11.1) | breakaway, stays >= 1 s: cmd 1.00 (t 11.1), run lasts to t 68.1 | stop: cmd 0.50 (t 130.1) | breakaway - stop +0.50 mm/s
+forward  right  thr fixed 0.25 0.250 mm/s | first crossing cmd 1.05 (t 11.3) | breakaway, stays >= 1 s: cmd 1.20 (t 11.9), run lasts to t 68.1 | stop: cmd 0.57 (t 129.8) | breakaway - stop +0.63 mm/s
+   first nonzero sample after the start of the forward ramp: cmd 1.00 mm/s; pulses before breakaway reach 0.00 mm/s
+   tracking, forward left, ramp up above 3 mm/s: wheel = 1.002 x cmd -0.030 mm/s, residual std 0.78
+   tracking, forward right, ramp up above 3 mm/s: wheel = 0.991 x cmd +0.063 mm/s, residual std 0.67
+reverse  left   thr mean+5std  0.107 mm/s | first crossing cmd 1.52 (t 143.2) | breakaway, stays >= 1 s: cmd 1.52 (t 143.2), run lasts to t 198.1 | stop: cmd 0.42 (t 260.4) | breakaway - stop +1.10 mm/s
+reverse  left   thr fixed 0.25 0.250 mm/s | first crossing cmd 1.54 (t 143.3) | breakaway, stays >= 1 s: cmd 1.54 (t 143.3), run lasts to t 198.1 | stop: cmd 0.88 (t 258.6) | breakaway - stop +0.66 mm/s
+reverse  right  thr mean+5std  0.058 mm/s | first crossing cmd 1.54 (t 143.3) | breakaway, stays >= 1 s: cmd 1.54 (t 143.3), run lasts to t 198.1 | stop: cmd 0.43 (t 260.4) | breakaway - stop +1.11 mm/s
+reverse  right  thr fixed 0.25 0.250 mm/s | first crossing cmd 1.58 (t 143.4) | breakaway, stays >= 1 s: cmd 1.58 (t 143.4), run lasts to t 198.1 | stop: cmd 0.86 (t 258.7) | breakaway - stop +0.72 mm/s
+   first nonzero sample after the start of the reverse ramp: cmd 0.02 mm/s; pulses before breakaway reach 0.49 mm/s
+   tracking, reverse left, ramp up above 3 mm/s: wheel = 1.002 x cmd +0.042 mm/s, residual std 0.45
+   tracking, reverse right, ramp up above 3 mm/s: wheel = 0.988 x cmd -0.051 mm/s, residual std 0.46
+travel from joint positions: forward half +973.6 mm, end of run +2.7 mm; odom yaw-free, no lidar pose in this bag, so wheel slip on the floor cannot be separated from motion
+ramp rate 0.250 mm/s per s: a 0.5 s average adds about 0.12 mm/s of uncertainty in the command at a crossing

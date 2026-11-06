@@ -1,0 +1,162 @@
+
+===== run_20261102_165217_g1b_long: 91.4 s
+emergency_stop: Counter({False: 92})
+counts: {'cmd_vel': 3681, '/j100_0948/platform/cmd_vel': 3681, 'cmd_vel_raw': 3681, 'supervisor_event': 0, 'lidar_rejects': 0}
+estop_request: [(9.727, False)]
+status values: Counter({'engaged': 148, 'disengaged': 38}) disengaged,user
+engaged (status) 9.71 .. 83.13 = 73.42 s
+first / last active debug 9.727 83.327; modes Counter({'low_speed': 3681}); sat_v 0 sat_w 0; valid 100.0 %; supervisor Counter({'normal': 3680, 'monitor': 1})
+-- errors, control_debug (estimate - setpoint) [mm, deg]:
+ x mean -0.01 std 0.92 min -2.52 max +2.78 (n 3681)
+ y mean +0.19 std 0.23 min -0.59 max +0.93 (n 3681)
+ yaw mean -0.00 std 0.01 min -0.02 max +0.02 (n 3681)
+-- errors, lidar_pose [mm, deg]:
+ x mean -0.01 std 0.93 min -2.25 max +2.89 (n 736)
+ y mean +0.18 std 0.29 min -0.71 max +1.13 (n 736)
+ yaw mean -0.00 std 0.01 min -0.02 max +0.02 (n 736)
+-- errors, estimate [mm, deg]:
+ x mean -0.01 std 0.92 min -2.52 max +2.78 (n 7360)
+ y mean +0.19 std 0.23 min -0.59 max +0.93 (n 7360)
+ yaw mean -0.00 std 0.01 min -0.02 max +0.02 (n 7360)
+estimate valid 100.0 %
+ong: window 73.6 s, 100-sample 1 s MA; DRIFT peak 2.02 mm at +38.0 s, margin to 2 mm -0.02 mm, first-2 s mean x +30.20 y +0.12 mm
+ong: DISTANCE FROM SETPOINT (not drift) peak of the 1 s MA 2.23 mm
+yaw noise, lidar std 0.0063 deg; estimate yaw std 0.0061 deg
+-- commands:
+ control_debug v -0.0075 .. +0.0066, w -0.0005 .. +0.0005
+ /treadmill/cmd_vel_raw: n 3681 v -0.0075 .. +0.0066 w -0.0005 .. +0.0005 first 9.73 last 83.33
+ /j100_0948/cmd_vel: n 3681 v -0.0075 .. +0.0066 w -0.0005 .. +0.0005 first 9.73 last 83.33
+ /j100_0948/platform/cmd_vel: n 3681 v -0.0075 .. +0.0066 w -0.0005 .. +0.0005 first 9.73 last 83.33
+-- wheels while engaged:
+ joint_states mean of all wheels: |v| < 1 mm/s 64.6 %, |v| = 0 39.2 %; std 1.55 mm/s; net travel by integration +0.60 mm
+ net travel from joint positions +0.41 mm
+ estimate.v_wheel: |v| < 1 mm/s 64.6 %; net travel +0.59 mm
+ platform/odom: |v| < 1 mm/s 64.2 %
+-- deadband evidence (wheels still vs commanded speed, control_debug interpolated on joint_states):
+ max |v_cmd| 0.0075 m/s; |v_cmd| 95th pct 0.0048; wheels still at |v_cmd| max 0.0063 m/s
+ wheels moving at |v_cmd| median 0.0032, min 0.0000 m/s; samples moving 1301 of 3680
+ of the still samples, |v_cmd| < 5 mm/s: 99.1 %; of all samples 96.3 %
+ fraction still with |v_cmd| < 5 mm/s 66.5 %, 5-10 mm/s 16.3 % (n 135), >= 10 mm/s nan % (n 0)
+pose at first active debug: lidar x +0.0301 y +0.76 mm
+
+=========== G1b_long: run_20261102_165217_g1b_long, window 73.6 s, e-stop {False}, FTMS set()
+-- a. drift metric, separately per axis [mm] (1 s MA against its first-2 s mean):
+  lidar    x peak 2.04 (std of MA 0.83), y peak 0.66 (std of MA 0.19), 2-D peak 2.05; raw std x 0.93 y 0.29
+  estimate x peak 2.02 (std of MA 0.83), y peak 0.60 (std of MA 0.18), 2-D peak 2.02; raw std x 0.92 y 0.23
+  lidar x: scan-to-scan noise (diff std / sqrt 2) 0.32 mm -> white noise alone would give a 1 s MA std 0.10 mm; measured 0.83 mm
+  lidar y: scan-to-scan noise 0.21 mm -> white 1 s MA std 0.07 mm; measured 0.19 mm
+-- c. x_estimate - x_lidar against v_b_hat and its integral:
+  RMS (x_est - x_lidar) 0.42 mm (mean +0.00); v_b_hat mean +0.01 std 1.42 mm/s; integral of v_b_hat over the window +0.9 mm, range 3.8 mm
+  corr(x_est - x_lidar, detrended integral of v_b_hat) -0.161; residual RMS 0.42 mm
+  corr(x_est - x_lidar, v_b_hat) -0.471, slope -0.140 s; residual RMS 0.37 mm
+  corr(x_estimate, -integral of v_b_hat, both detrended) -0.560; corr(x_estimate, x_lidar) raw +0.896, 1 s MA +0.996
+  replay of the filter on the lidar x alone: RMS against the bag estimate x 0.21 mm, v_b_hat 1.75 mm/s; corr x +0.975, v_b +0.356; replay x std 0.95 mm
+-- d. spectrum 0.01-5 Hz (linear detrend, Hann):
+  lidar x   : largest bin 0.136 Hz, 3634 x the median bin; power below 0.1 Hz 2 %, 0.1-1 Hz 94 %, 1-5 Hz 4 %
+  estimate x: largest bin 0.136 Hz, 4463 x the median bin; power below 0.1 Hz 2 %, 0.1-1 Hz 94 %, 1-5 Hz 4 %
+-- e. yaw and levelling (lidar pose, wander = 1 s MA):
+  lever arm in the config: laser_x 0, laser_y 0, laser_z 0.3445 m (no horizontal lever). yaw wander std 0.0049 deg
+  corr(x wander, yaw wander) -0.028, y -0.157; lever arm needed for the x wander std: 9.7 m, y: 2.2 m; a 0.3 m lever gives 0.026 mm
+  levelling (low-passed accelerometer, tau 0.5 s): pitch wander std 0.0359 deg, roll 0.0153 deg; x from pitch at 0.3445 m would be 0.216 mm, y from roll 0.092 mm; measured wander std x 0.831, y 0.186 mm; corr(x, pitch) -0.112, corr(y, roll) +0.806
+  slope x on pitch -2.58 mm/deg = effective height 0.15 m, y on roll +9.75 mm/deg = 0.56 m
+  with pitch / roll removed (own slope): x wander std 0.831 -> 0.826 mm, y 0.186 -> 0.110 mm; x drift peak 2.10 -> 1.94 mm, y 0.65 -> 0.35 mm
+  corr(x, pitch) at lags -3..+3 s: largest +0.310 at -1.4 s (positive = pitch later than x)
+  corr(yaw wander, pitch wander) +0.028, corr(yaw wander, roll wander) +0.009
+  accelerometer x: raw std 0.0642 m/s^2, sample-to-sample noise 0.0538; white noise through the 0.5 s low-pass gives pitch std 0.0385 deg (raw low-passed pitch measured 0.0504 deg)
+  spectrum of the pitch: largest bin 0.027 Hz, below 0.1 Hz 22 %, 0.1-1 Hz 60 %, 1-5 Hz 18 %
+-- H1 / H2 evidence:
+  corr(x wander, fitness 1 s MA) -0.490, y +0.213; fitness mean 0.01746 std 0.000397
+  corr(x wander, inlier_ratio 1 s MA) -0.144, y -0.068; inlier_ratio mean 0.9984 std 0.00041
+  corr(x wander, num_inliers 1 s MA) +0.714, y +0.156; num_inliers mean 1.951e+04 std 61.6
+  corr(x wander, num_source 1 s MA) +0.758, y +0.177; num_source mean 1.954e+04 std 61.7
+  wheels: max |v| 6.60 mm/s, net from positions +0.41 mm
+  IMU acc x std 0.064 m/s^2; a 2 mm wander at 0.05 Hz needs only 0.197 mm/s^2, so the IMU cannot see or exclude it
+
+--- G1b_long: window 73.5 s, bin width 0.0136 Hz, Hann main lobe about +-0.027 Hz
+  lidar x    : top bins 0.05-0.5 Hz 0.136 Hz 0.795, 0.150 Hz 0.734, 0.122 Hz 0.675 mm; largest within 0.128 +- 0.027 Hz: 0.795 at 0.136 Hz; median of the band 0.1360
+  lidar y    : top bins 0.05-0.5 Hz 0.054 Hz 0.111, 0.394 Hz 0.089, 0.122 Hz 0.080 mm; largest within 0.128 +- 0.027 Hz: 0.080 at 0.122 Hz; median of the band 0.0402
+  wheel speed: top bins 0.05-0.5 Hz 0.136 Hz 1.335, 0.149 Hz 1.121, 0.122 Hz 1.092 mm/s; largest within 0.128 +- 0.027 Hz: 1.335 at 0.136 Hz; median of the band 0.2275
+  v_cmd      : top bins 0.05-0.5 Hz 0.136 Hz 2.244, 0.149 Hz 1.994, 0.122 Hz 1.877 mm/s; largest within 0.128 +- 0.027 Hz: 2.244 at 0.136 Hz; median of the band 0.3631
+  wheel events (|v| >= 1 mm/s, merged within 1 s): 30; intervals [s] [1.6, 2.5, 3.2, 1.2, 1.6, 1.3, 5.5, 3.6, 1.4, 1.5, 3.2, 1.5, 1.3, 1.1, 2.3, 1.1, 1.6, 2.8, 3.7, 4.0, 3.1, 1.6, 1.8, 3.1, 3.3, 1.7, 1.4, 4.0, 1.7]
+  wheels still 64.6 %, exactly zero 39.2 %
+
+===== run_20261028_133722_g1b: 73.7 s
+emergency_stop: Counter({False: 74})
+counts: {'cmd_vel': 3139, '/j100_0948/platform/cmd_vel': 3139, 'cmd_vel_raw': 3139, 'supervisor_event': 0, 'lidar_rejects': 0}
+estop_request: [(0.026, False), (4.583, False)]
+status values: Counter({'engaged': 127, 'disengaged': 23}) disengaged,user
+engaged (status) 4.58 .. 67.28 = 62.71 s
+first / last active debug 4.583 67.343; modes Counter({'low_speed': 3139}); sat_v 0 sat_w 0; valid 100.0 %; supervisor Counter({'normal': 3138, 'monitor': 1})
+-- errors, control_debug (estimate - setpoint) [mm, deg]:
+ x mean +0.00 std 0.79 min -2.60 max +2.42 (n 3139)
+ y mean +0.49 std 0.30 min -0.14 max +1.37 (n 3139)
+ yaw mean +0.00 std 0.01 min -0.03 max +0.04 (n 3139)
+-- errors, lidar_pose [mm, deg]:
+ x mean +0.01 std 0.70 min -2.24 max +1.78 (n 628)
+ y mean +0.49 std 0.35 min -0.49 max +1.60 (n 628)
+ yaw mean +0.02 std 0.01 min -0.00 max +0.05 (n 628)
+-- errors, estimate [mm, deg]:
+ x mean +0.00 std 0.79 min -2.60 max +2.42 (n 6276)
+ y mean +0.49 std 0.30 min -0.14 max +1.37 (n 6276)
+ yaw mean +0.00 std 0.01 min -0.03 max +0.04 (n 6276)
+estimate valid 100.0 %
+g1b: window 62.7 s, 100-sample 1 s MA; DRIFT peak 1.78 mm at +28.8 s, margin to 2 mm +0.22 mm, first-2 s mean x +29.56 y +0.56 mm
+g1b: DISTANCE FROM SETPOINT (not drift) peak of the 1 s MA 1.94 mm
+yaw noise, lidar std 0.0084 deg; estimate yaw std 0.0092 deg
+-- commands:
+ control_debug v -0.0117 .. +0.0079, w -0.0010 .. +0.0007
+ /treadmill/cmd_vel_raw: n 3139 v -0.0117 .. +0.0079 w -0.0010 .. +0.0007 first 4.58 last 67.34
+ /j100_0948/cmd_vel: n 3139 v -0.0117 .. +0.0079 w -0.0010 .. +0.0007 first 4.58 last 67.34
+ /j100_0948/platform/cmd_vel: n 3139 v -0.0117 .. +0.0079 w -0.0010 .. +0.0007 first 4.58 last 67.34
+-- wheels while engaged:
+ joint_states mean of all wheels: |v| < 1 mm/s 83.4 %, |v| = 0 46.6 %; std 1.15 mm/s; net travel by integration +0.20 mm
+ net travel from joint positions +0.44 mm
+ estimate.v_wheel: |v| < 1 mm/s 83.4 %; net travel +0.21 mm
+ platform/odom: |v| < 1 mm/s 83.5 %
+-- deadband evidence (wheels still vs commanded speed, control_debug interpolated on joint_states):
+ max |v_cmd| 0.0117 m/s; |v_cmd| 95th pct 0.0048; wheels still at |v_cmd| max 0.0116 m/s
+ wheels moving at |v_cmd| median 0.0030, min 0.0000 m/s; samples moving 521 of 3138
+ of the still samples, |v_cmd| < 5 mm/s: 98.2 %; of all samples 95.6 %
+ fraction still with |v_cmd| < 5 mm/s 85.6 %, 5-10 mm/s 34.1 % (n 132), >= 10 mm/s 40.0 % (n 5)
+pose at first active debug: lidar x +0.0308 y -0.08 mm
+
+=========== G1b: run_20261028_133722_g1b, window 62.8 s, e-stop {False}, FTMS {0.0}
+-- a. drift metric, separately per axis [mm] (1 s MA against its first-2 s mean):
+  lidar    x peak 1.59 (std of MA 0.61), y peak 0.63 (std of MA 0.25), 2-D peak 1.60; raw std x 0.70 y 0.35
+  estimate x peak 1.78 (std of MA 0.62), y peak 0.66 (std of MA 0.24), 2-D peak 1.78; raw std x 0.79 y 0.30
+  lidar x: scan-to-scan noise (diff std / sqrt 2) 0.24 mm -> white noise alone would give a 1 s MA std 0.08 mm; measured 0.61 mm
+  lidar y: scan-to-scan noise 0.19 mm -> white 1 s MA std 0.06 mm; measured 0.25 mm
+-- c. x_estimate - x_lidar against v_b_hat and its integral:
+  RMS (x_est - x_lidar) 0.26 mm (mean -0.00); v_b_hat mean +0.02 std 1.25 mm/s; integral of v_b_hat over the window +1.5 mm, range 3.9 mm
+  corr(x_est - x_lidar, detrended integral of v_b_hat) -0.063; residual RMS 0.26 mm
+  corr(x_est - x_lidar, v_b_hat) -0.501, slope -0.119 s; residual RMS 0.23 mm
+  corr(x_estimate, -integral of v_b_hat, both detrended) -0.173; corr(x_estimate, x_lidar) raw +0.937, 1 s MA +0.988
+  replay of the filter on the lidar x alone: RMS against the bag estimate x 0.26 mm, v_b_hat 0.90 mm/s; corr x +0.945, v_b +0.773; replay x std 0.72 mm
+-- d. spectrum 0.01-5 Hz (linear detrend, Hann):
+  lidar x   : largest bin 0.128 Hz, 2296 x the median bin; power below 0.1 Hz 3 %, 0.1-1 Hz 90 %, 1-5 Hz 7 %
+  estimate x: largest bin 0.128 Hz, 2044 x the median bin; power below 0.1 Hz 3 %, 0.1-1 Hz 84 %, 1-5 Hz 13 %
+-- e. yaw and levelling (lidar pose, wander = 1 s MA):
+  lever arm in the config: laser_x 0, laser_y 0, laser_z 0.3445 m (no horizontal lever). yaw wander std 0.0070 deg
+  corr(x wander, yaw wander) -0.252, y +0.154; lever arm needed for the x wander std: 5.0 m, y: 2.0 m; a 0.3 m lever gives 0.037 mm
+  levelling (low-passed accelerometer, tau 0.5 s): pitch wander std 0.0399 deg, roll 0.0190 deg; x from pitch at 0.3445 m would be 0.240 mm, y from roll 0.114 mm; measured wander std x 0.615, y 0.251 mm; corr(x, pitch) -0.245, corr(y, roll) +0.631
+  slope x on pitch -3.77 mm/deg = effective height 0.22 m, y on roll +8.34 mm/deg = 0.48 m
+  with pitch / roll removed (own slope): x wander std 0.615 -> 0.596 mm, y 0.251 -> 0.194 mm; x drift peak 1.62 -> 1.72 mm, y 0.62 -> 0.51 mm
+  corr(x, pitch) at lags -3..+3 s: largest -0.251 at +0.1 s (positive = pitch later than x)
+  corr(yaw wander, pitch wander) +0.189, corr(yaw wander, roll wander) +0.136
+  accelerometer x: raw std 0.0577 m/s^2, sample-to-sample noise 0.0533; white noise through the 0.5 s low-pass gives pitch std 0.0382 deg (raw low-passed pitch measured 0.0508 deg)
+  spectrum of the pitch: largest bin 0.351 Hz, below 0.1 Hz 23 %, 0.1-1 Hz 66 %, 1-5 Hz 12 %
+-- H1 / H2 evidence:
+  corr(x wander, fitness 1 s MA) -0.014, y +0.216; fitness mean 0.01952 std 0.000886
+  corr(x wander, inlier_ratio 1 s MA) -0.154, y -0.066; inlier_ratio mean 0.9958 std 0.00905
+  corr(x wander, num_inliers 1 s MA) -0.192, y -0.043; num_inliers mean 2.009e+04 std 189
+  corr(x wander, num_source 1 s MA) -0.214, y +0.134; num_source mean 2.017e+04 std 67.3
+  wheels: max |v| 10.05 mm/s, net from positions +0.44 mm
+  IMU acc x std 0.058 m/s^2; a 2 mm wander at 0.05 Hz needs only 0.197 mm/s^2, so the IMU cannot see or exclude it
+
+--- G1b: window 62.7 s, bin width 0.0159 Hz, Hann main lobe about +-0.032 Hz
+  lidar x    : top bins 0.05-0.5 Hz 0.128 Hz 0.672, 0.112 Hz 0.520, 0.223 Hz 0.259 mm; largest within 0.128 +- 0.032 Hz: 0.672 at 0.128 Hz; median of the band 0.1083
+  lidar y    : top bins 0.05-0.5 Hz 0.239 Hz 0.142, 0.367 Hz 0.126, 0.064 Hz 0.124 mm; largest within 0.128 +- 0.032 Hz: 0.083 at 0.112 Hz; median of the band 0.0749
+  wheel speed: top bins 0.05-0.5 Hz 0.128 Hz 0.599, 0.112 Hz 0.448, 0.223 Hz 0.323 mm/s; largest within 0.128 +- 0.032 Hz: 0.599 at 0.128 Hz; median of the band 0.1134
+  v_cmd      : top bins 0.05-0.5 Hz 0.127 Hz 1.552, 0.112 Hz 1.192, 0.223 Hz 0.706 mm/s; largest within 0.128 +- 0.032 Hz: 1.552 at 0.127 Hz; median of the band 0.3143
+  wheel events (|v| >= 1 mm/s, merged within 1 s): 19; intervals [s] [1.9, 1.8, 3.3, 5.4, 3.7, 3.3, 2.2, 2.4, 1.5, 2.3, 4.2, 5.2, 2.9, 4.3, 3.6, 2.2, 2.3, 4.1]
+  wheels still 83.4 %, exactly zero 46.6 %
