@@ -16,7 +16,7 @@ running on a fault like the real one.  Then, as the operator would:
             lateral: a y push (Gazebo wrench) to the side limit with the estimate valid -> fault_track keeps station keeping
               (steers back to y = 0) until the "key" stops the belt -> fault_stopped
 
-  python3 analysis/robot_bringup/validate_robot_launch.py --case dropout|limit|teleop [--belt 0.4] [--key-delay 1.0]
+  python3 analysis/robot_bringup/validate_robot_launch.py --case dropout|limit|teleop [--belt 0.4] [--key-delay 1.0] [--controller smc]
 Runs in the sim domain (sim_mode: ROS_DOMAIN_ID 42, localhost, no zenoh).  Writes a CSV of ground truth / commands per case.
 """
 import argparse
@@ -37,7 +37,7 @@ from std_msgs.msg import Bool, Float64, String
 from std_srvs.srv import SetBool
 
 from erdem_treadmill_msgs.msg import TreadmillEstimate, TreadmillState
-from erdem_treadmill_msgs.srv import SetSetpoint
+from erdem_treadmill_msgs.srv import SetController, SetSetpoint
 from erdem_treadmill_sim.ground_truth import GroundTruth
 from sim_constants import BELT_REACHED_TOL, G2_BELT
 
@@ -152,13 +152,14 @@ def main():
     ap.add_argument('--push', type=float, default=100.0, help='lateral: y force [N]')
     ap.add_argument('--push-time', type=float, default=0.6, help='lateral: push duration [s]')
     ap.add_argument('--belt', type=float, default=0.4)
+    ap.add_argument('--controller', default='pid', help='controller plugin selected (~/set_controller) before engaging')
     ap.add_argument('--g2-belt', type=float, default=G2_BELT, help='G2 belt speed; the sim rejects anything below speed.min_kmh of treadmill.yaml')
     ap.add_argument('--key-delay', type=float, default=1.0, help='s from the fault alarm to the belt stop command')
     a = ap.parse_args()
     if os.environ.get('RMW_IMPLEMENTATION') == 'rmw_zenoh_cpp' or os.environ.get('ROS_DOMAIN_ID') != '42':
         sys.exit('run in sim_mode (ROS_DOMAIN_ID 42, no zenoh): never against the robot')
     os.makedirs(OUT, exist_ok=True)
-    tag = f'{a.case}_{a.belt:.3f}_{time.strftime("%H%M%S")}'
+    tag = f'{a.case}_{a.belt:.3f}_{a.controller}_{time.strftime("%H%M%S")}'
     sim = start(['ros2', 'launch', 'erdem_treadmill_sim', 'sim.launch.py', 'gui:=false', 'rviz:=false', 'estimator:=true',
                  'x:=0.03'], os.path.join(OUT, f'{tag}_sim.log'))
     ctl = None
@@ -182,6 +183,9 @@ def main():
         ok &= check(pr.mode.startswith('disengaged'), f'controller starts disengaged ({pr.mode!r})')
         ok &= check(pr.sup == 'monitor', f'supervisor monitors while disengaged ({pr.sup!r})')
         ok &= check(pr.n_cmd == 0, f'no supervisor output while disengaged ({pr.n_cmd} msgs on /{NS}/cmd_vel)')
+        if a.controller != 'pid':
+            r = pr.call(pr.n.create_client(SetController, '/controller_node/set_controller'), SetController.Request(name=a.controller))
+            ok &= check(r.success, f'controller {a.controller}: {r.message}')
         # G1: engage with the belt at 0
         r = pr.call(pr.engage, SetBool.Request(data=True))
         ok &= check(r.success, f'engage: {r.message}')

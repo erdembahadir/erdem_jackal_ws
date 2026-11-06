@@ -7,4 +7,8 @@
          base_class_type="erdem_treadmill_control::ControllerBase">
     <description>v = estimated belt speed, w = 0, no feedback (conveyor-tracking baseline).</description>
   </class>
+  <class name="erdem_treadmill_control::SmcController" type="erdem_treadmill_control::SmcController"
+         base_class_type="erdem_treadmill_control::ControllerBase">
+    <description>Sliding mode: integral surface on x with belt-speed feed-forward, lateral/heading surface with the PID's gain schedule; boundary layer (treadmill_matlab design/smc).</description>
+  </class>
 </library>

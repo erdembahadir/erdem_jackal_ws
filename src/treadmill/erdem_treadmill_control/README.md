@@ -12,10 +12,15 @@ which also checks this package).
 ```
 
 * `controller_node` (50 Hz): `ControllerBase::compute(ControlInput, dt) -> ControlOutput` (v, w + debug terms).
-  Plugins `pid` and `ff_only` (`src/controllers.cpp`). Select with the parameter `controller`, or the service
-  `~/set_controller` (integrators are reset on a change). Gains are dynamic parameters read every cycle
-  (`ros2 param set /controller_node pid.kp_x 2.0`). Setpoint (x, y, yaw) = (0, 0, 0) in the treadmill frame,
-  `~/set_setpoint`. `~/reset` clears the integrators. Debug topic `/treadmill/control_debug`: errors, v_b_hat, FF/P/I
+  Plugins: parameter `plugins` (default `[pid, ff_only, smc]`), each name with its class in `<name>.plugin`. The three
+  built-in names have a default class (`pid`, `ff_only`: `src/controllers.cpp`; `smc`: `src/smc_controller.cpp`). Any
+  other name needs `<name>.plugin`, so a new controller needs no edit of the node. Select with the parameter
+  `controller`, or the service `~/set_controller` (the incoming controller is reset). Gains are dynamic parameters read
+  every cycle (`ros2 param set /controller_node pid.kp_x 2.0`). Setpoint (x, y, yaw) in the treadmill frame,
+  `~/set_setpoint`.
+  **Controllers are reset (integrators cleared) on:** engage, `~/reset`, a controller change, a backward clock jump.
+  They are **not** reset on `~/set_setpoint`: a setpoint step keeps the integral state, which holds the steady residual
+  (wheel scale, belt-speed bias). Until 6 Nov 2026 `~/set_setpoint` reset every plugin. Debug topic `/treadmill/control_debug`: errors, v_b_hat, FF/P/I
   terms, saturation flags, active controller, mode (`run` | `low_speed` | `ff` | `invalid`).
   Without a fresh valid estimate (older than 0.2 s) it publishes nothing and the supervisor's watchdog takes over.
 * `safety_supervisor` (50 Hz): sits between controller and robot. Limits v in [-0.2, 1.2] m/s, |w| <= 1 rad/s,
@@ -56,6 +61,26 @@ moving toward -x at speed v_b >= 0, v the wheel speed along the heading, w the y
 v = v_b_hat, w = 0 (an ablation of the PID+FF controller, not Unhelkar's method, which adds position feedback): the wheels cancel the estimated belt speed, no feedback. With v = v_b and yaw = 0 the model gives
 x' = 0, y' = 0, so any error in v_b_hat, any wheel scale error or any disturbance integrates: x(t) = integral of
 (v_b_hat - v_b) dt (a speed error of 5 mm/s is 5 cm in 10 s), and yaw and y are never corrected.
+
+### SMC (sliding mode)
+Design, parameter choice and the comparison with the PID: treadmill_matlab `design/smc/smc_design.md`. The law is in
+`include/erdem_treadmill_control/smc_law.hpp` (ROS-free); it is a port of the Simulink block `sk_smc_controller.m`, and
+`test/test_smc_law.cpp` checks the port within 1e-9 against vectors generated from that block (`test/data/`).
+
+    s_x = ex + lam_x sig, sig' = ex           u_x = -lam_x ex - q_x s_x - k_x sat(s_x / phi_x)    v = (v_b_ff + u_x) / cos(yaw)
+    s_l = eyaw + (lam_y / v_s) ey             w   = -(lam_y / v_s) v_b_ff sin(yaw) - q_w s_l - k_w sat(s_l / phi_w)
+
+After a reset, the integral starts on the surface (`sig = -ex / lam_x`). The integral is frozen while the supervisor
+holds and while v saturates. The feed-forward low-pass, low-speed mode, hysteresis and re-entry rates are the PID's:
+they are declared under `smc.*` with the same values (`test/test_smc_config.py` checks both configs).
+
+`control_debug` slots for the SMC:
+- `p_x`: the linear part of u_x;
+- `i_x`: the switching part of u_x;
+- `d_x`: the surface s_x;
+- `p_yaw`: w_eq - q_w s_l;
+- `p_y`: the switching part of w;
+- `i_y`: the surface s_l.
 
 ### PID
 **Longitudinal.** Choose the virtual input u_x = x' and invert the model: v = (v_b_hat + u_x) / cos(yaw). Then

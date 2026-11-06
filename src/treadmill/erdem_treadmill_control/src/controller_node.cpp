@@ -1,7 +1,11 @@
 // Station-keeping controller node: estimate -> (v, w) through a pluginlib controller, 50 Hz.
 // Output goes to the safety supervisor (/treadmill/cmd_vel_raw), not to the robot.
 #include <chrono>
+#include <map>
 #include <memory>
+#include <stdexcept>
+#include <string>
+#include <vector>
 
 #include <cmath>
 #include <geometry_msgs/msg/twist_stamped.hpp>
@@ -65,12 +69,29 @@ public:
     // going true while engaged: integrators frozen, command zero, bumpless restart on the release
     const auto estop_topic = declare_parameter<std::string>("platform_estop_topic", "");
 
-    plugins_["pid"] = "erdem_treadmill_control::PidController";
-    plugins_["ff_only"] = "erdem_treadmill_control::FeedforwardController";
-    for (const auto & kv : plugins_) {
-      auto c = loader_.createSharedInstance(kv.second);
-      c->configure(this, kv.first);
-      controllers_[kv.first] = c;
+    // controllers to load: parameter `plugins` (names), each with its class in `<name>.plugin`.  The built-in names have a
+    // default class, so a config that only lists names keeps working; any other name needs `<name>.plugin`.
+    const std::map<std::string, std::string> builtin = {
+      {"pid", "erdem_treadmill_control::PidController"},
+      {"ff_only", "erdem_treadmill_control::FeedforwardController"},
+      {"smc", "erdem_treadmill_control::SmcController"}};
+    const auto names = declare_parameter<std::vector<std::string>>(
+      "plugins", std::vector<std::string>{"pid", "ff_only", "smc"});
+    for (const auto & name : names) {
+      if (plugins_.count(name)) throw std::invalid_argument("controller plugin '" + name + "' listed twice");
+      const auto it = builtin.find(name);
+      const auto cls = declare_parameter<std::string>(name + ".plugin", it == builtin.end() ? "" : it->second);
+      if (cls.empty()) {
+        throw std::invalid_argument("controller plugin '" + name + "' has no class: set " + name + ".plugin");
+      }
+      plugins_[name] = cls;
+      auto c = loader_.createSharedInstance(cls);
+      c->configure(this, name);
+      controllers_[name] = c;
+      RCLCPP_INFO(get_logger(), "controller plugin '%s' = %s", name.c_str(), cls.c_str());
+    }
+    if (!controllers_.count(initial)) {
+      throw std::invalid_argument("controller '" + initial + "' is not in the plugins list");
     }
     subscribe(estimate_topic);
     sub_status_ = create_subscription<std_msgs::msg::String>(
@@ -155,8 +176,10 @@ public:
         const std::shared_ptr<msgs::srv::SetSetpoint::Request> req,
         std::shared_ptr<msgs::srv::SetSetpoint::Response> res) {
         std::lock_guard<std::mutex> l(mtx_);
+        // a setpoint change is a reference step: the integrators keep their state (they hold the steady residual,
+        // e.g. wheel scale and belt-speed bias); controllers are reset only on engage, ~/reset, a controller change
+        // and a backward clock jump
         sp_x_ = req->x; sp_y_ = req->y; sp_yaw_ = req->yaw;
-        for (auto & kv : controllers_) kv.second->reset();
         res->success = true;
         res->message = "setpoint updated";
       });

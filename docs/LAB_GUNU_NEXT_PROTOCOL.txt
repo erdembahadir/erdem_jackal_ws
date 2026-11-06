@@ -1,0 +1,189 @@
+LAB OTURUMU: KONTROLCÜ KARŞILAŞTIRMA PROTOKOLÜ, PID VE SMC (tarih: ____)
+=========================================================================
+İngilizce asıl: docs/LAB_NEXT_PROTOCOL.md (adımlar ve komutlar aynı). Protokol: treadmill_matlab docs/comparison_protocol.md.
+Simulink ve Gazebo beklentileri: analysis/comparison_gz/results/.
+
+KAPSAM, bu sırayla: a) robot, batarya; b) P1 eşitleme ve derleme; c) bağlanma (engage) duman testi, önce PID sonra SMC;
+d) 1.0 km/h'de protokol: 3 tekrar PID, 3 tekrar SMC, sırayla karışık; e) zaman kalırsa 1.5 km/h'de aynısı;
+f) her koşudan sonra protokol metrikleriyle hızlı bakış.
+Açık bir nedeni olmayan ilk iptalde gün biter. Bir SMC koşusunda gözle görülen salınım veya titreşim (tekerlek vızıltısı, robotun
+sarsılması) olursa koşu iptal edilir (ÖNCE ANAHTAR) ve bugün başka SMC koşusu yapılmaz; PID koşuları sürebilir.
+
+KOŞU SIRASINDA ROBOTA, BANDA VE KOŞU BANDI KONSOLUNA KİMSE DOKUNMAZ (STOP'ta ANAHTAR hariç). Ayar noktası adımlarını betik
+kendisi uygular. Kimse robotu düzeltmez.
+
+KURALLAR. docs/LAB_DAY.md robot kuralları: robotta yalnızca ~/erdem_jackal_ws, ~/erdem_jackal_data, ~/CHANGES_BY_ERDEM.md
+değişir; apt / pip yok; /etc/clearpath, robot.yaml, ~/colcon_ws, ~/jackal_*, ~/maps, ~/bags'e dokunulmaz; her değişiklik
+~/CHANGES_BY_ERDEM.md'ye yazılır. Robotun her hareketini operatör elle başlatır. Bantta asla kimse olmaz.
+Bant verisi kuralı: robottaki kestirici / kontrolcü /treadmill/state'i okumaz.
+
+GÖREVLER (her an, docs/BRINGUP.md)
+  ANAHTAR: bir kişi koşu bandının güvenlik anahtarında, eli anahtarda, gözü robotta, başka iş yapmaz; robot e-stop'u onun erişiminde.
+  PC: bir kişi PC başında (konsol, kayıt, protokol penceresi), Jackal joystick'i elinin altında.
+  Bant dönen her koşuda robottan tutamağa gevşek bir bağlama ipi takılı.
+
+DURDURMA SIRASI (bant dönen her koşu)
+  PLANLI BİTİŞ: protokol penceresi bip sesi verir ve "PRESS CONSOLE STOP NOW" yazar -> ANAHTAR koşu bandı konsolunda STOP
+  (hız azaltma ASLA) -> robot bağlı kalır, bandın yavaşlamasını izler -> bant durdu -> PC "d" -> protokol penceresi kendiliğinden
+  biter -> rec penceresinde Ctrl-C -> robot e-stop AÇIK -> güvenlik anahtarı çıkar.
+  İPTAL: ÖNCE ANAHTAR. ANAHTAR güvenlik anahtarını çeker -> robot bağlı kalır, yavaşlamayı izler -> bant durdu -> PC "d" ->
+  robot e-stop AÇIK. BANT DÖNERKEN ASLA ROBOT E-STOP'U VE ASLA "d" (tekerlekler durur, bant robotu arkadan düşürür).
+  Joystick yalnızca robot bir kenara gidiyorsa. İPTALDE PROTOKOL PENCERESİNE Ctrl-C YAPMAYIN: bağlantının kesildiğini veya bir
+  denetleyici arızasını görünce nominal ayar noktasını kendisi geri yükler (arıza evresi güvenli merkeze, nominal noktaya yönelir).
+
+İPTAL KURALLARI (aynen, docs/BRINGUP.md 28 Ekim hâli, commit 29b1c35; Türkçesi BRINGUP_TR.txt ile aynı)
+  İPTAL (her kapıda, hemen): |x hatası| > 10 cm, |y hatası| > 5 cm, gözle görülen salınım, kestirim arızası
+  (konsolda "est INVALID") veya konsolda "!!! PULL THE SAFETY KEY !!!" alarmı.
+  İptal eylemi: ÖNCE ANAHTAR güvenlik anahtarını çeker. Bant dönerken PC "d" tuşuna BASMAZ (robot durur, bant onu
+  sondan düşürür). Kestirim geçerliyse kontrolcü bandın yavaşlamasını izler. Bant durunca PC "d" tuşuna basar.
+  Joystick yalnızca robot bir kenara gidiyorsa.
+  y notu: bant 0.50 m, robot 0.43 m, yani HER YANDA 3.5 cm boşluk. Denetleyici |y| ~ 3.0 cm'de arıza verir, 2.0 cm'de uyarır;
+  5 cm iptali bantta hiç gelmez. Pratikte |y| > 2 cm (denetleyici uyarısı) İPTAL sayılır.
+  28 Ekim'den beri eklenen (aynı eylem, ÖNCE ANAHTAR): konsolda sarı "COMMAND BUT NO WHEEL MOTION" = iptal.
+
+  KONSOLDAKİ x / y, ADIMLANAN AYAR NOKTASINDAN DEĞİL NOMİNAL x0'DAN ÖLÇÜLÜR. Protokol sırasında beklenen:
+    x: 20 s boyunca (t0 + 30 s'den itibaren) yaklaşık +50 mm, aşmayla yaklaşık +60 mm'ye kadar (10 cm iptal sınırından uzak);
+    y: 20 s boyunca (t0 + 70 s'den itibaren) yaklaşık +10 mm, aşmayla yaklaşık +12 mm'ye kadar.
+  y adımı sırasında 2 cm y iptaline yaklaşık 8 mm pay kalır; 2 Kasım'daki yanal sıçramalar +10 ile +12 mm idi.
+  |y| > 2 cm'ye ulaşan koşu iptal edilir ve tekrarlanır, sayılmaz.
+
+BANT SINIRLARI: yalnızca hız artırma; robot banttayken ASLA hız azaltma; konsolda asla 1.8 km/h üstü.
+
+a) ROBOTU BUL, BATARYA (~5 dk)
+  6 Kasım'daki gibi (docs/LAB_20261106.md a): ROBOT_IP'yi bul, ssh robot@$ROBOT_IP, tmux new -s erdem. Robotta HER pencerede:
+
+    source /etc/clearpath/setup.bash && source ~/erdem_jackal_ws/install/setup.bash && export ROS_LOG_DIR=~/erdem_jackal_data/ros_log
+
+  Batarya >= %50 (ros2 topic echo --once /j100_0948/platform/bms/state | grep -E "percentage|voltage"), df -h ~ >= 15 GB.
+  HER PROTOKOL KOŞUSUNDAN ÖNCE BATARYA GERİLİMİNİ NOT EDİN (koşu tablosuna girer, protokol bölüm 2).
+  PC terminalleri (zenoh istemcisi): 6 Kasım'daki gibi.
+
+b) P1 EŞİTLEME VE DERLEME (~15 dk)
+  Kaynak = ROS dalı comparison-smc-20261106. Master'a göre değişenler:
+    erdem_treadmill_control: eklenti listesi parametresi, ~/set_setpoint artık integratörleri sıfırlamıyor, SMC eklentisi, testler;
+    erdem_treadmill_msgs: SetController.srv'de bir yorum;
+    erdem_treadmill_tools: protocol_steps, protocol_metrics; run_recorder artık /treadmill/protocol_event'i de kaydediyor;
+    belgeler ve analiz.
+  Eşitlemeden önce P0 bu dalda PC'de geçmiş olmalı (sondaki "PC sonuçları" bölümü).
+
+  PC (önce deneme, listeyi okuyun, sonra -n olmadan tekrarlayın; asla --delete):
+
+    cd ~/erdem_jackal_ws && git switch comparison-smc-20261106 && git diff --stat master -- src | tail -1
+    rsync -avn --exclude=build/ --exclude=install/ --exclude=log/ --exclude=src/third_party/ --exclude=.venv_ftms/ --exclude=.git/ \
+          --exclude=__pycache__/ --exclude=analysis/baseline_v1/par_n3/ --exclude=analysis/baseline_v1/par_n4/ ./ robot@$ROBOT_IP:erdem_jackal_ws/
+
+  Robot, "build" penceresi (ön kontrol 6 Kasım'daki gibi):
+
+    cd ~/erdem_jackal_ws
+    nice -n 19 colcon build --packages-up-to erdem_treadmill_control erdem_treadmill_estimator erdem_treadmill_tools --parallel-workers 2
+    source install/setup.bash
+    echo "$(date): P1 synced (comparison-smc-20261106) + built control/estimator/tools/msgs" >> ~/CHANGES_BY_ERDEM.md
+    ros2 pkg executables erdem_treadmill_tools | grep -E 'protocol_steps|protocol_metrics|station_keeping_console|run_recorder'   # 4 satır
+    grep -c SmcController src/treadmill/erdem_treadmill_control/plugins.xml                                                       # 1
+
+  GEÇER: derleme hatasız, kontroller beklendiği gibi. Değilse: dur, PC'de karar ver. Bu geçmeden hiçbir şey hareket etmez.
+
+  YIĞINI BAŞLATMA
+  Robot bantta x0 bandında (orta çizgi, yüzü konsola), bant duruyor, güvenlik anahtarı çıkık, e-stop AÇIK.
+  est ve ctl pencereleri, PC'deki FTMS terminali, BANT KORUMASI ve konsol: hepsi 6 Kasım'daki gibi (docs/LAB_20261106.md b).
+  Sonra robot "chk":
+
+    ros2 param get /controller_node plugins                 # beklenen: ['pid', 'ff_only', 'smc']
+    ros2 param get /controller_node smc.v_min_sched         # beklenen: 0.15 (pid.v_min_sched ile aynı)
+    ros2 param get /controller_node smc.ff_filter_tau       # beklenen: 0.3
+    ros2 param get /controller_node limits.v_max            # beklenen: 0.7
+
+  PC konsolunda "r", "est OK" görünene kadar bekleyin.
+
+  KONTROLCÜ SEÇİMİ (robot "chk", yalnızca BAĞLI DEĞİLKEN):
+
+    ros2 service call /controller_node/set_controller erdem_treadmill_msgs/srv/SetController "{name: smc}"     # veya pid
+    ros2 topic echo --once /treadmill/control_debug --field controller                                       # beklenen: smc (veya pid)
+
+c) BAĞLANMA DUMAN TESTİ, ÖNCE PID SONRA SMC (bant duruyor, ~6 dk)
+  Güvenlik anahtarı çıkık, bant duruyor, "est OK", kimse dokunmuyor.
+  1. Robot e-stop'unu bırakın. Robot "chk": ros2 topic echo --once /j100_0948/platform/emergency_stop -> data: false;
+     konsolda "ROBOT E-STOP" kaybolana kadar ~2 s bekleyin.
+  2. Kontrolcü pid (yukarıdaki gibi). Robot "rec": ros2 run erdem_treadmill_tools run_recorder --ros-args -p label:=smoke_pid
+  3. PC konsolu: "e". GEÇER: ENGAGED, sup normal, est OK, robot yerinde kalır (|x|, |y| < 1 cm), "engage refused" yok.
+     20 s bekleyin, sonra "d", sonra rec penceresinde Ctrl-C.
+  4. Kontrolcü smc, etiket smoke_smc, aynı 20 s. SMC İÇİN EK GEÇİŞ KOŞULU: duyulur veya görülür tekerlek titreşimi yok.
+  5. Tekrar pid'e dönün.
+  6. KALIR ("engage refused: ..." veya titreşim): tam metni not edin; o kontrolcüyle bugün protokol koşusu yok.
+
+d) 1.0 km/h'DE PROTOKOL: PID r1, SMC r1, PID r2, SMC r2, PID r3, SMC r3 (koşu başına ~7 dk)
+  Her koşudan önce:
+    c) geçti;
+    robot x0'da (bir koşudan sonra nominal ayar noktasında durur; yeniden yerleştirme yalnızca e-stop AÇIKKEN);
+    kontrolcü seçildi ve kontrol edildi (yukarıdaki gibi), "est OK";
+    bağlama ipi takılı;
+    GÜVENLİK ANAHTARI TAKILI, klipsi ANAHTAR'da;
+    e-stop bırakıldı ve "ROBOT E-STOP" kayboldu;
+    FTMS terminali çalışıyor;
+    batarya gerilimi not edildi.
+  Etiketler: proto_<kontrolcü>_10_r<n>, örn. proto_pid_10_r1, proto_smc_10_r1.
+
+  1. Robot "rec": ros2 run erdem_treadmill_tools run_recorder --ros-args -p label:=proto_pid_10_r1
+  2. Robot "proto" penceresi:
+
+       ros2 run erdem_treadmill_tools protocol_steps --controller pid --belt-kmh 1.0 --repeat 1
+
+     Nominal ayar noktasını ve "waiting for the controller to be ENGAGED" yazar.
+  3. PC konsolu "e". ENGAGED, sup normal, est OK. Protokol penceresinde "engaged" görünür.
+  4. ANAHTAR: protokol penceresi "START THE BELT ... 1.0 km/h" yazınca koşu bandı konsolunda START, YALNIZCA HIZ ARTIRARAK
+     1.0 km/h'ye. Bant hızı kestirimi 0.05 m/s'yi geçince pencere "t0" yazar.
+  5. Kimse hiçbir şeye dokunmaz. Pencere her adımı duyurur:
+       t0 + 30 s'de x +50 mm, t0 + 50 s'de geri;
+       t0 + 70 s'de y +10 mm, t0 + 90 s'de geri.
+  6. t0 + 110 s'de (bant başladıktan ~2 dk sonra) pencere bip sesi verir: "PRESS CONSOLE STOP NOW" -> ANAHTAR: konsolda STOP.
+     Robot bağlı kalır, bandın yavaşlamasını izler.
+  7. Bant durdu -> PC "d" -> pencere "protocol done" yazar (STOP'tan 15 s sonra biter) -> rec penceresinde Ctrl-C ->
+     koşular arasında e-stop AÇIK.
+
+  Kontrolcü STOP'tan önce bağlantıyı keserse veya denetleyici estop / arıza durumuna girerse pencere "ABORTED: ..." ile çıkar.
+  O koşu sayılmaz: nedeni not edin ve neden anlaşıldıktan sonra tekrarlayın.
+
+e) 1.5 km/h'DE PROTOKOL (yalnızca 1.0 km/h'deki altı koşunun hepsi sayıldıysa ve zaman varsa)
+  Aynı sıra ve adımlar: --belt-kmh 1.5, konsol 1.5 km/h, etiketler proto_<kontrolcü>_15_r<n>.
+
+f) HER KOŞUDAN SONRA HIZLI BAKIŞ (robot, "chk" penceresi, ~15 s)
+
+    B=~/erdem_jackal_data/bags/run_<saat>_<etiket>                   # kaydedicinin yazdığı yol
+    nice -n 19 ros2 run erdem_treadmill_tools protocol_metrics $B | tee $B.protocol_metrics.txt
+    nice -n 19 python3 ~/erdem_jackal_ws/analysis/robot_bringup/quicklook.py $B | tee $B.quicklook.txt
+
+  protocol_metrics protokol tablosunu yazar: Simulink ve Gazebo ile aynı kod ($B.protocol_metrics.json da yazar). İptal edilmiş
+  veya adım olayları eksik bir koşuyu reddeder.
+  Sonraki koşudan önce kontrol edin:
+    metadata.yaml var;
+    sayımlarda /treadmill/protocol_event var (~12 mesaj);
+    "supervisor events 0";
+    "robot e-stop true ... while engaged 0".
+
+  Simulink'te (robot modeli, 1.0 km/h) ve Gazebo'da görülen aralıklar, yalnızca yön bulmak için (2 Kasım'da robotun bant başlangıcı
+  tepesi modelinkinden büyüktü):
+                                     PID                                       SMC
+    Bant başlangıcı x tepesi [mm]    -56 (model), en yavaş sysid uyumunda -72  -45, -58
+    x adımı aşması [%]               22                                        15
+    y adımı aşması [%]               12                                        10
+  Bu aralıkların çok dışındaki bir koşu tek başına iptal nedeni değildir; koşunun yanına not edin.
+
+GÜNÜN SONU
+  6 Kasım'daki gibi: her yerde Ctrl-C (FTMS terminali de), tmux kill-session -t erdem, robot şarja, güvenlik anahtarı çıkık.
+  Robotta sağlama toplamları, sonra kayıtları VE PROTOKOL OLAY KAYITLARINI PC'ye kopyalayın:
+
+    cd ~/erdem_jackal_data/bags && find . -type f -newermt <tarih> -print0 | sort -z | xargs -0 sha256sum > ~/erdem_jackal_data/robot_sha256_<tarih>.txt   # robot
+    rsync -avP robot@$ROBOT_IP:erdem_jackal_data/bags/ ~/erdem_jackal_data/bags/                                                                    # PC
+    rsync -avP robot@$ROBOT_IP:erdem_jackal_data/protocol/ ~/erdem_jackal_data/protocol_robot/                                                      # PC
+    rsync -av robot@$ROBOT_IP:erdem_jackal_data/robot_sha256_<tarih>.txt ~/erdem_jackal_data/                                                       # PC
+
+BU OTURUMDAN ÖNCEKİ PC SONUÇLARI (6 Kasım, yalnızca simülasyon)
+  colcon test erdem_treadmill_control: hepsi geçti. Buna SMC portunun MATLAB bloğuyla karşılaştırması (1e-9), ayar noktası /
+  eklenti düğüm testleri ve ortak yapılandırma kontrolü dahil.
+  Gazebo protokolü, 1.0 km/h, PID ve SMC, her biri 3 tekrar: analysis/comparison_gz/results/gz_vs_simulink.md.
+  P0 (validate_robot_launch.py) bu dalda, analysis/comparison_gz/results/p0_validation.md:
+    BRINGUP kapısı olan "dropout" durumu: PID ve SMC için TÜMÜ GEÇTİ;
+    "limit" durumu her iki kontrolcüde ve master kodunda aynı şekilde bir kontrolden kalır: ayar noktası kaput çizgisine 4 mm;
+    "teleop" durumu aynı kontrolden yalnızca SMC'de kalır.
+  Bu kalışların hiçbiri protokolün ayar noktalarıyla (x <= 0.08 m) ilgili değildir; ama BUGÜN x = 0.08 m'nin ötesinde veya
+  |y| > 0.01 m bir ayar noktası ASLA girilmez.
