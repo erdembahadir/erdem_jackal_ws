@@ -18,6 +18,7 @@ from erdem_treadmill_tools.bag_recorder import BagRecorder
 TREADMILL_TOPICS = ['/treadmill/estimate', '/treadmill/lidar_pose', '/treadmill/lidar_rejects', '/treadmill/control_debug',
                     '/treadmill/cmd_vel_raw', '/treadmill/controller/status', '/treadmill/supervisor_status',
                     '/treadmill/supervisor_event', '/treadmill/estop_request',
+                    '/treadmill/protocol_event',    # comparison protocol: setpoint steps and STOP (protocol_steps)
                     '/treadmill/state']        # FTMS logger (operator side): evaluation ground truth only
 ROBOT_TOPICS = ['cmd_vel',                     # supervisor output = twist_mux 'external' input
                 'platform/cmd_vel',            # twist_mux output to the platform

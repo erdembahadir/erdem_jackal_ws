@@ -1,4 +1,4 @@
-string name                     # "pid" or "ff_only"
+string name                     # a name from the controller_node parameter plugins (default pid, ff_only, smc)
 ---
 bool success
 string message

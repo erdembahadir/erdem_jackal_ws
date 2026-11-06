@@ -29,6 +29,8 @@ setup(
             'run_recorder = erdem_treadmill_tools.run_recorder:main',
             'latency_monitor = erdem_treadmill_tools.latency_monitor:main',
             'viz_relay = erdem_treadmill_tools.viz_relay:main',
+            'protocol_steps = erdem_treadmill_tools.protocol_steps:main',
+            'protocol_metrics = erdem_treadmill_tools.protocol_metrics:main',
         ],
     },
 )

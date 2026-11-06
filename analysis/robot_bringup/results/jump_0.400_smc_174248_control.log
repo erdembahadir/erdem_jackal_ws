@@ -1,0 +1,27 @@
+[INFO] [launch]: All log files can be found below /home/erdem/.ros/log/2026-11-06-17-43-08-676062-erdem-73746
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [controller_node-1]: process started with pid [73750]
+[INFO] [safety_supervisor-2]: process started with pid [73751]
+[controller_node-1] [INFO] [1793976188.852793335] [controller_node]: controller plugin 'pid' = erdem_treadmill_control::PidController
+[controller_node-1] [INFO] [1793976188.853039060] [controller_node]: controller plugin 'ff_only' = erdem_treadmill_control::FeedforwardController
+[controller_node-1] [INFO] [1793976188.853206297] [controller_node]: controller plugin 'smc' = erdem_treadmill_control::SmcController
+[controller_node-1] [INFO] [1793976188.863941274] [controller_node]: controller_node: pid, input /treadmill/estimate, setpoint (0.030, 0.000, 0.000)
+[safety_supervisor-2] [WARN] [1793976188.930999710] [safety_supervisor]: clock jumped forward by 11.214 s: held data is stale
+[controller_node-1] [WARN] [1793976192.520717764] [controller_node]: clock jumped forward by 13.602 s: treated as an estimate outage
+[controller_node-1] [INFO] [1793976194.380297650] [controller_node]: engaged
+[safety_supervisor-2] [INFO] [1793976194.420708291] [safety_supervisor]: supervisor active
+[controller_node-1] [INFO] [1793976250.169187106] [controller_node]: estimate jump 29.9 mm / 0.00 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1793976256.178518606] [controller_node]: estimate jump 30.1 mm / 0.00 deg: rate-limiting feedback for 0.5 s
+[safety_supervisor-2] [WARN] [1793976262.719582644] [safety_supervisor]: HOLD [watchdog]: holding v = 0.402 m/s, w = 0 for up to 0.50 s
+[safety_supervisor-2] [ERROR] [1793976263.486423976] [safety_supervisor]: ESTOP requested [hold_timeout_watchdog]: no valid estimate / command for more than hold_time -> FAULT TRACK (station keeping continues until the belt stops): PULL THE SAFETY KEY
+[safety_supervisor-2] [ERROR] [1793976263.486589787] [safety_supervisor]: fault_track [hold_timeout_watchdog] 0.52 s after the fault: v 0.400 m/s
+[safety_supervisor-2] [ERROR] [1793976269.627981261] [safety_supervisor]: fault_stopped [hold_timeout_watchdog] 4.64 s after the fault: v 0.000 m/s
+[WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+[INFO] [safety_supervisor-2]: sending signal 'SIGINT' to process[safety_supervisor-2]
+[INFO] [controller_node-1]: sending signal 'SIGINT' to process[controller_node-1]
+[safety_supervisor-2] [INFO] [1793976271.846674935] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[controller_node-1] [INFO] [1793976271.846677727] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[safety_supervisor-2] [INFO] [1793976271.850516439] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[controller_node-1] [INFO] [1793976271.850932142] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[INFO] [controller_node-1]: process has finished cleanly [pid 73750]
+[INFO] [safety_supervisor-2]: process has finished cleanly [pid 73751]

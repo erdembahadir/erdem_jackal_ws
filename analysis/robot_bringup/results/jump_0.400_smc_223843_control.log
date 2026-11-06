@@ -1,0 +1,28 @@
+[INFO] [launch]: All log files can be found below /home/erdem/.ros/log/2026-11-06-22-39-06-437196-erdem-101668
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [controller_node-1]: process started with pid [101671]
+[INFO] [safety_supervisor-2]: process started with pid [101672]
+[controller_node-1] [INFO] [1793993946.651447091] [controller_node]: controller plugin 'pid' = erdem_treadmill_control::PidController
+[controller_node-1] [INFO] [1793993946.651588993] [controller_node]: controller plugin 'ff_only' = erdem_treadmill_control::FeedforwardController
+[controller_node-1] [INFO] [1793993946.651784859] [controller_node]: controller plugin 'smc' = erdem_treadmill_control::SmcController
+[controller_node-1] [INFO] [1793993946.663761912] [controller_node]: controller_node: pid, input /treadmill/estimate, setpoint (0.030, 0.000, 0.000)
+[controller_node-1] [WARN] [1793993947.685546567] [controller_node]: clock jumped forward by 11.982 s: treated as an estimate outage
+[safety_supervisor-2] [WARN] [1793993947.685804173] [safety_supervisor]: clock jumped forward by 11.982 s: held data is stale
+[controller_node-1] [INFO] [1793993950.456165730] [controller_node]: engaged
+[safety_supervisor-2] [INFO] [1793993950.493800101] [safety_supervisor]: supervisor active
+[safety_supervisor-2] [WARN] [1793993963.424313336] [safety_supervisor]: margin to the rear belt end 0.099 m below warning level
+[safety_supervisor-2] [ERROR] [1793993963.683284601] [safety_supervisor]: ESTOP requested [longitudinal_limit]: margin to the rear belt end 0.044711 m (x -0.401235, y 0.000908, yaw 0.000251) -> FAULT TRACK (station keeping continues until the belt stops): PULL THE SAFETY KEY
+[safety_supervisor-2] [ERROR] [1793993963.683397791] [safety_supervisor]: fault_track [longitudinal_limit] 0.00 s after the fault: v 0.700 m/s
+[controller_node-1] [INFO] [1793993964.771170543] [controller_node]: estimate jump 20.9 mm / 0.00 deg: rate-limiting feedback for 0.5 s
+[safety_supervisor-2] [ERROR] [1793993965.303133198] [safety_supervisor]: fault_walk [longitudinal_limit] 0.00 s after the fault: v 0.683 m/s
+[safety_supervisor-2] [ERROR] [1793993967.779229869] [safety_supervisor]: fault_ramp [longitudinal_limit] 1.50 s after the fault: v 0.368 m/s
+[safety_supervisor-2] [ERROR] [1793993968.934482930] [safety_supervisor]: fault_stopped [longitudinal_limit] 2.26 s after the fault: v 0.000 m/s
+[WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+[INFO] [safety_supervisor-2]: sending signal 'SIGINT' to process[safety_supervisor-2]
+[INFO] [controller_node-1]: sending signal 'SIGINT' to process[controller_node-1]
+[controller_node-1] [INFO] [1793994024.170012897] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[safety_supervisor-2] [INFO] [1793994024.170009859] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[safety_supervisor-2] [INFO] [1793994024.173641174] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[controller_node-1] [INFO] [1793994024.174128072] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[INFO] [safety_supervisor-2]: process has finished cleanly [pid 101672]
+[INFO] [controller_node-1]: process has finished cleanly [pid 101671]

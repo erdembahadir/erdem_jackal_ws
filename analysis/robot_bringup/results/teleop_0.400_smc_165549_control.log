@@ -1,0 +1,28 @@
+[INFO] [launch]: All log files can be found below /home/erdem/.ros/log/2026-11-06-16-56-10-280491-erdem-53676
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [controller_node-1]: process started with pid [53679]
+[INFO] [safety_supervisor-2]: process started with pid [53680]
+[controller_node-1] [INFO] [1793973370.399049892] [controller_node]: controller plugin 'pid' = erdem_treadmill_control::PidController
+[controller_node-1] [INFO] [1793973370.399196657] [controller_node]: controller plugin 'ff_only' = erdem_treadmill_control::FeedforwardController
+[controller_node-1] [INFO] [1793973370.399476238] [controller_node]: controller plugin 'smc' = erdem_treadmill_control::SmcController
+[controller_node-1] [INFO] [1793973370.415699181] [controller_node]: controller_node: pid, input /treadmill/estimate, setpoint (0.030, 0.000, 0.000)
+[controller_node-1] [WARN] [1793973371.411230374] [controller_node]: clock jumped forward by 12.002 s: treated as an estimate outage
+[safety_supervisor-2] [WARN] [1793973373.301526255] [safety_supervisor]: clock jumped forward by 13.604 s: held data is stale
+[controller_node-1] [INFO] [1793973375.987504716] [controller_node]: engaged
+[safety_supervisor-2] [INFO] [1793973376.019596710] [safety_supervisor]: supervisor active
+[safety_supervisor-2] [WARN] [1793973428.343838878] [safety_supervisor]: margin to the hood 0.096 m below warning level
+[safety_supervisor-2] [ERROR] [1793973428.650418627] [safety_supervisor]: ESTOP requested [longitudinal_limit]: margin to the hood 0.049138 m (x 0.396831, y -0.000064, yaw 0.000140) -> FAULT TRACK (station keeping continues until the belt stops): PULL THE SAFETY KEY
+[safety_supervisor-2] [ERROR] [1793973428.650583754] [safety_supervisor]: fault_track [longitudinal_limit] 0.00 s after the fault: v 0.567 m/s
+[safety_supervisor-2] [WARN] [1793973429.196626003] [safety_supervisor]: teleop during the fault walk: walk ended, zero command at the lowest priority
+[controller_node-1] [WARN] [1793973429.196633118] [controller_node]: disengaged (teleop)
+[safety_supervisor-2] [ERROR] [1793973429.221091904] [safety_supervisor]: fault_teleop [longitudinal_limit] 0.40 s after the fault: v 0.455 m/s
+[controller_node-1] [INFO] [1793973429.471899425] [controller_node]: estimate jump 22.7 mm / 0.01 deg: rate-limiting feedback for 0.5 s
+[WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+[INFO] [safety_supervisor-2]: sending signal 'SIGINT' to process[safety_supervisor-2]
+[INFO] [controller_node-1]: sending signal 'SIGINT' to process[controller_node-1]
+[controller_node-1] [INFO] [1793973442.911976539] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[safety_supervisor-2] [INFO] [1793973442.911971366] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[safety_supervisor-2] [INFO] [1793973442.916050377] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[controller_node-1] [INFO] [1793973442.916514825] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[INFO] [safety_supervisor-2]: process has finished cleanly [pid 53680]
+[INFO] [controller_node-1]: process has finished cleanly [pid 53679]

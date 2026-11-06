@@ -28,6 +28,7 @@
 #include <std_srvs/srv/trigger.hpp>
 
 #include "erdem_treadmill_control/cycle_clock.hpp"
+#include "erdem_treadmill_control/footprint.hpp"
 #include "erdem_treadmill_msgs/msg/treadmill_estimate.hpp"
 
 namespace msgs = erdem_treadmill_msgs;
@@ -49,11 +50,11 @@ public:
     watchdog_ = declare_parameter("watchdog", 0.2);
     // geometry in the treadmill frame (origin under the belt centre, +x toward the console): the robot footprint must stay on the belt
     // and clear of the motor hood.  Limits are margins between the (yaw-rotated) footprint and these edges.
-    rear_edge_x_ = declare_parameter("geometry.rear_edge_x", -0.70);          // [m] rear belt end
-    front_x_ = declare_parameter("geometry.front_obstacle_x", 0.70);          // [m] first obstacle in front: the motor hood
-    side_y_ = declare_parameter("geometry.side_edge_y", 0.25);                // [m] belt side edges at +-y
-    half_l_ = 0.5 * declare_parameter("geometry.robot_length", 0.508);        // [m] incl. fenders
-    half_w_ = 0.5 * declare_parameter("geometry.robot_width", 0.43);
+    geom_.rear_edge_x = declare_parameter("geometry.rear_edge_x", -0.70);          // [m] rear belt end
+    geom_.front_obstacle_x = declare_parameter("geometry.front_obstacle_x", 0.70);  // [m] first obstacle in front: the motor hood
+    geom_.side_edge_y = declare_parameter("geometry.side_edge_y", 0.25);            // [m] belt side edges at +-y
+    geom_.robot_length = declare_parameter("geometry.robot_length", 0.508);         // [m] incl. fenders
+    geom_.robot_width = declare_parameter("geometry.robot_width", 0.43);
     x_warn_ = declare_parameter("margins.x_warn", 0.10);                      // [m] footprint to belt end / hood
     x_estop_ = declare_parameter("margins.x_estop", 0.05);
     y_warn_ = declare_parameter("margins.y_warn", 0.015);                     // [m] footprint to belt side edge (3.5 cm nominal per side)
@@ -279,12 +280,9 @@ private:
   void check_limits_locked()
   {
     {
-      // footprint extent of the rotated rectangle along x and y, margins to the belt edges / hood
-      const double c = std::abs(std::cos(est_.yaw)), sn = std::abs(std::sin(est_.yaw));
-      const double ex = half_l_ * c + half_w_ * sn, ey = half_l_ * sn + half_w_ * c;
-      const double m_side = side_y_ - (std::abs(est_.y) + ey);
-      const double m_front = front_x_ - (est_.x + ex);
-      const double m_rear = (est_.x - ex) - rear_edge_x_;
+      // margins of the rotated footprint to the belt edges / hood (footprint.hpp, shared with the controller's setpoint check)
+      const auto fm = erdem_treadmill_control::footprint_margins(est_.x, est_.y, est_.yaw, geom_);
+      const double m_side = fm.side, m_front = fm.front, m_rear = fm.rear;
       const std::string why = " (x " + std::to_string(est_.x) + ", y " + std::to_string(est_.y) + ", yaw " + std::to_string(est_.yaw) + ")";
       if (m_side < y_estop_) estop_locked("lateral_limit", "margin to the belt side edge " + std::to_string(m_side) + " m" + why);
       else if (m_front < x_estop_) estop_locked("longitudinal_limit", "margin to the hood " + std::to_string(m_front) + " m" + why);
@@ -508,7 +506,7 @@ private:
   rclcpp::Subscription<sensor_msgs::msg::Imu>::SharedPtr sub_imu_;
   std::vector<rclcpp::Subscription<geometry_msgs::msg::TwistStamped>::SharedPtr> teleop_subs_;
   double v_min_, v_max_, w_max_, a_max_, hold_time_, watchdog_, y_warn_, y_estop_, x_warn_, x_estop_;
-  double rear_edge_x_, front_x_, side_y_, half_l_, half_w_;
+  erdem_treadmill_control::BeltGeometry geom_;
   std::mutex mtx_;
   State state_ = State::WAITING;
   msgs::msg::TreadmillEstimate est_;

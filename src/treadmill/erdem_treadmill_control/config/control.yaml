@@ -1,7 +1,8 @@
 # Controller + supervisor parameters. Gains are dynamic: ros2 param set /controller_node pid.kp_x 2.0
 controller_node:
   ros__parameters:
-    controller: pid                  # pid | ff_only (also switchable via ~/set_controller)
+    controller: pid                  # one of plugins (also switchable via ~/set_controller)
+    plugins: [pid, ff_only, smc]     # loaded controllers; a name other than these three needs <name>.plugin: <class>
     estimate_topic: /treadmill/estimate
     rate: 50.0
     setpoint:                        # treadmill frame (origin under the belt centre, +x toward the console)
@@ -24,6 +25,24 @@ controller_node:
       ki_y: 0.0
       kt_y: 5.0
       d_filter_tau: 0.2
+    # same geometry and warning margins as safety_supervisor below (test/test_geometry_config.py): ~/set_setpoint refuses a
+    # setpoint whose footprint would be inside the warning margins
+    geometry: {rear_edge_x: -0.70, front_obstacle_x: 0.70, side_edge_y: 0.25, robot_length: 0.508, robot_width: 0.43}
+    margins: {x_warn: 0.10, y_warn: 0.015}
+    smc:                             # sliding mode (treadmill_matlab design/smc/smc_design.md); shared logic = pid.* values
+      lam_x: 0.5       # [1/s]   surface slope: on s_x = 0, ex' = -lam_x ex
+      q_x: 1.6         # [1/s]   proportional reaching rate; inside the layer the slope is q + k/phi = 2.0
+      k_x: 0.02        # [m/s]   switching gain
+      phi_x: 0.05      # [m]     boundary layer
+      lam_y: 0.5
+      q_w: 1.6
+      k_w: 0.01        # [rad/s] 2 x the yaw-rate deadband
+      phi_w: 0.025     # [rad]
+      ff_filter_tau: 0.0   # shared with pid.* (test/test_smc_config.py)
+      v_min_sched: 0.25
+      v_sched_hyst: 0.0
+      reentry_rate_x: 0.1
+      reentry_rate_w: 0.3
 safety_supervisor:
   ros__parameters:
     estimate_topic: /treadmill/estimate
