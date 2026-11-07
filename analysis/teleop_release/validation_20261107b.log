@@ -1,0 +1,50 @@
+=== case teleop controller pid --belt 0.4167 --teleop-time 0.1 attempt 1 08:46:46
+PASS estimate valid (sim estimator, reference captured)
+control nodes discovered after 1.6 s
+PASS controller starts disengaged ('disengaged,startup')
+PASS supervisor monitors while disengaged ('monitor')
+PASS no supervisor output while disengaged (0 msgs on /j100_0000/cmd_vel)
+PASS engage: engaged
+PASS output wired: 413 on /j100_0000/cmd_vel, 413 on platform/cmd_vel (mux)
+PASS G1 belt 0, 10 s: max |x err| 0.8 mm, |y| 0.0 mm
+PASS G2 belt reached the commanded 0.300 m/s (sim state 0.3)
+PASS G2 belt 0.300: max |x err| 0.7 mm, |y| 0.3 mm, sup normal
+PASS G3 belt reached the commanded 0.417 m/s (sim state 0.4167)
+PASS G3 belt 0.417: max |x err| 0.7 mm, |y| 0.5 mm, sup normal
+PASS station keeping before the teleop (supervisor 'normal')
+PASS controller disengaged by the teleop ('disengaged,teleop')
+events after the release: ['estop,teleop_release', 'fault_track,teleop_release']
+PASS teleop released on the running belt -> fault_track (station keeping continues)
+PASS still station keeping 3.0 s after the release ('fault_track')
+PASS fault_stopped after the belt stopped (['estop,teleop_release', 'fault_track,teleop_release', 'fault_stopped,teleop_release'])
+PASS final command zero (0.000)
+PASS robot stayed on the belt: x range -0.358 .. +0.092 m; margins rear +0.088 hood +0.354 m
+x after the release (+2 s .. key): -0.180 .. -0.015 m
+ALL PASS: teleop_0.417_pid_084647
+=== exit 0
+=== case teleop controller smc --belt 0.4167 --teleop-time 0.1 attempt 1 08:48:19
+PASS estimate valid (sim estimator, reference captured)
+control nodes discovered after 4.1 s
+PASS controller starts disengaged ('disengaged,startup')
+PASS supervisor monitors while disengaged ('monitor')
+PASS no supervisor output while disengaged (0 msgs on /j100_0000/cmd_vel)
+PASS controller smc: active controller: smc
+PASS engage: engaged
+PASS output wired: 408 on /j100_0000/cmd_vel, 408 on platform/cmd_vel (mux)
+PASS G1 belt 0, 10 s: max |x err| 0.9 mm, |y| 0.0 mm
+PASS G2 belt reached the commanded 0.300 m/s (sim state 0.3)
+PASS G2 belt 0.300: max |x err| 2.5 mm, |y| 0.5 mm, sup normal
+PASS G3 belt reached the commanded 0.417 m/s (sim state 0.4167)
+PASS G3 belt 0.417: max |x err| 1.2 mm, |y| 0.8 mm, sup normal
+PASS station keeping before the teleop (supervisor 'normal')
+PASS controller disengaged by the teleop ('disengaged,teleop')
+events after the release: ['estop,teleop_release', 'fault_track,teleop_release']
+PASS teleop released on the running belt -> fault_track (station keeping continues)
+PASS still station keeping 3.0 s after the release ('fault_track')
+PASS fault_stopped after the belt stopped (['estop,teleop_release', 'fault_track,teleop_release', 'fault_stopped,teleop_release'])
+PASS final command zero (0.000)
+PASS robot stayed on the belt: x range -0.371 .. +0.090 m; margins rear +0.075 hood +0.356 m
+x after the release (+2 s .. key): -0.211 .. -0.021 m
+ALL PASS: teleop_0.417_smc_084819
+=== exit 0
+=== chain done 08:49:55

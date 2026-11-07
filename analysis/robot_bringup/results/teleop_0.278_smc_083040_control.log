@@ -1,0 +1,25 @@
+[INFO] [launch]: All log files can be found below /home/erdem/.ros/log/2026-11-07-08-31-00-996574-erdem-129727
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [controller_node-1]: process started with pid [129730]
+[INFO] [safety_supervisor-2]: process started with pid [129731]
+[controller_node-1] [INFO] [1794029461.122660142] [controller_node]: controller plugin 'pid' = erdem_treadmill_control::PidController
+[controller_node-1] [INFO] [1794029461.122803062] [controller_node]: controller plugin 'ff_only' = erdem_treadmill_control::FeedforwardController
+[controller_node-1] [INFO] [1794029461.123164390] [controller_node]: controller plugin 'smc' = erdem_treadmill_control::SmcController
+[controller_node-1] [INFO] [1794029461.131335134] [controller_node]: controller_node: pid, input /treadmill/estimate, setpoint (0.030, 0.000, 0.000)
+[safety_supervisor-2] [WARN] [1794029461.885755161] [safety_supervisor]: clock jumped forward by 11.704 s: held data is stale
+[controller_node-1] [WARN] [1794029464.185949210] [controller_node]: clock jumped forward by 13.648 s: treated as an estimate outage
+[controller_node-1] [WARN] [1794029465.579197751] [controller_node]: engage refused: estimate not valid
+[safety_supervisor-2] [WARN] [1794029478.133226736] [safety_supervisor]: margin to the rear belt end 0.098 m below warning level
+[safety_supervisor-2] [ERROR] [1794029478.331338360] [safety_supervisor]: ESTOP requested [longitudinal_limit]: margin to the rear belt end 0.046712 m (x -0.399209, y 0.000754, yaw 0.000365)
+[controller_node-1] [INFO] [1794029479.238325215] [controller_node]: estimate jump 29.6 mm / 0.00 deg: rate-limiting feedback for 0.5 s
+[safety_supervisor-2] [WARN] [1794029515.982781952] [safety_supervisor]: teleop active
+[safety_supervisor-2] [WARN] [1794029517.069030170] [safety_supervisor]: teleop released: belt stopped, estimate invalid
+[WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+[INFO] [safety_supervisor-2]: sending signal 'SIGINT' to process[safety_supervisor-2]
+[INFO] [controller_node-1]: sending signal 'SIGINT' to process[controller_node-1]
+[safety_supervisor-2] [INFO] [1794029531.983565976] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[controller_node-1] [INFO] [1794029531.983574997] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[safety_supervisor-2] [INFO] [1794029531.987436899] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[controller_node-1] [INFO] [1794029531.987890098] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[INFO] [safety_supervisor-2]: process has finished cleanly [pid 129731]
+[INFO] [controller_node-1]: process has finished cleanly [pid 129730]

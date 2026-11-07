@@ -125,10 +125,11 @@ def test_switch_to_smc_and_its_surface_keeps_its_integral(rig):
     rig.dbg.clear()
     t_step = rig.t
     assert rig.call(SetSetpoint, '/controller_node/set_setpoint', SetSetpoint.Request(x=SP + 0.05, y=0.0, yaw=0.0), **kw).success
-    rig.play(0.05, **kw)
-    s_after = last(rig, t_step)[0].d_x
-    # sig is kept, so s_x = ex + lam sig jumps by exactly the error change (-0.05), up to one integration step
-    assert abs((s_after - s_before) - (-0.05)) < 0.002, f's_x {s_before:.4f} -> {s_after:.4f}'
+    rig.play(0.04, **kw)
+    s_after = last(rig, t_step)[-1].d_x               # the last cycle: the service is surely applied by then
+    # sig is kept, so s_x = ex + lam sig jumps by the error change (-0.05), plus lam * ex * t of integration (< 3 mm here);
+    # a reset would instead put s_x back to 0 (the surface is re-initialised on the error)
+    assert abs((s_after - s_before) - (-0.05)) < 0.003, f's_x {s_before:.4f} -> {s_after:.4f}'
 
 
 def test_unknown_controller_refused(rig):

@@ -1,7 +1,9 @@
 """fault_mode walk (real robot).  Estimate valid at the fault (limit, silent controller): fault_track, station keeping continues with
 no time limit (controller command, or the fallback law when the controller is silent) until the belt is seen stopped.  Estimate
 invalid: open-loop walk at the last belt-speed estimate for fault_walk_time with the heading held at the setpoint yaw, then ramp to
-zero.  Teleop ends any phase; a short hold recovers without a fault.
+zero.  Teleop: while it is active the supervisor gives way (fault_teleop, zero at the lowest priority); when the teleop input stops
+with the belt running: fault_track (estimate valid) or fault_walk (invalid); belt stopped: zero.  A short hold recovers without a
+fault.
 
 Starts the real safety_supervisor (fault_mode walk, robot limits) with a controlled /clock; the test plays the controller, the
 estimator, the platform gyro and a teleop input."""
@@ -44,20 +46,21 @@ def h():
     rclpy.shutdown()
 
 
-def estimate(h, x, y, yaw, vb, v_wheel):
+def estimate(h, x, y, yaw, vb, v_wheel, valid=True):
     e = TreadmillEstimate()
-    e.x, e.y, e.yaw, e.belt_speed, e.v_wheel, e.valid = x, y, yaw, vb, v_wheel, True
+    e.x, e.y, e.yaw, e.belt_speed, e.v_wheel, e.valid = x, y, yaw, vb, v_wheel, valid
     e.header.stamp.sec, e.header.stamp.nanosec = int(h.t), int((h.t % 1) * 1e9)
     h.est.publish(e)
 
 
-def play(h, seconds, est=True, cmd=0.3, x=0.03, y=0.0, yaw=0.0, vb=0.3, v_wheel=0.3, gyro=0.0, teleop=False, step=0.01):
-    """Advance sim time; cmd None = controller silent."""
+def play(h, seconds, est=True, cmd=0.3, x=0.03, y=0.0, yaw=0.0, vb=0.3, v_wheel=0.3, gyro=0.0, teleop=False, step=0.01,
+         valid=True):
+    """Advance sim time; cmd None = controller silent; est False = no estimate (stale), valid False = published invalid."""
     t1 = h.t + seconds
     while h.t < t1 - 1e-9:
         h.set_clock(h.t + step)
         if est:
-            estimate(h, x, y, yaw, vb, v_wheel)
+            estimate(h, x, y, yaw, vb, v_wheel, valid)
         if cmd is not None:
             h.command(cmd)
         g = Imu()
@@ -158,11 +161,68 @@ def test_walk_returns_to_tracking_when_the_estimate_is_back(h):
     assert h.status[-1] == 'fault_track', h.status[-1]
 
 
-def test_teleop_ends_the_fault(h):
+def disengage(h):
+    """the controller disengages on a teleop message (controller_node): the supervisor only monitors"""
+    from std_msgs.msg import String
+    from rclpy.qos import QoSProfile, DurabilityPolicy
+    if not hasattr(h, 'mode_pub'):
+        h.mode_pub = h.node.create_publisher(String, '/treadmill/controller/status',
+                                             QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
+    h.mode_pub.publish(String(data='disengaged,teleop'))
+
+
+def test_teleop_gives_way_then_tracks_on_release_with_the_belt_running(h):
+    n0, e0 = len(h.out), len(h.events)
+    play(h, 0.5, x=0.40)                                # hood limit -> fault_track
+    play(h, 1.0, x=0.40, teleop=True)                   # output ramps to zero at a_max (0.6 s from 0.3 m/s)
+    assert 'fault_teleop,longitudinal_limit' in h.events[e0:], h.events[e0:]
+    n1 = len(h.out)
+    assert all(abs(v) < 1e-6 for _, v, _ in out_after(h, n1 - 5)), 'not zero while the operator drives'
+    play(h, 1.5, x=0.10, cmd=None)                      # joystick released, belt running, estimate valid
+    assert h.events[e0:].count('fault_track,longitudinal_limit') == 2, h.events[e0:]
+    assert h.status[-1] == 'fault_track'
+    v = [v for _, v, _ in out_after(h, n1)][-10:]
+    assert all(abs(x - (0.3 - 1.0 * 0.07)) < 0.02 for x in v), f'fallback station keeping expected after the release: {v}'
+
+
+def test_teleop_release_on_running_belt_starts_fault_track(h):
+    """normal station keeping, the operator takes the joystick (the controller disengages) and lets go on a running belt"""
+    n0, e0 = len(h.out), len(h.events)
+    disengage(h)
+    play(h, 1.0, cmd=None, teleop=True, x=0.10)
+    assert not faults(h, e0), h.events[e0:]
+    n1 = len(h.out)
+    play(h, 1.5, cmd=None, x=0.10)                      # released
+    assert 'estop,teleop_release' in h.events[e0:] and 'fault_track,teleop_release' in h.events[e0:], h.events[e0:]
+    v = [v for _, v, _ in out_after(h, n1)][-10:]
+    assert all(abs(x - (0.3 - 1.0 * 0.07)) < 0.02 for x in v), f'fallback station keeping expected: {v}'
+    play(h, 1.5, cmd=None, x=0.03, vb=0.0, v_wheel=0.0)  # the key stopped the belt: latched end
+    assert 'fault_stopped,teleop_release' in h.events[e0:], h.events[e0:]
+
+
+def test_teleop_release_with_invalid_estimate_walks(h):
+    n0, e0 = len(h.out), len(h.events)
+    disengage(h)
+    play(h, 1.0, cmd=None, teleop=True)
+    n1 = len(h.out)
+    play(h, 1.0, cmd=None, valid=False, v_wheel=0.3)     # released, estimate invalid, wheels moving
+    assert 'fault_walk,teleop_release' in h.events[e0:], h.events[e0:]
+    v = [v for _, v, _ in out_after(h, n1)][-10:]
+    assert min(v) > 0.29, f'walk at the last belt-speed estimate expected: {v}'
+
+
+def test_teleop_release_on_stopped_belt_is_quiet(h):
+    e0 = len(h.events)
+    disengage(h)
+    play(h, 1.0, cmd=None, teleop=True, vb=0.0, v_wheel=0.2)   # positioning with the joystick, belt stopped, estimate valid
+    play(h, 1.0, cmd=None, vb=0.0, v_wheel=0.15)               # released while the wheels still turn: belt estimate decides
+    assert not faults(h, e0), h.events[e0:]
+
+
+def test_teleop_release_on_stopped_belt_in_a_fault_stays_zero(h):
     n0, e0 = len(h.out), len(h.events)
     play(h, 0.5, x=0.40)
-    play(h, 0.1, x=0.40, teleop=True)
-    assert 'fault_teleop,longitudinal_limit' in h.events[e0:], h.events[e0:]
-    play(h, 1.5, x=0.40)
-    assert abs(out_after(h, n0)[-1][1]) < 1e-6
+    play(h, 0.5, x=0.40, teleop=True, vb=0.0, v_wheel=0.0)
+    play(h, 1.5, x=0.40, vb=0.0, v_wheel=0.0)
     assert h.status[-1] == 'fault_teleop'
+    assert abs(out_after(h, n0)[-1][1]) < 1e-6

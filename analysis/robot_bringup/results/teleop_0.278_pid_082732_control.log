@@ -1,0 +1,27 @@
+[INFO] [launch]: All log files can be found below /home/erdem/.ros/log/2026-11-07-08-27-52-338596-erdem-128036
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [controller_node-1]: process started with pid [128039]
+[INFO] [safety_supervisor-2]: process started with pid [128040]
+[controller_node-1] [INFO] [1794029272.419220506] [controller_node]: controller plugin 'pid' = erdem_treadmill_control::PidController
+[controller_node-1] [INFO] [1794029272.419279198] [controller_node]: controller plugin 'ff_only' = erdem_treadmill_control::FeedforwardController
+[controller_node-1] [INFO] [1794029272.419336972] [controller_node]: controller plugin 'smc' = erdem_treadmill_control::SmcController
+[controller_node-1] [INFO] [1794029272.424682196] [controller_node]: controller_node: pid, input /treadmill/estimate, setpoint (0.030, 0.000, 0.000)
+[controller_node-1] [WARN] [1794029272.633417808] [controller_node]: clock jumped forward by 11.262 s: treated as an estimate outage
+[safety_supervisor-2] [WARN] [1794029272.854212569] [safety_supervisor]: clock jumped forward by 11.454 s: held data is stale
+[controller_node-1] [INFO] [1794029276.100997848] [controller_node]: engaged
+[safety_supervisor-2] [INFO] [1794029276.143895354] [safety_supervisor]: supervisor active
+[safety_supervisor-2] [WARN] [1794029326.492097759] [safety_supervisor]: teleop active
+[controller_node-1] [WARN] [1794029326.492281764] [controller_node]: disengaged (teleop)
+[safety_supervisor-2] [WARN] [1794029327.548044553] [safety_supervisor]: teleop released: belt running, estimate valid
+[safety_supervisor-2] [ERROR] [1794029327.548165232] [safety_supervisor]: TELEOP RELEASED ON A RUNNING BELT -> FAULT TRACK (station keeping continues until the belt stops): PULL THE SAFETY KEY
+[safety_supervisor-2] [ERROR] [1794029327.548279341] [safety_supervisor]: fault_track [teleop_release] 0.00 s after the fault: v 0.002 m/s
+[safety_supervisor-2] [ERROR] [1794029333.081756060] [safety_supervisor]: fault_stopped [teleop_release] 4.82 s after the fault: v -0.020 m/s
+[WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+[INFO] [safety_supervisor-2]: sending signal 'SIGINT' to process[safety_supervisor-2]
+[INFO] [controller_node-1]: sending signal 'SIGINT' to process[controller_node-1]
+[safety_supervisor-2] [INFO] [1794029342.486821700] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[controller_node-1] [INFO] [1794029342.486842341] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[safety_supervisor-2] [INFO] [1794029342.490077876] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[controller_node-1] [INFO] [1794029342.490427738] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[INFO] [safety_supervisor-2]: process has finished cleanly [pid 128040]
+[INFO] [controller_node-1]: process has finished cleanly [pid 128039]
