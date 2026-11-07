@@ -41,15 +41,18 @@ DURDURMA SIRASI (bant dönen her koşu)
   5 cm iptali bantta hiç gelmez. Pratikte |y| > 2 cm (denetleyici uyarısı) İPTAL sayılır.
   28 Ekim'den beri eklenen (aynı eylem, ÖNCE ANAHTAR): konsolda sarı "COMMAND BUT NO WHEEL MOTION" = iptal.
 
-  BANT DÖNERKEN JOYSTICK: OTURUMDAN ÖNCE KARAR VERİN (simülasyon bulgusu, 6 Kasım; analysis/comparison_gz/results/p0_validation.md
-  "Teleop"). Her joystick mesajı kontrolcünün bağlantısını keser. Joystick bırakılınca denetleyici TEKERLEK HIZINI SIFIR
-  komut eder (fault_teleop) ve bant robotu geriye taşır. Protokol ayar noktasından (x 0.08 m), anahtar joystick'ten 1 s sonra
-  çekilir ve bant yaklaşık -0.44 m/s^2 ile durursa, robot 1.0 km/h'de yaklaşık 0.37 m, 1.5 km/h'de YAKLAŞIK 0.61 m geri
-  gider. Arka uca kadar 0.53 m yer var.
-  Öneri:
-    bant dönerken joystick kullanılırsa ANAHTAR hemen anahtarı çeker;
-    joystick'i kullanan kişi bant durana kadar robotu yaklaşık bant hızında ileri sürer;
-    bağlama ipi takılı kalır.
+  BANT DÖNERKEN JOYSTICK (7 Kasım'dan beri denetleyici, docs/FAULT_BEHAVIOUR.md; simülasyon sonuçları:
+  analysis/teleop_release/README.md).
+    Her joystick mesajı kontrolcünün bağlantısını keser.
+    Bant dönerken joystick bırakılırsa denetleyici artık sıfır komut etmez. Robotu bantta tutar (fault_track; geçerli
+    kestirim yoksa fault_walk), alarm verir ("!!! PULL THE SAFETY KEY !!!") ve bant durana kadar kilitli kalır. Sonra "x"
+    ile sıfırlanır.
+    Simülasyonda, anahtar bırakmadan ancak 3 s sonra çekildiğinde robot bantta kaldı:
+      1.0 km/h'de, joystick 0.5 s nötr tutulsa bile;
+      1.5 km/h'de yalnızca kısa bir dokunuşta. 0.5 s nötr tutulunca arka uçtan 4-6 cm taştı: joystick tutulurken ve 0.5 s'lik
+      mux zaman aşımı boyunca tekerlekler sıfıra yakın kalıyor.
+  YEDEK YÖNTEM, DEĞİŞMEDİ: bant dönerken joystick kullanılırsa ANAHTAR hemen anahtarı çeker; joystick'i kullanan kişi bant
+  durana kadar robotu yaklaşık bant hızında ileri sürer; bağlama ipi takılı kalır.
 
   KONSOLDAKİ x / y, ADIMLANAN AYAR NOKTASINDAN DEĞİL NOMİNAL x0'DAN ÖLÇÜLÜR. Protokol sırasında beklenen:
     x: 20 s boyunca (t0 + 30 s'den itibaren) yaklaşık +50 mm, aşmayla yaklaşık +60 mm'ye kadar (10 cm iptal sınırından uzak);
@@ -76,6 +79,8 @@ b) P1 EŞİTLEME VE DERLEME (~15 dk)
       ~/set_setpoint integratörleri korur ve denetleyicinin uyarı paylarının içindeki bir ayar noktasını reddeder;
       SMC eklentisi;
       control_debug.compute_us;
+      denetleyici: dönen bantta joystick bırakılınca sıfır yerine fault_track / fault_walk (dal teleop-release-20261107;
+      master'a birleştirilmesi ONAYINIZI BEKLİYOR. O zamana kadar bu dalı, ya da bu değişiklik olmadan master'ı eşitleyin);
       testler;
     erdem_treadmill_msgs: ControlDebug.compute_us (yeni son alan), SetController.srv'de bir yorum;
     erdem_treadmill_tools:
@@ -221,5 +226,7 @@ BU OTURUMDAN ÖNCEKİ PC SONUÇLARI (6 Kasım, yalnızca simülasyon)
   Robot başlatma dosyalarının simülasyon doğrulaması (analysis/comparison_gz/results/p0_validation.md):
     dropout (BRINGUP P0 kapısı), limit, jump ve blip: PID ve SMC için TÜMÜ GEÇTİ;
     limit ve teleop durumları x 0.45 m ve y 0.03 m'nin reddedildiğini gösteriyor;
-    teleop yalnızca "robot bantta kaldı" kontrolünden, iki kontrolcüde de aynı şekilde kalır: dönen bantta joystick
-    bırakıldıktan sonraki sıfır komut (yukarıdaki "BANT DÖNERKEN JOYSTICK").
+    teleop (7 Kasım denetleyici değişikliğinden beri, analysis/teleop_release/README.md): PID ve SMC 1.0 km/h'de ve 1.5 km/h'de
+    kısa dokunuşta bantta kalır; 1.5 km/h'de joystick 0.5 s nötr tutulunca arka uçtan 4-6 cm taşar, orada yukarıdaki yedek
+    yöntem gerekir.
+  Yeni denetleyiciyle dropout, limit ve blip yeniden koşuldu: PID ve SMC için TÜMÜ GEÇTİ.

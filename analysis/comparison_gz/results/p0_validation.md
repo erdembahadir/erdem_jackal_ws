@@ -36,6 +36,10 @@ robot, belt ramp 0.2 m/s^2 (`treadmill.yaml` since 6 Nov). The table holds the l
 - supervisor `hold,lidar_outage` → `resume,lidar_outage`, no fault;
 - re-entry from zero feedback, rate-limited.
 
+**Update 7 Nov:** the supervisor now keeps the robot on the belt after a teleop release (decision of 7 Nov). The teleop
+case was redesigned and rerun at 1.0 and 1.5 km/h: `analysis/teleop_release/README.md`. The section below describes
+the behaviour before that change.
+
 ## Teleop: a property of the fault design, not of the controller or of today's changes
 
 After the teleop message, `fault_teleop` commands zero (FAULT_BEHAVIOUR.md: "zero command from then on, so the robot

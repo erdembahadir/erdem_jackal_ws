@@ -11,7 +11,9 @@
 //   estimate invalid: fault_walk, open loop at the last belt-speed estimate, heading held at the setpoint yaw (last valid estimate
 //     yaw + gyro), fault_walk_time after the fault started, then fault_ramp to zero at fault_ramp_decel.  A valid estimate during
 //     the walk / ramp returns to fault_track.
-// Teleop (fault_teleop: zero from then on) or the reset service ends any fault phase (docs/FAULT_BEHAVIOUR.md).
+// Teleop gives way to the operator (fault_teleop, zero at the lowest priority) while it lasts; when the teleop input stops with the
+// belt running, fault_track (estimate valid) or fault_walk (invalid) keeps the robot on the belt; the reset service ends any fault
+// phase (docs/FAULT_BEHAVIOUR.md).
 // Robot e-stop (platform_estop_topic, twist_mux locked): the output is zero in every state, and on the release it restarts from the
 // current wheel speed.
 #include <chrono>
@@ -100,14 +102,22 @@ public:
           have_gyro_ = true;
         });
     }
-    // any teleop message ends a fault walk: the operator has taken over (the twist_mux already lets teleop win)
+    // teleop (the twist_mux already lets it win): while active, any fault phase gives way (fault_teleop, zero at the lowest
+    // priority).  Release = no teleop message for teleop_release_timeout (the mux timeout).  At the release, in walk mode, with
+    // the belt running: fault_track (estimate valid) or fault_walk (invalid) instead of zero; belt stopped: zero as before.
+    teleop_release_timeout_ = declare_parameter("teleop_release_timeout", 0.5);   // [s]
     for (const auto & tp : teleop_topics) {
       teleop_subs_.push_back(create_subscription<geometry_msgs::msg::TwistStamped>(
         tp, 10, [this](geometry_msgs::msg::TwistStamped::ConstSharedPtr) {
           std::lock_guard<std::mutex> l(mtx_);
+          teleop_last_ = now();
+          if (!teleop_active_) {
+            teleop_active_ = true;
+            RCLCPP_WARN(get_logger(), "teleop active");
+          }
           if (faulted_ && !teleop_took_over_) {
             teleop_took_over_ = true;
-            RCLCPP_WARN(get_logger(), "teleop during the fault walk: walk ended, zero command at the lowest priority");
+            RCLCPP_WARN(get_logger(), "teleop during the fault phase: zero command at the lowest priority while it lasts");
           }
         }));
     }
@@ -305,7 +315,11 @@ private:
     const bool est_ok = have_est_ && est_.valid && (t - est_time_).seconds() < 0.3;
     const bool cmd_ok = have_cmd_ && (t - cmd_time_).seconds() < watchdog_;
     double v = 0.0, w = 0.0;
-    if (faulted_) {                         // fault phases run whatever the controller's mode (teleop / reset end them)
+    if (teleop_active_ && (t - teleop_last_).seconds() > teleop_release_timeout_) {
+      teleop_active_ = false;
+      teleop_release_locked(t);
+    }
+    if (faulted_) {                         // fault phases run whatever the controller's mode (reset ends them)
       fault_cycle_locked(t, dt);
       return;
     }
@@ -391,6 +405,47 @@ private:
     std_msgs::msg::String s;
     s.data = state_ == State::NORMAL ? "normal" : state_ == State::HOLD ? "hold" : "estop";
     pub_status_->publish(s);
+  }
+
+  // belt running, as far as the supervisor can tell (mtx_ held): the belt-speed estimate when the estimate is valid; otherwise
+  // the wheel speed (a robot driven by the joystick on a stopped belt with a valid estimate is not "running")
+  bool belt_running_locked(const rclcpp::Time & t) const
+  {
+    if (est_ok_locked(t)) return std::abs(est_.belt_speed) > belt_stop_speed_;
+    if (have_est_ && (t - est_time_).seconds() < 0.3) return std::abs(est_.v_wheel) > belt_stop_speed_;
+    return true;                            // nothing fresh at all: assume the belt may run
+  }
+
+  // the teleop input stopped (mtx_ held).  Belt running: keep the robot on it, fault_track (estimate valid, station keeping on
+  // the controller's command or the fallback law) or fault_walk (invalid), alarm, latched until the belt is seen stopped or
+  // reset.  Belt stopped: as before (in a fault: fault_teleop, zero; otherwise nothing).
+  void teleop_release_locked(const rclcpp::Time & t)
+  {
+    if (!walk_mode_) return;
+    const bool running = belt_running_locked(t);
+    const bool est_ok = est_ok_locked(t);
+    RCLCPP_WARN(get_logger(), "teleop released: belt %s, estimate %s", running ? "running" : "stopped", est_ok ? "valid" : "invalid");
+    if (!running) return;
+    if (!faulted_) {
+      faulted_ = true;
+      fault_cause_ = "teleop_release";
+      fault_phase_.clear();
+      if (state_ != State::ESTOP) {
+        state_ = State::ESTOP;
+        event("estop", fault_cause_);
+        std_msgs::msg::Bool b;
+        b.data = true;
+        pub_estop_->publish(b);
+      }
+    }
+    teleop_took_over_ = false;
+    fault_start_ = t;
+    tracking_ = est_ok;
+    stopped_since_.reset();
+    if (fault_phase_ == "fault_stopped" || fault_phase_ == "fault_teleop") fault_phase_.clear();
+    out_v_ = std::min(std::max(est_.v_wheel, v_min_), v_max_);   // continue from the current wheel speed (joystick)
+    RCLCPP_ERROR(get_logger(), "TELEOP RELEASED ON A RUNNING BELT -> %s: PULL THE SAFETY KEY",
+      tracking_ ? "FAULT TRACK (station keeping continues until the belt stops)" : "FAULT WALK at the belt-speed estimate");
   }
 
   bool est_ok_locked(const rclcpp::Time & t) const
@@ -497,6 +552,9 @@ private:
   bool platform_estop_ = false;
   rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr sub_platform_estop_;
   bool walk_mode_ = false, faulted_ = false, tracking_ = false, teleop_took_over_ = false, have_gyro_ = false;
+  bool teleop_active_ = false;
+  rclcpp::Time teleop_last_{0, 0, RCL_ROS_TIME};
+  double teleop_release_timeout_ = 0.5;
   double fault_walk_time_ = 3.0, fault_ramp_decel_ = 0.5, heading_kp_ = 1.0, belt_stop_speed_ = 0.05, belt_stop_time_ = 1.0;
   double sp_x_ = 0.03, sp_y_ = 0.0, sp_yaw_ = 0.0, fb_kp_x_ = 1.0, fb_wn_ = 1.0, fb_zeta_ = 0.8, fb_v_sched_ = 0.15;
   double gyro_z_ = 0.0, gyro_bias_ = 0.0, yaw_dr_ = 0.0;

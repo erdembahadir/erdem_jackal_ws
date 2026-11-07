@@ -15,7 +15,9 @@ running on a fault like the real one.  Then, as the operator would:
               ~/set_setpoint: footprint inside the warning margin), then the supervisor's estimate drifts toward the hood
               (relay offset ramp, test-only) until its longitudinal limit fires -> fault_track keeps station keeping on the
               protocol setpoint; key pulled the same way
-            teleop: the same limit fault, then a joy_teleop message ends the fault phase
+            teleop: station keeping on the running belt, the operator takes the joystick (neutral for --teleop-time s: the worst
+              case, the wheels stop) and lets go; the supervisor must keep the robot on the belt (estop teleop_release ->
+              fault_track, fallback station keeping) until the "key" stops the belt --release-key-delay s later -> fault_stopped
             jump: the controller reads the estimate through a relay (estimate_topic, test-only) whose x jumps by +30 mm
               and back (estimate valid): jump detected, re-entry window, feedback rate-limited; no fault
             blip: lidar_localizer paused 0.45 s (estimate invalid ~0.2 s < hold_time): supervisor hold -> resume, no fault,
@@ -195,6 +197,41 @@ def feedback_steps(dbg, rate=0.1):
     return worst, n
 
 
+def teleop_case(a, pr, ok, tag):
+    """the operator takes the joystick on the running belt and lets go: the supervisor keeps the robot on the belt"""
+    t_case = pr.t()
+    ok &= check(pr.sup == 'normal', f'station keeping before the teleop (supervisor {pr.sup!r})')
+    t0 = time.time()
+    while time.time() - t0 < a.teleop_time:
+        pr.teleop.publish(TwistStamped())          # joystick neutral: the worst case, the wheels stop on the running belt
+        pr.spin(0.05, 'teleop')
+    pr.spin(0.3, 'teleop')
+    ok &= check(pr.mode.startswith('disengaged'), f'controller disengaged by the teleop ({pr.mode!r})')
+    t_rel = pr.t()
+    pr.spin(a.release_key_delay, 'released')       # nobody pulls the key yet
+    ev = [e for t, e in pr.events if t >= t_case]
+    print('events after the release:', ev, flush=True)
+    ok &= check('estop,teleop_release' in ev and 'fault_track,teleop_release' in ev,
+                'teleop released on the running belt -> fault_track (station keeping continues)')
+    ok &= check(pr.sup == 'fault_track', f'still station keeping {a.release_key_delay:.1f} s after the release ({pr.sup!r})')
+    pr.set_belt(0.0)                               # the operator pulls the safety key
+    pr.spin(12.0, 'after_key')
+    ev = [e for t, e in pr.events if t >= t_case]
+    ok &= check(any(e.startswith('fault_stopped') for e in ev), f'fault_stopped after the belt stopped ({ev})')
+    ok &= check(abs(pr.cmd.twist.linear.x) < 1e-3, f'final command zero ({pr.cmd.twist.linear.x:.3f})')
+    xs = [row[1] for row in pr.rows if row[0] >= t_case]
+    rear = min(xs) - 0.254 - (-0.70)
+    front = 0.70 - (max(xs) + 0.254)
+    ok &= check(rear > 0 and front > 0,
+                f'robot stayed on the belt: x range {min(xs):+.3f} .. {max(xs):+.3f} m; margins rear {rear:+.3f} hood {front:+.3f} m')
+    after = [row for row in pr.rows if t_rel + 2.0 <= row[0] <= t_rel + a.release_key_delay]
+    if after:
+        print(f'x after the release (+2 s .. key): {min(r[1] for r in after):+.3f} .. {max(r[1] for r in after):+.3f} m', flush=True)
+    write_csv(pr, tag)
+    print(f'{"ALL PASS" if ok else "SOME CHECKS FAILED"}: {tag}', flush=True)
+    return 0 if ok else 1
+
+
 def recovery_case(a, pr, ok, tag):
     """jump / blip: the estimate jumps (valid) or is lost briefly; the controller must re-enter rate-limited, no fault."""
     t_case = pr.t()
@@ -258,6 +295,8 @@ def main():
     ap.add_argument('--push', type=float, default=100.0, help='lateral: y force [N]')
     ap.add_argument('--push-time', type=float, default=0.6, help='lateral: push duration [s]')
     ap.add_argument('--belt', type=float, default=0.4)
+    ap.add_argument('--teleop-time', type=float, default=0.5, help='teleop: joystick held neutral for this long [s]')
+    ap.add_argument('--release-key-delay', type=float, default=3.0, help='teleop: key pulled this long after the release [s]')
     ap.add_argument('--controller', default='pid', help='controller plugin selected (~/set_controller) before engaging')
     ap.add_argument('--g2-belt', type=float, default=G2_BELT, help='G2 belt speed; the sim rejects anything below speed.min_kmh of treadmill.yaml')
     ap.add_argument('--key-delay', type=float, default=1.0, help='s from the fault alarm to the belt stop command')
@@ -323,6 +362,8 @@ def main():
             return 0 if ok else 1
         if a.case in ('jump', 'blip'):
             return recovery_case(a, pr, ok, tag)
+        if a.case == 'teleop':
+            return teleop_case(a, pr, ok, tag)
         # fault case
         t_case = pr.t()
         stopped = None

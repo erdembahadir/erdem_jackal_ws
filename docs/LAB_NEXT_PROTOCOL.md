@@ -52,16 +52,20 @@ the nominal setpoint, the safe centre.
 
 Added since 28 Oct (same action, KEY first): console `COMMAND BUT NO WHEEL MOTION` (yellow) = abort.
 
-**Joystick on a running belt: decide before the session** (sim finding, 6 Nov,
-`analysis/comparison_gz/results/p0_validation.md` "Teleop"). Any joystick message disengages the controller. Once the
-joystick is released, the supervisor commands **zero wheel speed** (`fault_teleop`), so the belt carries the robot
-backwards. From the protocol setpoint (x 0.08 m), with the key pulled 1 s after the joystick and the belt stopping at
-about -0.44 m/s^2, the robot travels about 0.37 m back at 1.0 km/h and **about 0.61 m at 1.5 km/h**. There is 0.53 m
-of room to the rear end.
-Proposal:
-- if the joystick is ever used with the belt moving, KEY pulls the key at once;
-- the joystick operator keeps the robot driving forward at about the belt speed until the belt has stopped;
-- the tether stays attached.
+**Joystick on a running belt** (supervisor since 7 Nov, `docs/FAULT_BEHAVIOUR.md`; sim results:
+`analysis/teleop_release/README.md`).
+- Any joystick message disengages the controller.
+- When the joystick is released with the belt running, the supervisor no longer commands zero. It keeps the robot on the
+  belt (`fault_track`, or `fault_walk` without a valid estimate), sounds the alarm (`!!! PULL THE SAFETY KEY !!!`), and
+  stays latched until the belt has stopped. Then `x` resets it.
+- In the sim, with the key pulled only 3 s after the release, the robot stayed on the belt:
+  - at 1.0 km/h, even with the joystick held neutral for 0.5 s;
+  - at 1.5 km/h only after a brief touch. Held neutral for 0.5 s, it ended 4-6 cm past the rear end: the wheels sit
+    near zero while the joystick is held and for the 0.5 s mux timeout.
+
+**Backup procedure, unchanged:** if the joystick is used with the belt moving, KEY pulls the key at once, and the
+joystick operator keeps the robot driving forward at about belt speed until the belt has stopped. The tether stays
+attached.
 
 **The console's x / y are measured from the nominal x0, not from the stepped setpoint.** During the protocol, expect:
 - **x:** about **+50 mm** for 20 s (from t0 + 30 s), with an overshoot to about +60 mm. That is far from the 10 cm abort.
@@ -93,6 +97,9 @@ Source = **`master`**, which includes the merge of `comparison-smc-20261106` (6 
   - `~/set_setpoint` keeps the integrators, and refuses a setpoint inside the supervisor's warning margins;
   - the SMC plugin;
   - `control_debug.compute_us`;
+  - supervisor: a teleop release on a running belt enters `fault_track` / `fault_walk` instead of zero (branch
+    `teleop-release-20261107`; **its merge into master is pending your approval. Until then sync that branch, or master
+    without this change**);
   - tests;
 - `erdem_treadmill_msgs`: `ControlDebug.compute_us` (new last field), a comment in `SetController.srv`;
 - `erdem_treadmill_tools`:
@@ -252,5 +259,7 @@ out. Robot checksums, then copy the bags **and the protocol event logs** to the 
 - Sim validation of the robot launch files (`analysis/comparison_gz/results/p0_validation.md`):
   - dropout (the BRINGUP P0 gate), limit, jump and blip: **ALL PASS** for PID and SMC;
   - limit and teleop show the refusal of x 0.45 m and y 0.03 m;
-  - teleop fails only "robot stayed on the belt", identically for both controllers: the zero command after a joystick
-    release on a running belt (see "Joystick on a running belt" above).
+  - teleop (since the 7 Nov supervisor change, `analysis/teleop_release/README.md`): PID and SMC stay on the belt at
+    1.0 km/h, and at 1.5 km/h after a brief touch. At 1.5 km/h with the joystick held neutral for 0.5 s they end
+    4-6 cm past the rear end, so the backup procedure above is needed there.
+- dropout, limit and blip rerun with the new supervisor: ALL PASS for PID and SMC.

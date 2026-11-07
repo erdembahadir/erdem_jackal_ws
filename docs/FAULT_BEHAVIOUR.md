@@ -34,8 +34,26 @@ estimate had stopped the robot on the running belt, and the walk had held the he
 3. `fault_ramp`: v ramps to 0 at `fault_ramp_decel` (0.5 m/s^2), w = 0 (a valid estimate returns to `fault_track`).
 4. `fault_stopped`: zero command at the lowest twist_mux priority, latched until reset.
 
-* **Teleop overrides everything**: joystick / interactive marker / rc have a higher mux priority. Any teleop message also ends any fault
-  phase (`fault_teleop`: zero command from then on, so the robot does not resume when the joystick is released).
+* **Teleop overrides everything while it lasts**: joystick / interactive marker / rc have a higher mux priority. A teleop message
+  disengages the controller. During a fault phase the supervisor gives way (`fault_teleop`, zero at the lowest priority).
+* **Teleop release on a running belt (since 7 Nov 2026, walk mode).** The release is detected when no teleop message has
+  arrived for `teleop_release_timeout` (0.5 s, the twist_mux timeout). The supervisor then checks the belt:
+  - **Running and estimate valid** (belt-speed estimate > `belt_stop_speed` 0.05 m/s): `estop,teleop_release` →
+    **`fault_track`**. Station keeping continues on the fallback law (the controller is disengaged) or on the
+    controller's command, with the alarm. It ends latched in `fault_stopped` once the belt is seen stopped, or on the reset.
+  - **Running and estimate invalid** (wheel speed > 0.05 m/s is the proxy): **`fault_walk`** at the last belt-speed
+    estimate, then the ramp.
+  - **Stopped:** zero, as before. In a fault phase it stays `fault_teleop`; otherwise nothing happens.
+
+  With a valid estimate the decision rests on the belt-speed estimate alone. Wheel speed alone would also fire when the
+  robot is positioned with the joystick on a stopped belt, and the robot would then drive back to the setpoint by itself.
+  Until 7 Nov the supervisor commanded zero after every teleop, and the belt carried the robot off the rear end
+  (`analysis/comparison_gz/results/p0_validation.md`).
+* **Teleop backup procedure (lab sheets):** if the joystick is used with the belt moving, KEY pulls the safety key at
+  once, and the joystick operator keeps the robot driving forward at about belt speed until the belt has stopped. The
+  supervisor's recovery cannot undo the time the wheels spend near zero: the joystick held still, the 0.5 s mux timeout,
+  and the climb back to belt speed at a_max. At 1.5 km/h, a joystick held neutral for 0.5 s still ends past the rear end
+  in the sim (teleop sim case, `analysis/teleop_release/README.md`).
 * The fault phases run whatever the controller's mode (disengaging does not stop them). The console's `x` (reset) ends them; it is
   refused while `fault_track` / `fault_walk` / `fault_ramp` runs and `/treadmill/state` does not show a stopped belt.
 * The console shows `!!! PULL THE SAFETY KEY !!!` in red, with the bell, for every fault phase (and for a stop-mode `estop`).
@@ -115,7 +133,8 @@ Reading:
 * `test/test_supervisor_fault_walk.py` (sim time, real supervisor binary): dropout -> hold -> walk at 0.3 for 3 s (test parameter) -> ramp at
   0.5 m/s^2 -> stopped; short dropout recovers without a fault; lateral limit keeps forwarding the controller far beyond the walk
   time; fault_track ends (latched) when the belt is seen stopped; silent controller -> fallback law (v and steering toward y = 0);
-  walk turns back to the setpoint yaw; walk returns to fault_track when the estimate is back; teleop ends the fault.
+  walk turns back to the setpoint yaw; walk returns to fault_track when the estimate is back; teleop gives way while active; a teleop release on a running belt
+  enters fault_track / fault_walk (7 Nov).
 * `analysis/robot_bringup/validate_robot_launch.py`: the robot launch files end to end in the sim (namespace j100_0000); case
   `lateral` (y push to the side limit at 0.4 m/s): fault_track, steered back to |y| < 1 mm, fault_stopped after the belt stopped,
   robot stayed on the belt.
