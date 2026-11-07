@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""Gazebo against Simulink on the comparison protocol, PID and SMC, 1.0 km/h: one metrics table (protocol_metrics, the same
-code for both: parity with the MATLAB metrics checked on the Simulink export) and a transients figure.
+"""Gazebo against Simulink on the comparison protocol, 1.0 km/h, PID, SMC and ADRC tuned to the same worst-case Ms
+(treadmill_matlab design/ms_rule/ms_rule.md): one metrics table per controller (protocol_metrics, the same code for both: parity
+with the MATLAB metrics checked on the Simulink export) and a transients figure.
 
   python3 analysis/comparison_gz/compare_gz_simulink.py
-        [--gz02 ~/erdem_jackal_data/protocol_gz_ramp02] [--gz05 ~/erdem_jackal_data/protocol_gz]
-        [--sim ~/treadmill_matlab/simulink/results/comparison_20261106_noreset/mat] [--out analysis/comparison_gz/results]
+        [--gz ~/erdem_jackal_data/protocol_gz_ms] [--sim ~/treadmill_matlab/simulink/results/comparison_20261107_ms/mat]
+        [--out analysis/comparison_gz/results]
 
-One table per controller, columns: Simulink with the robot model (tag nominal); at the sim belt ramp 0.2 m/s^2 (since 6 Nov):
-Simulink matched to the Gazebo sim (tag gzmatch02: that ramp + the sim's actuator fit) and Gazebo; the same at the old 0.5 m/s^2
-(tag gzmatch; Gazebo runs of 6 Nov).  Mean [min, max] over the repeats / seeds.
+Columns: Simulink with the robot model (tag nominal); Simulink matched to the Gazebo sim (tag gzmatch02: belt ramp 0.2 m/s^2 +
+the sim's actuator fit); Gazebo (belt ramp 0.2, treadmill.yaml).  Mean [min, max] over the repeats / seeds.  The tables of the
+6 Nov tuning (PID and the PM-parity SMC, ramps 0.2 and 0.5) are in git history (gz_vs_simulink.md before 7 Nov).
 """
 import argparse
 import glob
@@ -23,7 +24,8 @@ import numpy as np                # noqa: E402
 
 from erdem_treadmill_tools import protocol_metrics as pm   # noqa: E402
 
-COL = {'pid': '#2a78d6', 'smc': '#eb6834'}
+COL = {'pid': '#2a78d6', 'smc': '#eb6834', 'adrc': '#1baf7a'}
+CTRLS = ('pid', 'smc', 'adrc')
 INK = '#3d3d3b'
 
 
@@ -39,8 +41,7 @@ def fmt(vals, key=''):
     return s + (f' ({n} of {len(vals)} n/s)' if n else '')
 
 
-SETS = [('sim', 'Simulink, robot model (ramp 0.2)'), ('sim02', 'Simulink, Gazebo-matched, ramp 0.2'),
-        ('gz02', 'Gazebo, ramp 0.2'), ('sim05', 'Simulink, Gazebo-matched, ramp 0.5'), ('gz05', 'Gazebo, ramp 0.5')]
+SETS = [('sim', 'Simulink, robot model'), ('sim02', 'Simulink, Gazebo-matched'), ('gz', 'Gazebo')]
 
 
 def gz_runs(d, c):
@@ -50,16 +51,28 @@ def gz_runs(d, c):
     return out
 
 
-def load(gz02, gz05, sim):
+def load(gz, sim):
     runs = {}
-    for c in ('pid', 'smc'):
+    for c in CTRLS:
         sims = lambda tag: [pm.read_sim_csv(d)[1] for d in sorted(glob.glob(os.path.join(sim, f'{tag}_{c}_1.0kmh_s*/')))]  # noqa
         runs[('sim', c)] = sims('nominal')
         runs[('sim02', c)] = sims('gzmatch02')
-        runs[('sim05', c)] = sims('gzmatch')
-        runs[('gz02', c)] = gz_runs(gz02, c)
-        runs[('gz05', c)] = gz_runs(gz05, c)
+        runs[('gz', c)] = gz_runs(gz, c)
     return runs
+
+
+def overview(runs):
+    """the headline metrics, Gazebo against the matched Simulink, all controllers in one table"""
+    keys = [k for k in ('bs_x_peak_mm', 'stop_x_peak_mm', 'x_out_overshoot_pct', 'x_out_settle_s', 'y_out_overshoot_pct',
+                        'y_out_settle_s', 'ss_x_rms_mm', 'ss_y_rms_mm', 'tv_v_mms2', 'tv_w_mrads2', 'compute_median_us')
+            if any(k == kk for kk, _ in pm.TABLE)]
+    lab = dict(pm.TABLE)
+    hdr = '| Metric | ' + ' | '.join(f'{c.upper()} {s}' for c in CTRLS for s in ('Simulink matched', 'Gazebo')) + ' |'
+    md = [hdr, '|---|' + '---:|' * (2 * len(CTRLS))]
+    for k in keys:
+        md.append(f'| {lab[k]} | ' + ' | '.join(fmt([r.get(k, math.nan) for r in runs[(s, c)]], k) for c in CTRLS
+                                                for s in ('sim02', 'gz')) + ' |')
+    return '\n'.join(md)
 
 
 def table(runs, c):
@@ -77,8 +90,8 @@ def series(D, ax):
 
 
 def figure(gz, sim, out, ramp):
-    fig, axs = plt.subplots(2, 3, figsize=(13, 6.5), constrained_layout=True)
-    for i, c in enumerate(('pid', 'smc')):
+    fig, axs = plt.subplots(len(CTRLS), 3, figsize=(13, 3.2 * len(CTRLS)), constrained_layout=True)
+    for i, c in enumerate(CTRLS):
         srcs = []
         b = sorted(glob.glob(os.path.join(gz, f'*_gz_{c}_1.0kmh_r1', 'bag')))
         if b:
@@ -110,22 +123,21 @@ def figure(gz, sim, out, ramp):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--gz02', default=os.path.expanduser('~/erdem_jackal_data/protocol_gz_ramp02'))
-    ap.add_argument('--gz05', default=os.path.expanduser('~/erdem_jackal_data/protocol_gz'))
-    ap.add_argument('--sim', default=os.path.expanduser('~/treadmill_matlab/simulink/results/comparison_20261106_noreset/mat'))
+    ap.add_argument('--gz', default=os.path.expanduser('~/erdem_jackal_data/protocol_gz_ms'))
+    ap.add_argument('--sim', default=os.path.expanduser('~/treadmill_matlab/simulink/results/comparison_20261107_ms/mat'))
     ap.add_argument('--out', default=os.path.join(os.path.dirname(os.path.abspath(__file__)), 'results'))
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
-    runs = load(a.gz02, a.gz05, a.sim)
+    runs = load(a.gz, a.sim)
     with open(os.path.join(a.out, 'gz_vs_simulink.md'), 'w') as f:
-        f.write('# Comparison protocol, 1.0 km/h: Simulink and Gazebo (generated by compare_gz_simulink.py)\n\n')
+        f.write('# Comparison protocol, 1.0 km/h: Simulink and Gazebo, PID / SMC / ADRC at the same worst-case Ms '
+                '(generated by compare_gz_simulink.py)\n\n')
         f.write('Localizer pose, mean [min, max] over seeds / repeats; n/s = not settled in the 20 s window; n/a = not measured '
-                '(computation time: only the robot / Gazebo node measures it, since 6 Nov). Gazebo-matched Simulink = the '
-                "sim's belt ramp and actuator fit. Belt ramp 0.2 m/s^2 = treadmill.yaml since 6 Nov (measured console "
-                'start / STOP); 0.5 = the sim before.\n\n')
-        for c in ('pid', 'smc'):
+                '(computation time: only the robot / Gazebo node measures it). Gazebo-matched Simulink = the sim\'s belt ramp '
+                '(0.2 m/s^2, treadmill.yaml) and actuator fit.\n\n## Overview\n\n' + overview(runs) + '\n\n')
+        for c in CTRLS:
             f.write(f'## {c.upper()}\n\n' + table(runs, c) + '\n\n')
-    figure(a.gz02, a.sim, a.out, 0.2)
+    figure(a.gz, a.sim, a.out, 0.2)
 
 
 if __name__ == '__main__':

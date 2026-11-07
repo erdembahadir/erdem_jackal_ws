@@ -182,7 +182,7 @@ TEST(SmcLaw, CommandsStayWithinTheLimits)
 
 TEST(SmcLaw, LinearInsideTheBoundaryLayer)
 {
-  // inside |s| < phi: w = w_eq - (q_w + k_w / phi_w) s_l (slope K = 2.0 for the design values)
+  // inside |s| < phi: w = w_eq - (q_w + k_w / phi_w) s_l (slope K_w = 1.1896 for the design values)
   SmcParams p = robot_params();
   p.ff_filter_tau = 0.0;
   SmcLaw law;
@@ -191,7 +191,7 @@ TEST(SmcLaw, LinearInsideTheBoundaryLayer)
   const double s = eyaw + p.lam_y / vb * ey;
   ASSERT_LT(std::abs(s), p.phi_w);
   const double K = p.q_w + p.k_w / p.phi_w;
-  EXPECT_NEAR(K, 2.0, 1e-12);
+  EXPECT_NEAR(K, 1.1896, 1e-3);
   EXPECT_NEAR(o.w, -(p.lam_y / vb) * vb * std::sin(eyaw) - K * s, 1e-12);
 }
 

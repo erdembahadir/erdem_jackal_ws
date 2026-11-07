@@ -11,4 +11,8 @@
          base_class_type="erdem_treadmill_control::ControllerBase">
     <description>Sliding mode: integral surface on x with belt-speed feed-forward, lateral/heading surface with the PID's gain schedule; boundary layer (treadmill_matlab design/smc).</description>
   </class>
+  <class name="erdem_treadmill_control::AdrcController" type="erdem_treadmill_control::AdrcController"
+         base_class_type="erdem_treadmill_control::ControllerBase">
+    <description>Linear ADRC: ESO on x with the belt-speed feed-forward on the residual (2-DOF setpoint path), reduced-order ESO on the lateral rate with the PID's gain schedule (treadmill_matlab design/adrc).</description>
+  </class>
 </library>

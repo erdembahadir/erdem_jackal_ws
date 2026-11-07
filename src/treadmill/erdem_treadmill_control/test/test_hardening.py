@@ -1,4 +1,4 @@
-"""Hardening of every controller plugin (PID and SMC), real controller_node + safety_supervisor with the robot configs and a
+"""Hardening of every controller plugin (PID, SMC and ADRC), real controller_node + safety_supervisor with the robot configs and a
 controlled /clock; the test plays the estimator.
 
   estimate jump   the estimate jumps 30 mm (stays valid) -> jump detected, re-entry window, feedback moves at most
@@ -24,7 +24,7 @@ from erdem_treadmill_msgs.srv import SetController
 SP = 0.03
 VB = 0.30
 DT = 0.02                      # controller cycle (rate 50)
-RATE_X = 0.1                   # reentry_rate_x [m/s^2], the same for both plugins (test_smc_config.py)
+RATE_X = 0.1                   # reentry_rate_x [m/s^2], the same for every plugin (test_smc_config.py)
 STEP = RATE_X * DT + 1e-6      # largest feedback change per cycle inside the re-entry window
 
 
@@ -68,7 +68,7 @@ class Rig:
         raise AssertionError(f'no reply from {name}')
 
 
-@pytest.fixture(params=['pid', 'smc'])
+@pytest.fixture(params=['pid', 'smc', 'adrc'])
 def rig(request):
     os.environ['ROS_DOMAIN_ID'] = str(random.randint(150, 200))
     rclpy.init()
@@ -135,7 +135,8 @@ def test_hold_then_resume(rig):
     assert abs(u(resumed[0])) <= STEP, f'first feedback after resume {u(resumed[0]):.4f} m/s, not from zero'
     us = [0.0] + [u(d) for d in resumed if d.reentry]
     assert max(abs(b - a) for a, b in zip(us, us[1:])) <= STEP
-    # integral state kept across the hold: PID i_x; SMC s_x = ex + lam sig with the same ex (d_x)
-    key = 'i_x' if rig.ctrl == 'pid' else 'd_x'
+    # integral state kept across the hold: PID i_x; SMC s_x = ex + lam sig with the same ex (d_x); ADRC the disturbance
+    # estimate z2x (i_x)
+    key = 'd_x' if rig.ctrl == 'smc' else 'i_x'
     k0, k1 = getattr(before, key), getattr(resumed[0], key)
     assert abs(k1 - k0) < 0.002, f'{rig.ctrl} {key} {k0:.4f} -> {k1:.4f} across the hold'

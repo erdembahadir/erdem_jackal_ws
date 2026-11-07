@@ -7,13 +7,14 @@ which also checks this package).
 
 ```
 /treadmill/estimate --> controller_node --/treadmill/cmd_vel_raw--> safety_supervisor --/<ns>/cmd_vel--> robot
-                         |  (pluginlib: pid | ff_only)                |  limits, hold-then-estop
+                         |  (pluginlib: pid | ff_only | smc | adrc)   |  limits, hold-then-estop
                          +--> /treadmill/control_debug                +--> /treadmill/estop_request (Bool)
 ```
 
 * `controller_node` (50 Hz): `ControllerBase::compute(ControlInput, dt) -> ControlOutput` (v, w + debug terms).
-  Plugins: parameter `plugins` (default `[pid, ff_only, smc]`), each name with its class in `<name>.plugin`. The three
-  built-in names have a default class (`pid`, `ff_only`: `src/controllers.cpp`; `smc`: `src/smc_controller.cpp`). Any
+  Plugins: parameter `plugins` (default `[pid, ff_only, smc, adrc]`), each name with its class in `<name>.plugin`. The four
+  built-in names have a default class (`pid`, `ff_only`: `src/controllers.cpp`; `smc`: `src/smc_controller.cpp`; `adrc`:
+  `src/adrc_controller.cpp`). Any
   other name needs `<name>.plugin`, so a new controller needs no edit of the node. Select with the parameter
   `controller`, or the service `~/set_controller` (the incoming controller is reset). Gains are dynamic parameters read
   every cycle (`ros2 param set /controller_node pid.kp_x 2.0`). Setpoint (x, y, yaw) in the treadmill frame,
@@ -86,7 +87,7 @@ holds and while v saturates. The feed-forward low-pass, low-speed mode, hysteres
 they are declared under `smc.*` with the same values (`test/test_smc_config.py` checks both configs).
 
 Hardening (re-entry after an estimate jump, hold → resume, freeze) is tested for every plugin with the same node-level
-test, `test/test_hardening.py` (parametrized over `pid` and `smc`), and in the sim with
+test, `test/test_hardening.py` (parametrized over `pid`, `smc` and `adrc`), and in the sim with
 `analysis/robot_bringup/validate_robot_launch.py --case jump|blip --controller <name>`.
 
 `control_debug` slots for the SMC:
@@ -96,6 +97,33 @@ test, `test/test_hardening.py` (parametrized over `pid` and `smc`), and in the s
 - `p_yaw`: w_eq - q_w s_l;
 - `p_y`: the switching part of w;
 - `i_y`: the surface s_l.
+
+### ADRC (linear active disturbance rejection)
+Design and parameter choice: treadmill_matlab `design/adrc/adrc_design.md` (structure, ESO and EKF feed-forward) and
+`design/ms_rule/ms_rule.md` (gains: the same worst-case modulus margin as the PID). The law is in
+`include/erdem_treadmill_control/adrc_law.hpp` (ROS-free), a port of the Simulink block `sk_adrc_controller.m`;
+`test/test_adrc_law.cpp` checks the port within 1e-9 against vectors from that block, with and without the feed-forward
+(`test/data/adrc_vectors*.csv`, from `design/adrc/adrc_vectors.m`).
+
+    ESO on x = ex + sp_x:  e = x - z1,  z1' = z2 + u_x + 2 wo_x e,  z2' = wo_x^2 e     u_x = wc_x (sp_x - z1) - z2
+    v = (use_ff v_b_ff + u_x) / cos(yaw);  the ESO's input is the applied u_x (after re-entry and limits): no windup
+    lateral, run mode:  yd = v_b_ff sin(yaw),  b0 = max(|v_b_ff|, v_min_sched)
+      ESO on yd: e = yd - z1l, z1l' = z2l + b0 w + 2 wo_y e, z2l' = wo_y^2 e         w = (-wc_y^2 ey - 2 wc_y yd - z2l) / b0
+
+The ESO runs on the absolute x (the node passes the setpoint in `ControlInput.sp_x`), so a setpoint step enters only the
+control law (2-DOF: no overshoot from the step, no reset needed). `use_ff 0` is the pure-ADRC ablation (the ESO carries
+the belt). After a reset the ESOs start at the measurement with zero disturbance estimate; after a hold z1 is
+re-initialised at the measurement and the disturbance estimates are kept; while the supervisor holds (`freeze`) the ESOs
+do not integrate. Low-speed mode: heading only (`w = -2 wc_y eyaw`), as the PID. The shared logic parameters are
+declared under `adrc.*` with the PID's values (`test/test_smc_config.py` checks both configs).
+
+`control_debug` slots for the ADRC:
+- `p_x`: u_x (feedback, after re-entry);
+- `i_x`: the longitudinal disturbance estimate z2x [m/s];
+- `d_x`: z1x - sp_x (the ESO's estimate of ex);
+- `p_yaw`: the lateral feedback w before the limit;
+- `p_y`: z1l (the ESO's estimate of y');
+- `i_y`: the lateral disturbance estimate z2l.
 
 ### PID
 **Longitudinal.** Choose the virtual input u_x = x' and invert the model: v = (v_b_hat + u_x) / cos(yaw). Then

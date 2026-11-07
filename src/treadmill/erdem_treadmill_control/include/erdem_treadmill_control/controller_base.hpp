@@ -13,6 +13,7 @@ struct ControlInput
 {
   double ex = 0, ey = 0, eyaw = 0;   // estimate - setpoint in the treadmill frame; eyaw wrapped to [-pi, pi]
   double yaw = 0;                    // absolute heading in the treadmill frame
+  double sp_x = 0, sp_y = 0, sp_yaw = 0;   // the active setpoint (absolute); ex = x - sp_x
   double v_b = 0;                    // estimated belt speed, belt moves toward the rear [m/s]
   double v_b_var = 0;
   bool valid = true;
