@@ -12,6 +12,7 @@ import subprocess
 import time
 
 import pytest
+import yaml
 import rclpy
 from ament_index_python.packages import get_package_prefix, get_package_share_directory
 from rosgraph_msgs.msg import Clock
@@ -114,7 +115,14 @@ def test_estimate_jump_is_rate_limited(rig):
     us = [u(d0[-1])] + [u(d) for d in win]
     worst = max(abs(b - a) for a, b in zip(us, us[1:]))
     assert worst <= STEP, f'{rig.ctrl}: feedback moved {worst:.5f} m/s in one cycle (limit {STEP:.5f})'
-    assert abs(us[-1] - us[0]) > 10 * RATE_X * DT * 0.9, 'feedback did not move toward the jumped error'
+    if rig.ctrl == 'adrc':
+        # the ADRC re-initialises its observer at the jumped measurement, so its law asks only wc_x * 30 mm (smaller than
+        # what 10 rate-limited steps allow): the feedback must reach that, toward the error
+        wc = yaml.safe_load(open(os.path.join(get_package_share_directory('erdem_treadmill_control'), 'config',
+                                               'control.yaml')))['controller_node']['ros__parameters']['adrc']['wc_x']
+        assert us[-1] - us[0] < -0.9 * wc * 0.03, f'ADRC feedback {us[0]:.4f} -> {us[-1]:.4f}, expected about {-wc * 0.03:.4f}'
+    else:
+        assert abs(us[-1] - us[0]) > 10 * RATE_X * DT * 0.9, 'feedback did not move toward the jumped error'
     assert rig.sup == 'normal'
 
 

@@ -11,7 +11,7 @@ Same timeline in Gazebo and on the robot (Simulink: simulink/comparison/sk_proto
   t0 + 110 console STOP (robot: prompt + bell; Gazebo: --sim-belt publishes 0)   t0 + 125 end
 
 Steps go through /controller_node/set_setpoint (erdem_treadmill_msgs/SetSetpoint: absolute x, y, yaw in the treadmill frame;
-the node resets the controller's integrators on every call). The nominal setpoint is read from the controller_node parameters
+since 6 Nov the node keeps the controller's state on a setpoint change: no reset). The nominal setpoint is read from the controller_node parameters
 setpoint.x / .y / .yaw. Every event is published on /treadmill/protocol_event (std_msgs/String "<event>,<x>,<y>,<yaw>", in
 the bag) and appended to <log_dir>/<run_id>_events.csv with the node clock (sim time in Gazebo).
 
@@ -237,7 +237,7 @@ class ProtocolSteps(Node):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('--controller', required=True, help='active controller plugin (label for the logs): pid | smc | ...')
+    p.add_argument('--controller', required=True, help='active controller plugin (label for the logs): pid | smc | adrc | ...')
     p.add_argument('--belt-kmh', type=float, required=True, choices=SPEEDS_KMH)
     p.add_argument('--repeat', type=int, default=1)
     p.add_argument('--sim-belt', action='store_true', help='Gazebo: start / stop the belt on /treadmill/cmd_speed')

@@ -1,4 +1,32 @@
-# Controller comparison protocol in Gazebo (6 Nov 2026)
+# Controller comparison protocol in Gazebo (6-7 Nov 2026)
+
+## 7 Nov: PID, SMC and ADRC at the same worst-case Ms (current)
+
+All three controllers tuned to the PID's worst-case modulus margin (treadmill_matlab `design/ms_rule/ms_rule.md`; PID
+unchanged, SMC retuned, ADRC new as a plugin). 1.0 km/h, belt ramp 0.2 m/s^2, 3 repeats each, interleaved
+(`~/erdem_jackal_data/protocol_gz_ms/`, `runner_105609.log`): all nine complete, supervisor `normal` throughout, no
+repeats needed.
+
+    sim_mode && python3 analysis/comparison_gz/run_protocol_gz.py --ctrl pid smc adrc --kmh 1.0 --repeats 3 --out ~/erdem_jackal_data/protocol_gz_ms
+    python3 analysis/comparison_gz/compare_gz_simulink.py         # results/gz_vs_simulink.md, results/gz_vs_simulink_transients.png
+
+| 1.0 km/h, mean of 3 | PID Simulink matched | PID Gazebo | SMC Simulink matched | SMC Gazebo | ADRC Simulink matched | ADRC Gazebo |
+|---|---:|---:|---:|---:|---:|---:|
+| Belt-start x peak [mm] | -55.0 | -56.0 | -54.1 | -55.3 | -111 | -109 |
+| Console STOP x peak [mm] | 54.0 | 55.1 | 53.0 | 55.1 | 109 | 110 |
+| x step overshoot [%] | 21.4 | 23.5 | 15.6 | 17.0 | 0 | 0 |
+| x step settling [s] | 4.3 | 4.4 | 4.9 | 5.0 | 16.9 | 17.4 |
+| y step overshoot [%] | 11.4 | 19.9 | 13.4 | 10.8 | 10.8 | 6.3 |
+| Steady x RMS [mm] | 0.51 | 0.51 | 0.56 | 0.55 | 4.1 | 4.1 |
+| Steady y RMS [mm] | 0.40 | 0.86 | 0.40 | 0.83 | 0.40 | 1.11 |
+| Computation per cycle, median [us] | - | 9.5 | - | 11.4 | - | 9.8 |
+
+- **Longitudinal: Gazebo matches the model within 1-3 mm for all three**, including the ADRC's slow loop (belt start
+  -109 against -111 mm, x step settling 17.4 against 16.9 s).
+- **Lateral: the known gap remains** (steady y RMS about 2x in Gazebo; y-step overshoot spread over the repeats). The
+  ADRC's lateral ESO does not close it (steady y RMS 1.11 mm, the largest of the three).
+- The 6 Nov sections below use the earlier SMC gains (PM parity) and are kept as history.
+
 
 Protocol: treadmill_matlab `docs/comparison_protocol.md`. Controllers: PID + FF (robot gains) and SMC (`smc` plugin,
 treadmill_matlab `design/smc/smc_design.md`). Setpoint steps do not reset the integrators (controller_node since 6 Nov

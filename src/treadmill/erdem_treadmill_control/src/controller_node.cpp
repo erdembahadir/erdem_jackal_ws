@@ -447,6 +447,8 @@ private:
     in.valid = true;
     in.freeze = holding && h_freeze;
     in.reentry = h_bumpless && t < reentry_until;
+    in.jump = jumps != last_jumps_;
+    last_jumps_ = jumps;
     in.conditional = h_cond;
     d.freeze = in.freeze;
     d.reentry = in.reentry;
@@ -482,6 +484,7 @@ private:
   bool have_est_ = false, was_hold_ = false;
   double jump_pos_, jump_yaw_, reentry_time_;
   uint32_t jump_count_ = 0;
+  uint32_t last_jumps_ = 0;          // jump_count_ as of the last compute (ControlInput.jump)
   std::string sup_state_;
   rclcpp::Time reentry_until_{0, 0, RCL_ROS_TIME};
   rclcpp::Subscription<std_msgs::msg::String>::SharedPtr sub_status_;

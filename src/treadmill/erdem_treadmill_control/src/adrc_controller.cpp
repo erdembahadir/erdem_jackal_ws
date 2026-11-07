@@ -36,7 +36,7 @@ public:
     p.w_max = node_->get_parameter("limits.w_max").as_double();
     AdrcInput ai;
     ai.ex = in.ex; ai.ey = in.ey; ai.eyaw = in.eyaw; ai.yaw = in.yaw; ai.v_b = in.v_b; ai.sp_x = in.sp_x;
-    ai.freeze = in.freeze; ai.reentry = in.reentry;
+    ai.freeze = in.freeze; ai.reentry = in.reentry; ai.jump = in.jump;
     const AdrcOutput s = law_.step(ai, p, dt);
     ControlOutput o;
     o.v = s.v; o.w = s.w; o.ff = s.ff;

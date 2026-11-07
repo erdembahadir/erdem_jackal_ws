@@ -14,6 +14,8 @@
 // After reset() the ESOs start at the measurement with a zero disturbance estimate.  After a hold (notify_hold(), estimate
 // invalid or supervisor holding) z1 is re-initialised at the measurement and the disturbance estimate z2 is kept.  With
 // freeze (supervisor holding, hardening.freeze) the ESOs do not integrate: the wheels do not follow the controller then.
+// After a detected estimate jump (jump) z1 is re-initialised at the new measurement and z2 kept, as after a hold: otherwise
+// the ESO reads the jump as a disturbance and the slow loop carries the robot away (sim jump case, 7 Nov: 136 mm).
 #pragma once
 
 #include <algorithm>
@@ -38,6 +40,7 @@ struct AdrcInput
   double ex = 0, ey = 0, eyaw = 0, yaw = 0, v_b = 0;
   double sp_x = 0;                        // absolute x setpoint: the ESO runs on x = ex + sp_x (2-DOF setpoint path)
   bool freeze = false, reentry = false;
+  bool jump = false;                      // the estimate jumped (MATLAB block: reentry == 2)
 };
 
 struct AdrcOutput
@@ -83,7 +86,7 @@ public:
     // --- longitudinal
     const double x = in.ex + in.sp_x;
     if (have_x_ == RESET) {z1x_ = x; z2x_ = 0.0;}
-    if (have_x_ == HOLD) z1x_ = x;
+    if (have_x_ == HOLD || (in.jump && have_x_ == RUN)) z1x_ = x;
     have_x_ = RUN;
     double u_x = p.wc_x * (in.sp_x - z1x_) - z2x_;
     if (in.reentry) {
@@ -111,7 +114,7 @@ public:
     if (run) {
       b0 = std::max(vs, p.v_min_sched);
       if (have_l_ == RESET) {z1l_ = yd; z2l_ = 0.0;}
-      if (have_l_ == HOLD) z1l_ = yd;
+      if (have_l_ == HOLD || (in.jump && have_l_ == RUN)) z1l_ = yd;
       have_l_ = RUN;
       w_unsat = (-p.wc_y * p.wc_y * in.ey - 2.0 * p.wc_y * yd - z2l_) / b0;
     } else {

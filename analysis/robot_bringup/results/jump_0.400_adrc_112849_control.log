@@ -1,0 +1,24 @@
+[INFO] [launch]: All log files can be found below /home/erdem/.ros/log/2026-11-07-11-29-10-266077-erdem-177887
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [controller_node-1]: process started with pid [177890]
+[INFO] [safety_supervisor-2]: process started with pid [177891]
+[controller_node-1] [INFO] [1794040150.399720554] [controller_node]: controller plugin 'pid' = erdem_treadmill_control::PidController
+[controller_node-1] [INFO] [1794040150.399864041] [controller_node]: controller plugin 'ff_only' = erdem_treadmill_control::FeedforwardController
+[controller_node-1] [INFO] [1794040150.400252857] [controller_node]: controller plugin 'smc' = erdem_treadmill_control::SmcController
+[controller_node-1] [INFO] [1794040150.400576959] [controller_node]: controller plugin 'adrc' = erdem_treadmill_control::AdrcController
+[controller_node-1] [INFO] [1794040150.408274403] [controller_node]: controller_node: pid, input /treadmill/estimate, setpoint (0.030, 0.000, 0.000)
+[controller_node-1] [WARN] [1794040150.486046800] [controller_node]: clock jumped forward by 11.082 s: treated as an estimate outage
+[safety_supervisor-2] [WARN] [1794040150.593463434] [safety_supervisor]: clock jumped forward by 11.164 s: held data is stale
+[controller_node-1] [INFO] [1794040153.206854807] [controller_node]: engaged
+[safety_supervisor-2] [INFO] [1794040153.246611485] [safety_supervisor]: supervisor active
+[controller_node-1] [INFO] [1794040206.659573644] [controller_node]: estimate jump 30.0 mm / 0.00 deg: rate-limiting feedback for 0.5 s
+[controller_node-1] [INFO] [1794040212.662725968] [controller_node]: estimate jump 30.0 mm / 0.00 deg: rate-limiting feedback for 0.5 s
+[WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+[safety_supervisor-2] [INFO] [1794040226.888009509] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[controller_node-1] [INFO] [1794040226.888009636] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[INFO] [safety_supervisor-2]: sending signal 'SIGINT' to process[safety_supervisor-2]
+[INFO] [controller_node-1]: sending signal 'SIGINT' to process[controller_node-1]
+[safety_supervisor-2] [INFO] [1794040226.890794822] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[controller_node-1] [INFO] [1794040226.891099550] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[INFO] [safety_supervisor-2]: process has finished cleanly [pid 177891]
+[INFO] [controller_node-1]: process has finished cleanly [pid 177890]

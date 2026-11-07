@@ -75,7 +75,7 @@ void check_vectors(const std::string & path, double use_ff)
   const auto rows = read_csv(path);
   ASSERT_GT(rows.size(), 1000u);
   AdrcLaw law;
-  int n_sat_v = 0, n_sat_w = 0, n_low = 0, n_hold = 0, n_reentry = 0;
+  int n_sat_v = 0, n_sat_w = 0, n_low = 0, n_hold = 0, n_reentry = 0, n_jump = 0;
   for (const auto & r : rows) {
     const int k = static_cast<int>(r.at("k"));
     if (r.at("reset") > 0) law.reset();
@@ -90,6 +90,8 @@ void check_vectors(const std::string & path, double use_ff)
     in.ex = r.at("ex"); in.sp_x = r.at("sp_x"); in.ey = r.at("ey"); in.eyaw = r.at("eyaw"); in.yaw = r.at("yaw");
     in.v_b = r.at("vb");
     in.reentry = r.at("reentry") > 0;
+    in.jump = r.at("jump") > 0;
+    n_jump += in.jump;
     const AdrcOutput o = law.step(in, p, DT);
     ASSERT_NEAR(o.v, r.at("v"), 1e-9) << "row " << k;
     ASSERT_NEAR(o.w, r.at("w"), 1e-9) << "row " << k;
@@ -112,6 +114,7 @@ void check_vectors(const std::string & path, double use_ff)
   EXPECT_GT(n_low, 0);
   EXPECT_GT(n_hold, 0);
   EXPECT_GT(n_reentry, 0);
+  EXPECT_EQ(n_jump, 2);
 }
 
 AdrcParams robot_params()
@@ -293,6 +296,30 @@ TEST(AdrcLaw, HoldThenResumeKeepsTheDisturbanceEstimate)
   l2.notify_hold();
   l2.step(at(-0.01), p, DT);
   EXPECT_DOUBLE_EQ(l2.z2x(), z2b);
+}
+
+TEST(AdrcLaw, EstimateJumpReinitialisesTheObserver)
+{
+  // a detected jump: z1 at the new measurement, z2 kept, so the disturbance estimate does not read the jump
+  const AdrcParams p = robot_params();
+  AdrcLaw a, b;
+  for (int i = 0; i < 300; ++i) {a.step(at(0.0), p, DT); b.step(at(0.0), p, DT);}
+  const double z2 = a.z2x();
+  AdrcInput in = at(0.03);
+  in.reentry = true;
+  in.jump = true;
+  a.step(in, p, DT);
+  b.step(in, p, DT);                    // b without the flag below
+  in.jump = false;
+  AdrcLaw c = b;
+  for (int i = 0; i < 25; ++i) {a.step(in, p, DT); c.step(in, p, DT);}
+  AdrcInput nj = at(0.03);
+  nj.reentry = true;
+  AdrcLaw d;
+  for (int i = 0; i < 300; ++i) d.step(at(0.0), p, DT);
+  for (int i = 0; i < 26; ++i) d.step(nj, p, DT);
+  EXPECT_LT(std::abs(a.z2x() - z2), 1e-3);                 // with the flag: z2 hardly moves in 0.5 s
+  EXPECT_GT(std::abs(d.z2x() - z2), 10 * std::abs(a.z2x() - z2));   // without: the ESO reads the jump as a disturbance
 }
 
 TEST(AdrcLaw, EstimateJumpIsRateLimited)

@@ -19,6 +19,7 @@ struct ControlInput
   bool valid = true;
   bool freeze = false;               // supervisor holds / estimate was lost: integrators must not move
   bool reentry = false;              // estimate just returned or jumped: rate-limit the feedback terms
+  bool jump = false;                 // the estimate jumped since the last compute (jump detection): observers re-initialise
   bool conditional = true;           // conditional integration: no error integration while the command is saturated
 };
 

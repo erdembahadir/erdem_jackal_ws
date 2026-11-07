@@ -113,8 +113,9 @@ Design and parameter choice: treadmill_matlab `design/adrc/adrc_design.md` (stru
 The ESO runs on the absolute x (the node passes the setpoint in `ControlInput.sp_x`), so a setpoint step enters only the
 control law (2-DOF: no overshoot from the step, no reset needed). `use_ff 0` is the pure-ADRC ablation (the ESO carries
 the belt). After a reset the ESOs start at the measurement with zero disturbance estimate; after a hold z1 is
-re-initialised at the measurement and the disturbance estimates are kept; while the supervisor holds (`freeze`) the ESOs
-do not integrate. Low-speed mode: heading only (`w = -2 wc_y eyaw`), as the PID. The shared logic parameters are
+re-initialised at the measurement and the disturbance estimates are kept, and the same after a detected estimate jump
+(`ControlInput.jump`, set by the node when its jump detector fired since the last cycle: otherwise the ESO reads the jump
+as a disturbance); while the supervisor holds (`freeze`) the ESOs do not integrate. Low-speed mode: heading only (`w = -2 wc_y eyaw`), as the PID. The shared logic parameters are
 declared under `adrc.*` with the PID's values (`test/test_smc_config.py` checks both configs).
 
 `control_debug` slots for the ADRC:
