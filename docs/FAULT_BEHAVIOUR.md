@@ -49,11 +49,12 @@ estimate had stopped the robot on the running belt, and the walk had held the he
   robot is positioned with the joystick on a stopped belt, and the robot would then drive back to the setpoint by itself.
   Until 7 Nov the supervisor commanded zero after every teleop, and the belt carried the robot off the rear end
   (`analysis/comparison_gz/results/p0_validation.md`).
-* **Teleop backup procedure (lab sheets):** if the joystick is used with the belt moving, KEY pulls the safety key at
-  once, and the joystick operator keeps the robot driving forward at about belt speed until the belt has stopped. The
-  supervisor's recovery cannot undo the time the wheels spend near zero: the joystick held still, the 0.5 s mux timeout,
-  and the climb back to belt speed at a_max. At 1.5 km/h, a joystick held neutral for 0.5 s still ends past the rear end
-  in the sim (teleop sim case, `analysis/teleop_release/README.md`).
+* **Joystick rule on a running belt (lab sheets, 7 Nov):** only in an emergency, only to drive forward, never held
+  neutral; KEY pulls the safety key first, then the joystick operator keeps the robot driving forward at about belt speed
+  until the belt has stopped. Mandatory at 1.5 km/h. The supervisor's recovery cannot undo the time the wheels spend near
+  zero: the joystick held still, the 0.5 s mux timeout, and the climb back to belt speed at a_max. At 1.5 km/h, a
+  joystick held neutral for 0.5 s still ends 4.4 cm (PID) / 5.7 cm (SMC) past the rear end in the sim (teleop sim case,
+  `analysis/teleop_release/README.md`). No faster recovery acceleration is used: wheel slip on the belt is not modelled.
 * The fault phases run whatever the controller's mode (disengaging does not stop them). The console's `x` (reset) ends them; it is
   refused while `fault_track` / `fault_walk` / `fault_ramp` runs and `/treadmill/state` does not show a stopped belt.
 * The console shows `!!! PULL THE SAFETY KEY !!!` in red, with the bell, for every fault phase (and for a stop-mode `estop`).
