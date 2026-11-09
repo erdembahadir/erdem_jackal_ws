@@ -8,7 +8,8 @@ estimate x / y / yaw RMS and peak (steady window: belt start + 15 s .. belt stop
 belt-start x peak (first 15 s after the start); belt-speed estimate mean / std against FTMS; controller mode switches; v / w
 saturation %; supervisor states and events; localizer latency_ms (definition A) p95 and count > 50 ms; invalid poses, rejects;
 lateral bursts (lidar |y| > 6 mm or |yaw| > 0.6 deg, merged when < 3 s apart, as analysis/lab_20261103/rep2_bursts.py) and the
-largest y / yaw spectral line 0.02-2 Hz in the steady window.  The clouds are not read.  Times are seconds from the bag start.
+largest y / yaw spectral line 0.02-2 Hz in the steady window; the lab abort check for the controller that ran (ABORT_X_MM).
+The clouds are not read.  Times are seconds from the bag start.
 """
 import argparse
 import collections
@@ -24,6 +25,13 @@ NS = '/j100_0948'
 SKIP = {f'{NS}/sensors/lidar3d_0/points', '/treadmill/reference_cloud', f'{NS}/tf', f'{NS}/tf_static'}
 BELT_ON = 0.05          # [m/s] belt counts as running above this
 BURST_Y, BURST_YAW, BURST_GAP = 6.0, 0.6, 3.0     # mm, deg, s
+# Lab x abort, |estimate x - nominal x0| while engaged (docs/LAB_NEXT_PROTOCOL.md).  10 cm (BRINGUP) for PID and SMC.  ADRC 15 cm,
+# decided 9 Nov 2026: at the common Ms its belt-start / STOP excursion is ~11 cm in sim (-112 mm model, -138 mm at the slowest
+# sysid fit); 15 cm still leaves > 0.26 m from the footprint to the hood and the rear belt end.  ADRC at 1.0 km/h only.
+ABORT_X_MM = {'adrc': 150.0}
+ABORT_X_DEFAULT_MM = 100.0
+ABORT_Y_MM = 20.0       # in practice the supervisor warning (BRINGUP)
+ADRC_MAX_BELT = 0.35    # [m/s] above this the belt was not at 1.0 km/h (0.278 m/s); 1.5 km/h = 0.417 m/s
 
 
 def read(path):
@@ -95,7 +103,9 @@ def main():
     eng = mode != 'disengaged'
     if eng.any():
         e0, e1 = td[eng][0], td[eng][-1]
-        print(f' engaged {e0:.1f}-{e1:.1f} s ({eng.sum()} cycles); modes while engaged {dict(collections.Counter(mode[eng]))}')
+        ctl = collections.Counter(np.array([m.controller for _, m in db])[eng])
+        ctrl = ctl.most_common(1)[0][0]
+        print(f' engaged {e0:.1f}-{e1:.1f} s ({eng.sum()} cycles); controller {dict(ctl)}; modes while engaged {dict(collections.Counter(mode[eng]))}')
         sw = [(round(td[i], 1), mode[i - 1], mode[i]) for i in range(1, len(mode)) if mode[i] != mode[i - 1]]
         print(f' mode switches {len(sw)}: ' + '; '.join(f'{t} {p}->{q}' for t, p, q in sw[:12]) + (' ...' if len(sw) > 12 else ''))
         sv = np.array([m.sat_v for _, m in db])[eng]; sw_ = np.array([m.sat_w for _, m in db])[eng]
@@ -108,6 +118,7 @@ def main():
               if len(cu) else ' compute() per cycle: not recorded (bag before 6 Nov 2026)')
     else:
         e0 = e1 = None
+        ctl, ctrl = collections.Counter(), None
         print(' never engaged')
 
     # belt start / stop
@@ -155,6 +166,26 @@ def main():
                 kf = (tf >= A) & (tf <= B)
                 msg += f'; FTMS mean {1e3 * vs[kf].mean():.1f} mm/s (FTMS reads up to 11 % low)' if kf.any() else ''
             print(msg)
+
+    # lab abort check, per controller (x / y from the nominal x0, as the console shows them)
+    if est and e0 is not None:
+        ax = ABORT_X_MM.get(ctrl, ABORT_X_DEFAULT_MM)
+        ke = (te >= e0) & (te <= e1)
+        bad = []
+        if len(ctl) > 1:
+            bad.append(f'controller changed while engaged {dict(ctl)}')
+        ix, iy = np.argmax(np.abs(x[ke])), np.argmax(np.abs(y[ke]))
+        if abs(x[ke][ix]) > ax:
+            bad.append(f'|x| {abs(x[ke][ix]):.0f} mm > {ax:.0f} at {te[ke][ix]:.1f} s')
+        if abs(y[ke][iy]) > ABORT_Y_MM:
+            bad.append(f'|y| {abs(y[ke][iy]):.0f} mm > {ABORT_Y_MM:.0f} at {te[ke][iy]:.1f} s')
+        if ctrl == 'adrc' and b0 is not None:
+            kb = (te >= A) & (te <= B)
+            vbm = vb[kb].mean() if kb.any() else vb.max()
+            if vbm > ADRC_MAX_BELT:
+                bad.append(f'ADRC with the belt at {3.6 * vbm:.2f} km/h: ADRC runs at 1.0 km/h only')
+        print(f' ABORT CHECK ({ctrl}: |x| <= {ax:.0f} mm, |y| <= {ABORT_Y_MM:.0f} mm, engaged): '
+              + ('ok, peaks ' + f'x {x[ke][ix]:+.0f} / y {y[ke][iy]:+.0f} mm' if not bad else 'EXCEEDED: ' + '; '.join(bad)))
 
     # supervisor
     if d['/treadmill/supervisor_status']:

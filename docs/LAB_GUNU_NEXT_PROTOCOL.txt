@@ -5,8 +5,11 @@ Simulink ve Gazebo beklentileri: analysis/comparison_gz/results/.
 
 KAPSAM, bu sırayla: a) robot, batarya; b) P1 eşitleme ve derleme; c) bağlanma (engage) duman testi, PID, SMC, ADRC;
 d) 1.0 km/h'de protokol: PID, SMC ve ADRC için 3'er tekrar, sırayla karışık (PID r1, SMC r1, ADRC r1, PID r2, ...);
-e) 1.5 km/h'de aynısı, yalnızca zaman kalırsa ve YALNIZCA JOYSTICK KURALIYLA (aşağıda);
-f) her koşudan sonra protokol metrikleriyle hızlı bakış.
+e) 1.5 km/h'de YALNIZCA PID VE SMC (ADRC YOK), sırayla karışık, yalnızca zaman kalırsa ve YALNIZCA JOYSTICK KURALIYLA
+(aşağıda); f) her koşudan sonra protokol metrikleriyle hızlı bakış.
+SÜRE (tahmin): a) 5 + b) 15 + c) 8 + d) 9 koşu x ~7 dk = 63 + gün sonu ~10 -> e) olmadan YAKLAŞIK 1 sa 40 dk.
+e) 6 koşu x ~7 dk = 42 dk ekler -> e) ile YAKLAŞIK 2 sa 25 dk. Her tekrarlanan koşu ~7 dk ekler. e)'ye yalnızca en az
+50 dk kaldıysa ve batarya hâlâ >= %50 ise başlayın.
 Açık bir nedeni olmayan ilk iptalde gün biter. Bir SMC veya ADRC koşusunda gözle görülen salınım veya titreşim (tekerlek
 vızıltısı, robotun sarsılması) olursa koşu iptal edilir (ÖNCE ANAHTAR) ve bugün o kontrolcüyle başka koşu yapılmaz; diğer
 kontrolcüler sürebilir.
@@ -14,13 +17,14 @@ kontrolcüler sürebilir.
 7 KASIM'DAN BERİ ÜÇ KONTROLCÜ DE PID İLE AYNI EN KÖTÜ DURUM MODÜL PAYINA (Ms) AYARLI (treadmill_matlab
 design/ms_rule/ms_rule.md). PID değişmedi; SMC'NİN KAZANÇLARI DEĞİŞTİ (daha yumuşak); ADRC robotta yeni.
 
-  >>> ADRC'Lİ HERHANGİ BİR BANT KOŞUSUNDAN ÖNCE AÇIK KARAR (sizin). PID'in Ms'inde ADRC yavaş: bant başlangıcında beklenen
-  >>> x tepe değeri 1.0 km/h'de YAKLAŞIK -11 cm (model -112 mm, en yavaş sysid uyumunda -138 mm; Gazebo f bölümündeki
-  >>> tabloda), konsol STOP'ta yaklaşık +11 cm. İkisi de aşağıdaki 10 cm x İPTAL KURALINI aşıyor; mevcut kuralla her ADRC
-  >>> koşusu bant başlangıcında iptal edilir. Robot denetleyicinin sınırlarından uzak kalır (arka uyarı payı ayar noktasının
-  >>> yaklaşık 37 cm gerisinde). Karar verilene kadar (ADRC koşuları için x iptalini yükseltmek, ör. 1.0 km/h'de 15 cm, ya da
-  >>> kuralı koruyup ADRC'yi atlamak) d) ve e)'DE ADRC KOŞULARINI ATLAYIN, PID ve SMC'yi sırayla karışık koşun. 1.5 km/h'de
-  >>> beklenen ADRC tepesi yaklaşık -14 cm (model).
+  >>> ADRC: 9 KASIM'DA KARAR VERİLDİ. ADRC YALNIZCA 1.0 km/h'DE koşar; x İPTALİ YALNIZCA ADRC KOŞULARI İÇİN 15 cm'ye
+  >>> yükseltildi. PID ve SMC 10 cm x iptalini korur. 1.5 km/h'DE ADRC YOK.
+  >>> Neden: PID'in en kötü durum Ms'ine ayarlı ADRC yavaş; simülasyonda bant başlangıcındaki x sapması 1.0 km/h'de
+  >>> YAKLAŞIK -11 cm (model -112 mm, en yavaş sysid uyumunda -138 mm; Gazebo -109 mm), konsol STOP'ta yaklaşık +11 cm.
+  >>> Bu her koşuda 10 cm kuralını aşar. 15 cm'de robot ayak izinden bandın iki ucuna da HÂLÂ 0.26 m'DEN FAZLA kalır (ayar
+  >>> noktası x 0.03 m, yarım boy 0.254 m: -15 cm'de arka uca 0.33 m, +15 cm'de kaputa 0.27 m; denetleyicinin uyarı payı
+  >>> ayar noktasının yaklaşık 37 cm gerisinde). 1.5 km/h'de model tepesi yaklaşık -14 cm (-135 mm), 15 cm'ye çok yakın;
+  >>> bu yüzden orada ADRC yok. y iptali (2 cm) üçü için aynı.
 
 KOŞU SIRASINDA ROBOTA, BANDA VE KOŞU BANDI KONSOLUNA KİMSE DOKUNMAZ (STOP'ta ANAHTAR hariç). Ayar noktası adımlarını betik
 kendisi uygular. Kimse robotu düzeltmez.
@@ -53,6 +57,8 @@ DURDURMA SIRASI (bant dönen her koşu)
   y notu: bant 0.50 m, robot 0.43 m, yani HER YANDA 3.5 cm boşluk. Denetleyici |y| ~ 3.0 cm'de arıza verir, 2.0 cm'de uyarır;
   5 cm iptali bantta hiç gelmez. Pratikte |y| > 2 cm (denetleyici uyarısı) İPTAL sayılır.
   28 Ekim'den beri eklenen (aynı eylem, ÖNCE ANAHTAR): konsolda sarı "COMMAND BUT NO WHEEL MOTION" = iptal.
+  ADRC KOŞULARI İÇİN İSTİSNA (9 Kasım kararı, sayfanın başı): |x hatası| > 15 cm, yalnızca 1.0 km/h'de. Yukarıdaki diğer her
+  şey değişmedi ve üç kontrolcü için aynı. quicklook.py koşan kontrolcünün sınırını kontrol eder (f).
 
   BANT DÖNERKEN JOYSTICK: KURAL (7 Kasım). Bant dönerken joystick YALNIZCA ACİL DURUMDA ve YALNIZCA İLERİ SÜRMEK için
   kullanılır. ASLA NÖTR TUTULMAZ. ÖNCE ANAHTAR: ANAHTAR anahtarı çeker, sonra joystick'i kullanan kişi bant durana kadar
@@ -75,8 +81,8 @@ DURDURMA SIRASI (bant dönen her koşu)
   KONSOLDAKİ x / y, ADIMLANAN AYAR NOKTASINDAN DEĞİL NOMİNAL x0'DAN ÖLÇÜLÜR. Protokol sırasında beklenen:
     x: 20 s boyunca (t0 + 30 s'den itibaren) yaklaşık +50 mm, aşmayla yaklaşık +60 mm'ye kadar (10 cm iptal sınırından uzak);
     y: 20 s boyunca (t0 + 70 s'den itibaren) yaklaşık +10 mm, aşmayla yaklaşık +12 mm'ye kadar.
-    ADRC FARKLI: bant başlangıcı yaklaşık -11 cm (yukarıdaki açık karar), STOP yaklaşık +11 cm; x adımı aşmasız, yaklaşık 17 s'de
-    +50 mm'ye sürünerek çıkar, y adımı yaklaşık 18 s'de.
+    ADRC FARKLI: bant başlangıcı yaklaşık -11 cm, STOP yaklaşık +11 cm (15 cm'lik iptalinin içinde, sayfanın başı); x adımı
+    aşmasız, yaklaşık 17 s'de +50 mm'ye sürünerek çıkar, y adımı yaklaşık 18 s'de.
   y adımı sırasında 2 cm y iptaline yaklaşık 8 mm pay kalır; 2 Kasım'daki yanal sıçramalar +10 ile +12 mm idi.
   |y| > 2 cm'ye ulaşan koşu iptal edilir ve tekrarlanır, sayılmaz.
 
@@ -92,9 +98,8 @@ a) ROBOTU BUL, BATARYA (~5 dk)
   PC terminalleri (zenoh istemcisi): 6 Kasım'daki gibi.
 
 b) P1 EŞİTLEME VE DERLEME (~15 dk)
-  Kaynak = adrc-plugin-20261107 DALI (master + ADRC eklentisi ve yeni SMC / ADRC kazançları; master'a birleştirilmesi
-  ONAYINIZI BEKLİYOR, o zamana kadar bu dalı eşitleyin). Master zaten comparison-smc-20261106 (6 Kasım) ve
-  teleop-release-20261107 (7 Kasım) birleştirmelerini içeriyor. Robottaki koda göre (28 Ekim kontrol paketi; 2 Kasım
+  Kaynak = MASTER (9 Kasım'dan beri adrc-plugin-20261107'yi içeriyor: ADRC eklentisi ve ortak Ms kuralına göre SMC / ADRC
+  kazançları; ayrıca comparison-smc-20261106, 6 Kasım, ve teleop-release-20261107, 7 Kasım). Robottaki koda göre (28 Ekim kontrol paketi; 2 Kasım
   araçları) değişenler:
     erdem_treadmill_control:
       eklenti listesi parametresi;
@@ -114,8 +119,8 @@ b) P1 EŞİTLEME VE DERLEME (~15 dk)
 
   PC (önce deneme, listeyi okuyun, sonra -n olmadan tekrarlayın; asla --delete):
 
-    cd ~/erdem_jackal_ws && git fetch && git switch adrc-plugin-20261107 && git pull --ff-only && git log --oneline -3
-        # beklenen: "Merge branch 'teleop-release-20261107'" üzerinde ADRC eklentisi commit'i (ya da birleştirildiyse master)
+    cd ~/erdem_jackal_ws && git fetch && git switch master && git pull --ff-only && git log --oneline -3
+        # beklenen: "Merge branch 'adrc-plugin-20261107'" (b9dfeb8) ya da onun üzerinde daha yeni bir master commit'i
     rsync -avn --exclude=build/ --exclude=install/ --exclude=log/ --exclude=src/third_party/ --exclude=.venv_ftms/ --exclude=.git/ \
           --exclude=__pycache__/ --exclude=analysis/baseline_v1/par_n3/ --exclude=analysis/baseline_v1/par_n4/ ./ robot@$ROBOT_IP:erdem_jackal_ws/
 
@@ -124,7 +129,7 @@ b) P1 EŞİTLEME VE DERLEME (~15 dk)
     cd ~/erdem_jackal_ws
     nice -n 19 colcon build --packages-up-to erdem_treadmill_control erdem_treadmill_estimator erdem_treadmill_tools --parallel-workers 2
     source install/setup.bash
-    echo "$(date): P1 synced (adrc-plugin-20261107: master + ADRC plugin, Ms-rule gains) + built control/estimator/tools/msgs" >> ~/CHANGES_BY_ERDEM.md
+    echo "$(date): P1 synced (master b9dfeb8+: ADRC plugin, Ms-rule gains) + built control/estimator/tools/msgs" >> ~/CHANGES_BY_ERDEM.md
     ros2 pkg executables erdem_treadmill_tools | grep -E 'protocol_steps|protocol_metrics|station_keeping_console|run_recorder'   # 4 satır
     grep -c -E "SmcController|AdrcController" src/treadmill/erdem_treadmill_control/plugins.xml                                   # 2
 
@@ -176,7 +181,8 @@ c) BAĞLANMA DUMAN TESTİ, PID, SMC, ADRC (bant duruyor, ~8 dk)
   7. KALIR ("engage refused: ..." veya titreşim): tam metni not edin; o kontrolcüyle bugün protokol koşusu yok.
 
 d) 1.0 km/h'DE PROTOKOL: PID r1, SMC r1, ADRC r1, PID r2, SMC r2, ADRC r2, PID r3, SMC r3, ADRC r3 (koşu başına ~7 dk)
-  ADRC koşuları yalnızca baştaki açık karar verildikten sonra; karar yoksa sıra PID r1, SMC r1, PID r2, ... (altı koşu).
+  Dokuz koşu, ADRC 15 cm x iptaliyle (sayfanın başı). Karışık sıra bataryayı ve bandın ısınmasını üç kontrolcüye yayar;
+  tekrardan sonra da sırayı koruyun (tekrarlanan koşu sonraki turda kendi yerine girer, sona değil).
   Her koşudan önce:
     c) geçti;
     robot x0'da (bir koşudan sonra nominal ayar noktasında durur; yeniden yerleştirme yalnızca e-stop AÇIKKEN);
@@ -209,8 +215,9 @@ d) 1.0 km/h'DE PROTOKOL: PID r1, SMC r1, ADRC r1, PID r2, SMC r2, ADRC r2, PID r
   Kontrolcü STOP'tan önce bağlantıyı keserse veya denetleyici estop / arıza durumuna girerse pencere "ABORTED: ..." ile çıkar.
   O koşu sayılmaz: nedeni not edin ve neden anlaşıldıktan sonra tekrarlayın.
 
-e) 1.5 km/h'DE PROTOKOL (yalnızca d)'deki 1.0 km/h koşularının hepsi sayıldıysa ve zaman varsa)
-  Aynı sıra ve adımlar: --belt-kmh 1.5, konsol 1.5 km/h, etiketler proto_<kontrolcü>_15_r<n>. YALNIZCA JOYSTICK
+e) 1.5 km/h'DE PROTOKOL, YALNIZCA PID VE SMC (yalnızca d)'deki 1.0 km/h koşularının hepsi sayıldıysa ve zaman varsa)
+  Sıra PID r1, SMC r1, PID r2, SMC r2, PID r3, SMC r3 (altı koşu, ~42 dk). 1.5 km/h'DE ADRC YOK (sayfanın başı).
+  Aynı adımlar: --belt-kmh 1.5, konsol 1.5 km/h, etiketler proto_<kontrolcü>_15_r<n>, x iptali 10 cm. YALNIZCA JOYSTICK
   KURALIYLA (sayfanın başı): yalnızca ileri, asla nötr, önce anahtar.
 
 f) HER KOŞUDAN SONRA HIZLI BAKIŞ (robot, "chk" penceresi, ~15 s)
@@ -224,6 +231,9 @@ f) HER KOŞUDAN SONRA HIZLI BAKIŞ (robot, "chk" penceresi, ~15 s)
   quicklook.py bunu "compute() per cycle" olarak yazar. İptal edilmiş
   veya adım olayları eksik bir koşuyu reddeder.
   Sonraki koşudan önce kontrol edin:
+    "ABORT CHECK (...): ok" (quicklook.py; adrc için 15 cm, pid ve smc için 10 cm, y'de 2 cm, bağlı pencere boyunca; bant
+    1.0 km/h üstündeyken koşan bir ADRC koşusunu da işaretler). Canlıda iptal edilmemiş bir koşuda "EXCEEDED": koşu
+    sayılmaz, not edin; anlaşılana kadar açık nedeni olmayan bir iptal gibi ele alın;
     metadata.yaml var;
     sayımlarda /treadmill/protocol_event var (~12 mesaj);
     "supervisor events 0";
@@ -261,8 +271,8 @@ BU OTURUMDAN ÖNCEKİ PC SONUÇLARI (7 Kasım, yalnızca simülasyon; 6 Kasım s
   Robot başlatma dosyalarının simülasyon doğrulaması (analysis/comparison_gz/results/p0_validation.md, 7 Kasım bölümü):
     7 Kasım kazançlarıyla SMC: dropout, limit, jump, blip TÜMÜ GEÇTİ;
     ADRC: dropout ve limit TÜMÜ GEÇTİ; jump ve blip'te sağlamlık kontrollerinin hepsi geçiyor, ama "robot ayar noktasına yakın"
-    kontrolü bant başlangıcında ve sondaki bant durmasında kalıyor (131 / 137 mm, sınır 100 mm): baştaki açık karardaki yavaş
-    bant reddi, sıçrama / hold işlemesi değil.
+    kontrolü bant başlangıcında ve sondaki bant durmasında kalıyor (131 / 137 mm, sınır 100 mm): baştaki ADRC kararındaki yavaş
+    bant reddi (ikisi de 15 cm'lik iptalin altında), sıçrama / hold işlemesi değil.
     ADRC sıçrama işlemesi: algılanan bir kestirim sıçramasında gözlemci yeni ölçümde yeniden başlatılır (+30 mm'lik sıçramada
     gerçek pozun sapması 20 mm; değişiklikten önce 35 mm).
 
