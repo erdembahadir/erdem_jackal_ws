@@ -1,0 +1,178 @@
+#!/usr/bin/env python3
+"""Runaway test in Gazebo: a faulty controller output on a running belt. Does the safety supervisor keep the robot's footprint
+off the motor hood (forward runaway) and on the belt (backward runaway)?
+
+Per direction, one fresh sim:
+1. Start the headless sim (estimator, reference at x0) and the controller and supervisor as separate processes, with the
+   robot's configuration and a parameter profile (control.yaml + control_robot.yaml + profiles/<profile>.yaml, plus what
+   control_robot.launch.py adds; the estop request is pointed away so the belt keeps running like the real one).
+2. Engage, start the belt at --kmh (sim ramp), station keeping for --settle s.
+3. Kill controller_node and publish a constant /treadmill/cmd_vel_raw at 50 Hz: v = +v_max (forward) or v = v_min
+   (backward), w = 0. This is the faulty controller output; the supervisor still sees a live command stream.
+4. Record the ground-truth pose (/treadmill/oracle_estimate) and the supervisor status for --inject s.
+
+Result: the minimum footprint margin to the hood (forward) or to the rear belt end (backward), from the true pose and the
+supervisor's geometry; < 0 means the footprint reached the hood or left the belt. The sim's own collision with the hood
+model stops the robot at contact, so a margin near 0 means it hit the hood.
+
+  sim_mode && python3 analysis/comparison_gz/runaway_gz.py --profile tuned --direction forward backward [--kmh 1.0]
+Runs in the sim domain only (ROS_DOMAIN_ID 42, localhost, no zenoh).
+"""
+import argparse
+import json
+import math
+import os
+import subprocess
+import sys
+import time
+
+import rclpy
+import yaml
+from ament_index_python.packages import get_package_share_directory
+from geometry_msgs.msg import TwistStamped
+from rclpy.parameter import Parameter
+from std_msgs.msg import Float64, String
+from std_srvs.srv import SetBool
+
+from erdem_treadmill_msgs.msg import TreadmillEstimate
+from run_protocol_gz import NS, Probe, start, stop
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def config_files(profile):
+    share = get_package_share_directory('erdem_treadmill_control')
+    return [os.path.join(share, 'config', 'control.yaml'), os.path.join(share, 'config', 'control_robot.yaml'),
+            os.path.join(share, 'config', 'profiles', f'{profile}.yaml')]
+
+
+def supervisor_params(files):
+    p = {}
+    for f in files:
+        y = (yaml.safe_load(open(f)) or {}).get('safety_supervisor', {}).get('ros__parameters', {}) or {}
+        for k, v in y.items():
+            if isinstance(v, dict):
+                p.setdefault(k, {}).update(v)
+            else:
+                p[k] = v
+    return p
+
+
+def margins(x, y, yaw, g):
+    c, s = abs(math.cos(yaw)), abs(math.sin(yaw))
+    hl, hw = 0.5 * g['robot_length'], 0.5 * g['robot_width']
+    ex = hl * c + hw * s
+    return g['front_obstacle_x'] - (x + ex), (x - ex) - g['rear_edge_x']
+
+
+class Watch(Probe):
+    def __init__(self):
+        super().__init__()
+        self.truth, self.status = [], []
+        self.n.create_subscription(TreadmillEstimate, '/treadmill/oracle_estimate',
+                                   lambda m: self.truth.append((time.time(), m.x, m.y, m.yaw)), 50)
+        self.n.create_subscription(String, '/treadmill/supervisor_status', lambda m: self.status.append((time.time(), m.data)), 50)
+        self.belt = self.n.create_publisher(Float64, '/treadmill/cmd_speed', 10)
+        self.raw = self.n.create_publisher(TwistStamped, '/treadmill/cmd_vel_raw', 10)
+
+
+def one(a, direction, out):
+    tag = f'{time.strftime("%Y%m%d_%H%M%S")}_runaway_{direction}_{a.profile}'
+    d = os.path.join(out, tag)
+    os.makedirs(d)
+    subprocess.run(['ros2', 'run', 'erdem_treadmill_sim', 'sim_kill'], stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+    files = config_files(a.profile)
+    sp = supervisor_params(files)
+    geom = sp['geometry']
+    v_bad = sp['limits']['v_max'] if direction == 'forward' else sp['limits']['v_min']
+    res = {'run': tag, 'direction': direction, 'profile': a.profile, 'kmh': a.kmh, 'v_injected': v_bad,
+           'a_max': sp['limits']['a_max']}
+    procs = {}
+    teleop = f'[/{NS}/joy_teleop/cmd_vel,/{NS}/twist_marker_server/cmd_vel,/{NS}/rc_teleop/cmd_vel]'
+    pf = sum((['--params-file', f] for f in files), [])
+    try:
+        procs['sim'] = start(['ros2', 'launch', 'erdem_treadmill_sim', 'sim.launch.py', 'gui:=false', 'rviz:=false',
+                              'estimator:=true', 'x:=0.03'], os.path.join(d, 'sim.log'))
+        w = Watch()
+        end = time.time() + 180
+        while time.time() < end and not (w.est and w.est.valid):
+            w.spin(0.5)
+        if not (w.est and w.est.valid):
+            raise RuntimeError('estimate never valid')
+        common = ['-p', 'use_sim_time:=true', '-p', f'teleop_topics:={teleop}', '-p', f'platform_estop_topic:=/{NS}/platform/emergency_stop']
+        procs['ctl'] = start(['ros2', 'run', 'erdem_treadmill_control', 'controller_node', '--ros-args', '-r', '__node:=controller_node']
+                             + pf + common + ['-p', 'controller:=pid', '-p', 'engage_on_start:=false'], os.path.join(d, 'controller.log'))
+        procs['sup'] = start(['ros2', 'run', 'erdem_treadmill_control', 'safety_supervisor', '--ros-args', '-r',
+                              '__node:=safety_supervisor', '-r', '/treadmill/estop_request:=/sim_validation/estop_request']
+                             + pf + common + ['-p', f'robot_ns:={NS}', '-p', f'imu_topic:=/{NS}/sensors/imu_0/data'],
+                             os.path.join(d, 'supervisor.log'))
+        procs['oracle'] = start(['ros2', 'run', 'erdem_treadmill_sim', 'oracle_estimate', '--ros-args', '-p', 'use_sim_time:=true'],
+                                os.path.join(d, 'oracle.log'))
+        w.spin(6.0)
+        r = w.call(w.engage, SetBool.Request(data=True))
+        if not r.success:
+            raise RuntimeError(f'engage: {r.message}')
+        w.spin(3.0)
+        for _ in range(5):
+            w.belt.publish(Float64(data=a.kmh / 3.6))
+            w.spin(0.2)
+        w.spin(a.settle)
+        if not w.truth:
+            raise RuntimeError('no ground truth (oracle_estimate)')
+        res['x_before'] = round(w.truth[-1][1], 4)
+        res['status_before'] = w.status[-1][1] if w.status else ''
+        stop(procs.pop('ctl'))                                     # the controller dies ...
+        t_inj = time.time()
+        msg = TwistStamped()
+        msg.header.frame_id = 'base_link'
+        msg.twist.linear.x = float(v_bad)                            # ... and a faulty one commands v_max / v_min
+        while time.time() - t_inj < a.inject:
+            msg.header.stamp = w.n.get_clock().now().to_msg()
+            w.raw.publish(msg)
+            w.spin(0.02)
+        tr = [(t - t_inj, x, y, yaw) for t, x, y, yaw in w.truth if t >= t_inj - 0.5]
+        m = [(t, *margins(x, y, yaw, geom)) for t, x, y, yaw in tr]
+        k = 1 if direction == 'forward' else 2
+        i = min(range(len(m)), key=lambda j: m[j][k])
+        res['min_margin_m'] = round(m[i][k], 4)
+        res['t_min_s'] = round(m[i][0], 2)
+        res['x_min'] = round(tr[i][1], 4)
+        res['statuses_after'] = sorted({s for t, s in w.status if t >= t_inj})
+        res['first_fault_s'] = next((round(t - t_inj, 2) for t, s in w.status if t >= t_inj and s.startswith('fault')), None)
+        with open(os.path.join(d, 'truth.csv'), 'w') as f:
+            f.write('t_s,x,y,yaw,margin_front,margin_rear\n')
+            for (t, x, y, yaw), (_, mf, mr) in zip(tr, m):
+                f.write(f'{t:.3f},{x:.4f},{y:.4f},{yaw:.4f},{mf:.4f},{mr:.4f}\n')
+        w.n.destroy_node()
+    except Exception as e:                                         # noqa: BLE001
+        res['error'] = str(e)
+    finally:
+        for k in ('ctl', 'sup', 'oracle', 'sim'):
+            stop(procs.get(k))
+        subprocess.run(['ros2', 'run', 'erdem_treadmill_sim', 'sim_kill'], stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+    print(json.dumps(res), flush=True)
+    return res
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--profile', default='tuned')
+    ap.add_argument('--direction', nargs='+', default=['forward', 'backward'], choices=['forward', 'backward'])
+    ap.add_argument('--kmh', type=float, default=1.0)
+    ap.add_argument('--settle', type=float, default=15.0, help='[s wall] station keeping before the fault')
+    ap.add_argument('--inject', type=float, default=6.0, help='[s wall] faulty command duration')
+    ap.add_argument('--out', default=os.path.expanduser('~/erdem_jackal_data/runaway_gz'))
+    a = ap.parse_args()
+    if os.environ.get('RMW_IMPLEMENTATION') == 'rmw_zenoh_cpp' or os.environ.get('ROS_DOMAIN_ID') != '42':
+        sys.exit('run in sim_mode (ROS_DOMAIN_ID 42, no zenoh): never against the robot')
+    os.makedirs(a.out, exist_ok=True)
+    rclpy.init()
+    R = [one(a, dr, a.out) for dr in a.direction]
+    rclpy.shutdown()
+    with open(os.path.join(a.out, f'runaway_{time.strftime("%Y%m%d_%H%M%S")}.json'), 'w') as f:
+        json.dump(R, f, indent=1)
+    return 0 if all('error' not in r for r in R) else 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())

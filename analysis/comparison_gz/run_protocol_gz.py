@@ -29,6 +29,7 @@ from erdem_treadmill_msgs.srv import SetController
 from erdem_treadmill_tools.run_recorder import topics
 
 NS = 'j100_0000'
+PLATFORM_OUT = f'/{NS}/platform_velocity_controller/cmd_vel_out'   # diff_drive_controller limited output (publish_limited_velocity)
 LATCHED = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL, reliability=ReliabilityPolicy.RELIABLE)
 
 
@@ -80,12 +81,12 @@ class Probe:
 
 
 def one_run(a, ctrl, kmh, rep, out):
-    tag = f'{time.strftime("%Y%m%d_%H%M%S")}_gz_{ctrl}_{kmh:.1f}kmh_r{rep}'
+    tag = f'{time.strftime("%Y%m%d_%H%M%S")}_gz_{ctrl}{"base" if a.profile == "baseline" else ""}_{kmh:.1f}kmh_r{rep}'
     d = os.path.join(out, tag)
     os.makedirs(d)
     subprocess.run(['ros2', 'run', 'erdem_treadmill_sim', 'sim_kill'], stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
     procs = {}
-    res = {'run': tag, 'ctrl': ctrl, 'kmh': kmh, 'repeat': rep, 'belt_ramp': a.belt_ramp or 'treadmill.yaml'}
+    res = {'run': tag, 'ctrl': ctrl, 'kmh': kmh, 'repeat': rep, 'belt_ramp': a.belt_ramp or 'treadmill.yaml', 'profile': a.profile}
     t_wall = time.time()
     try:
         procs['sim'] = start(['ros2', 'launch', 'erdem_treadmill_sim', 'sim.launch.py', 'gui:=false', 'rviz:=false',
@@ -98,7 +99,7 @@ def one_run(a, ctrl, kmh, rep, out):
         if not (pr.est and pr.est.valid):
             raise RuntimeError('estimate never valid (sim / reference capture)')
         procs['ctl'] = start(['ros2', 'launch', 'erdem_treadmill_control', 'control_robot.launch.py', f'robot_ns:={NS}',
-                              'use_sim_time:=true', 'estop_request_topic:=/sim_validation/estop_request'],
+                              'use_sim_time:=true', 'estop_request_topic:=/sim_validation/estop_request', f'profile:={a.profile}'],
                              os.path.join(d, 'control.log'))
         procs['oracle'] = start(['ros2', 'run', 'erdem_treadmill_sim', 'oracle_estimate', '--ros-args', '-p', 'use_sim_time:=true'],
                                 os.path.join(d, 'oracle.log'))
@@ -108,7 +109,7 @@ def one_run(a, ctrl, kmh, rep, out):
             raise RuntimeError(f'set_controller {ctrl}: {r.message}')
         bag = os.path.join(d, 'bag')
         procs['bag'] = start(['ros2', 'bag', 'record', '-s', 'mcap', '--use-sim-time', '-o', bag] + topics(NS)
-                             + ['/treadmill/oracle_estimate'], os.path.join(d, 'bag.log'))
+                             + ['/treadmill/oracle_estimate', PLATFORM_OUT], os.path.join(d, 'bag.log'))
         pr.spin(3.0)
         procs['steps'] = start(['ros2', 'run', 'erdem_treadmill_tools', 'protocol_steps', '--controller', ctrl, '--belt-kmh',
                                 f'{kmh}', '--repeat', str(rep), '--sim-belt', '--log-dir', d], os.path.join(d, 'steps.log'))
@@ -149,6 +150,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--ctrl', nargs='+', default=['pid', 'smc', 'adrc'])
     ap.add_argument('--kmh', type=float, default=1.0)
+    ap.add_argument('--profile', default='tuned', choices=['tuned', 'baseline'], help='control_robot.launch.py profile')
     ap.add_argument('--repeats', type=int, default=3)
     ap.add_argument('--belt-ramp', default='', help='sim belt ramp [m/s^2] (sim.launch.py belt_ramp); empty = treadmill.yaml (0.2)')
     ap.add_argument('--first-repeat', type=int, default=1, help='number of the first repeat (to repeat an aborted run)')

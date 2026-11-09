@@ -63,6 +63,9 @@ public:
     geom_.robot_width = declare_parameter("geometry.robot_width", 0.43);
     x_warn_ = declare_parameter("margins.x_warn", 0.10);                      // [m] footprint to belt end / hood
     x_estop_ = declare_parameter("margins.x_estop", 0.05);
+    // speed-dependent (time-to-collision) part of the front / rear limits: the margins grow by ttc_time x the estimated ground
+    // speed toward that edge (v_wheel cos(yaw) - v_b); 0 = static margins only (behaviour before 9 Nov)
+    ttc_time_ = declare_parameter("margins.ttc_time", 0.0);
     y_warn_ = declare_parameter("margins.y_warn", 0.015);                     // [m] footprint to belt side edge (3.5 cm nominal per side)
     y_estop_ = declare_parameter("margins.y_estop", 0.005);
     const double rate = declare_parameter("rate", 50.0);
@@ -297,15 +300,22 @@ private:
       // margins of the rotated footprint to the belt edges / hood (footprint.hpp, shared with the controller's setpoint check)
       const auto fm = erdem_treadmill_control::footprint_margins(est_.x, est_.y, est_.yaw, geom_);
       const double m_side = fm.side, m_front = fm.front, m_rear = fm.rear;
+      const double xdot = est_.v_wheel * std::cos(est_.yaw) - est_.belt_speed;      // ground speed along x (estimate)
+      const double add_f = ttc_time_ * std::max(xdot, 0.0), add_r = ttc_time_ * std::max(-xdot, 0.0);
       const std::string why = " (x " + std::to_string(est_.x) + ", y " + std::to_string(est_.y) + ", yaw " + std::to_string(est_.yaw) + ")";
       if (m_side < y_estop_) estop_locked("lateral_limit", "margin to the belt side edge " + std::to_string(m_side) + " m" + why);
-      else if (m_front < x_estop_) estop_locked("longitudinal_limit", "margin to the hood " + std::to_string(m_front) + " m" + why);
-      else if (m_rear < x_estop_) estop_locked("longitudinal_limit", "margin to the rear belt end " + std::to_string(m_rear) + " m" + why);
+      else if (m_front < x_estop_ + add_f) {
+        estop_locked("longitudinal_limit", "margin to the hood " + std::to_string(m_front) + " m (limit " +
+          std::to_string(x_estop_ + add_f) + " m at " + std::to_string(xdot) + " m/s)" + why);
+      } else if (m_rear < x_estop_ + add_r) {
+        estop_locked("longitudinal_limit", "margin to the rear belt end " + std::to_string(m_rear) + " m (limit " +
+          std::to_string(x_estop_ + add_r) + " m at " + std::to_string(xdot) + " m/s)" + why);
+      }
       else if (m_side < y_warn_) {
         RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 1000, "margin to the belt side edge %.3f m below warning level", m_side);
-      } else if (m_front < x_warn_) {
+      } else if (m_front < x_warn_ + add_f) {
         RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 1000, "margin to the hood %.3f m below warning level", m_front);
-      } else if (m_rear < x_warn_) {
+      } else if (m_rear < x_warn_ + add_r) {
         RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 1000, "margin to the rear belt end %.3f m below warning level", m_rear);
       }
     }
@@ -569,7 +579,7 @@ private:
   std::string fault_cause_, fault_phase_;
   rclcpp::Subscription<sensor_msgs::msg::Imu>::SharedPtr sub_imu_;
   std::vector<rclcpp::Subscription<geometry_msgs::msg::TwistStamped>::SharedPtr> teleop_subs_;
-  double fault_a_max_ = -1.0, fault_v_max_ = -1.0;
+  double fault_a_max_ = -1.0, fault_v_max_ = -1.0, ttc_time_ = 0.0;
   double v_min_, v_max_, w_max_, a_max_, hold_time_, watchdog_, y_warn_, y_estop_, x_warn_, x_estop_;
   erdem_treadmill_control::BeltGeometry geom_;
   std::mutex mtx_;

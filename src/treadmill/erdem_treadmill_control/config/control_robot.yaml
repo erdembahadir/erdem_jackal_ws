@@ -36,6 +36,8 @@ safety_supervisor:
     # fault behaviour on the real belt (docs/FAULT_BEHAVIOUR.md): never zero velocity on a running belt.  On an estimate /
     # controller fault (after hold_time) or a position limit the robot walks at the belt-speed estimate, heading held by the
     # platform gyro, until fault_walk_time after the fault started, then ramps to zero at fault_ramp_decel.
+    margins:
+      ttc_time: 0.5                  # [s] front / rear limits grow by 0.5 s x the ground speed toward the edge (runaway, 9 Nov)
     fault_mode: walk
     fault_walk_time: 1.5             # [s] safety key ~0.44 m/s^2 (28 Oct): 1.5 s covers key pulls 0.5-2 s after the alarm up to 0.5 m/s
                                      #     (docs/FAULT_BEHAVIOUR.md); late-pull rear risk: slack tether to the handrail

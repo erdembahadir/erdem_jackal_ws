@@ -9,11 +9,16 @@ belt-start x peak (first 15 s after the start); belt-speed estimate mean / std a
 saturation %; supervisor states and events; localizer latency_ms (definition A) p95 and count > 50 ms; invalid poses, rejects;
 lateral bursts (lidar |y| > 6 mm or |yaw| > 0.6 deg, merged when < 3 s apart, as analysis/lab_20261103/rep2_bursts.py) and the
 largest y / yaw spectral line 0.02-2 Hz in the steady window; the lab abort check for the controller that ran (ABORT_X_MM).
+Also (9 Nov): the battery voltage at the start and end of the run (/<ns>/platform/bms/state, recorded by run_recorder; recording
+only); the profile of the run from its label ('base' in the label = profile baseline, else tuned) and its normal limits checked on
+the commands (|v_cmd|, |dv/dt|; bags before 10 Nov = baseline, --profile overrides); WATCH items: steady v_cmd std, wheel vs lidar
+speed (slip: wheel speed - (lidar dx/dt + belt speed): OAK-D tag speed with --belt-speed, else FTMS as a ROUGH indicator), x error against the IMU forward acceleration (levelling); a final SUMMARY line per run.
 The clouds are not read.  Times are seconds from the bag start.
 """
 import argparse
 import collections
 import os
+import re
 import sys
 
 import numpy as np
@@ -32,6 +37,25 @@ ABORT_X_MM = {'adrc': 150.0}
 ABORT_X_DEFAULT_MM = 100.0
 ABORT_Y_MM = 20.0       # in practice the supervisor warning (BRINGUP)
 ADRC_MAX_BELT = 0.35    # [m/s] above this the belt was not at 1.0 km/h (0.278 m/s); 1.5 km/h = 0.417 m/s
+# Parameter profiles (erdem_treadmill_control config/profiles): normal-operation limits [m/s], [m/s^2].  The run label carries the
+# profile: 'base' in the label (e.g. proto_pidbase_10_r1) = baseline (robot PID until 9 Nov), else tuned.
+PROFILE_LIMITS = {'tuned': (1.0, 1.9), 'baseline': (0.7, 0.5)}
+BATTERY_MIN_V = 25.3    # [V] lab rule (~50 %, bags 26 Oct - 2 Nov: 58-65 % = 25.9-26.5 V, 20 % = 22.7 V); read standing still
+WHEEL_R = 0.098         # [m] platform wheel radius (diff_4wd.yaml)
+
+
+PROFILES_SINCE = '20261110'     # first lab day with the parameter profiles; earlier bags ran the robot PID with the old limits
+
+
+def profile_of(name, override=None):
+    """(profile, how it was decided) of a run bag: --profile, else bags before PROFILES_SINCE = baseline (pre-profile), else the
+    label ('base' in it = baseline, otherwise tuned)."""
+    if override:
+        return override, '--profile'
+    m = re.search(r'(20\d{6})_\d{6}', name)
+    if m and m.group(1) < PROFILES_SINCE:
+        return 'baseline', f'pre-profile bag ({m.group(1)})'
+    return ('baseline', 'label') if 'base' in name else ('tuned', 'label')
 
 
 def read(path):
@@ -82,6 +106,10 @@ def main():
     ap.add_argument('bag')
     ap.add_argument('--steady', nargs=2, type=float, metavar=('A', 'B'), help='steady window [s from bag start], overrides the automatic one')
     ap.add_argument('--sp', type=float, default=0.03, help='setpoint x [m] (control.yaml)')
+    ap.add_argument('--profile', choices=['tuned', 'baseline'], default=None,
+                    help='override the profile read from the label / bag date')
+    ap.add_argument('--belt-speed', default=None, help='belt speed ground truth for the slip check: tag_speed.csv of '
+                    'belt_video (OAK-D, column t_bag_s aligned to the bag); replaces the FTMS rough indicator')
     a = ap.parse_args()
     path = a.bag if os.path.isdir(a.bag) else os.path.expanduser(os.path.join('~/erdem_jackal_data/bags', a.bag))
     path = path.rstrip('/')
@@ -95,6 +123,16 @@ def main():
             '/treadmill/cmd_vel_raw', f'{NS}/cmd_vel', f'{NS}/platform/cmd_vel', f'{NS}/platform/emergency_stop', f'{NS}/rc_teleop/cmd_vel',
             f'{NS}/platform/safety_stop']
     print(' counts: ' + ', '.join(f'{k.replace(NS + "/", "")} {cnt.get(k, "absent")}' for k in keys))
+    profile, why = profile_of(os.path.basename(path), a.profile)
+    bms = d[f'{NS}/platform/bms/state']
+    if bms:
+        pc = lambda m: 100 * (m.percentage if m.percentage <= 1.0 else m.percentage / 100.0)
+        v_bat = (bms[0][1].voltage, bms[-1][1].voltage)
+        print(f' battery: start {v_bat[0]:.2f} V ({pc(bms[0][1]):.0f} %), end {v_bat[1]:.2f} V ({pc(bms[-1][1]):.0f} %)'
+              + ('' if v_bat[0] >= BATTERY_MIN_V else f'  BELOW {BATTERY_MIN_V} V AT THE START: lab rule'))
+    else:
+        v_bat = (float('nan'), float('nan'))
+        print(' battery: no platform/bms/state in the bag')
 
     # engaged window, modes, saturation
     db = d['/treadmill/control_debug']
@@ -159,6 +197,7 @@ def main():
             print(f' estimate, whole engaged: x RMS {rms(x[ke]):.2f} peak {pk(x[ke]):+.1f} | y RMS {rms(y[ke]):.2f} peak {pk(y[ke]):+.1f} mm | yaw peak {pk(yaw[ke]):+.2f} deg')
         if b0 is not None:
             ks = (te >= b0) & (te <= b0 + 15)
+            peak_bs = pk(x[ks])
             print(f' belt-start x peak (first 15 s) {pk(x[ks]):+.1f} mm at {te[ks][np.argmax(np.abs(x[ks]))]:.1f} s; belt-stop x peak (to +10 s) '
                   f'{pk(x[(te >= b1) & (te <= b1 + 10)]):+.1f} mm')
             msg = f' belt-speed estimate, steady: mean {1e3 * vb[k].mean():.1f} std {1e3 * vb[k].std():.1f} mm/s'
@@ -186,6 +225,61 @@ def main():
                 bad.append(f'ADRC with the belt at {3.6 * vbm:.2f} km/h: ADRC runs at 1.0 km/h only')
         print(f' ABORT CHECK ({ctrl}: |x| <= {ax:.0f} mm, |y| <= {ABORT_Y_MM:.0f} mm, engaged): '
               + ('ok, peaks ' + f'x {x[ke][ix]:+.0f} / y {y[ke][iy]:+.0f} mm' if not bad else 'EXCEEDED: ' + '; '.join(bad)))
+
+    # profile limits on the commands, WATCH items
+    summ = {'peak': float('nan'), 'std': float('nan'), 'slip': float('nan'), 'lev': float('nan')}
+    if d[f'{NS}/cmd_vel'] and e0 is not None:
+        tc = T(f'{NS}/cmd_vel'); vc = np.array([m.twist.linear.x for _, m in d[f'{NS}/cmd_vel']])
+        kc = (tc >= e0) & (tc <= e1)
+        vmax, amax = PROFILE_LIMITS[profile]
+        acc = np.abs(np.diff(vc[kc])) / np.maximum(np.diff(tc[kc]), 1e-3) if kc.sum() > 2 else np.array([0.0])
+        print(f' profile {profile} ({why}): |v_cmd| max {np.abs(vc[kc]).max():.3f} m/s (limit {vmax}), |dv/dt| p99 '
+              f'{np.percentile(acc, 99):.2f} m/s^2 (limit {amax})' + ('  ABOVE THE PROFILE LIMIT' if np.abs(vc[kc]).max() > vmax + 1e-3 else ''))
+        ks = (tc >= A) & (tc <= B)
+        if ks.sum() > 50:
+            summ['std'] = 1e3 * vc[ks].std()
+            print(f' WATCH command: steady v_cmd std {summ["std"]:.1f} mm/s (sim, tuned PID, realistic noise ~7.6; robot PID ~5.6)')
+    js = d[f'{NS}/platform/joint_states']; lp_ = d['/treadmill/lidar_pose']
+    gt = None
+    if a.belt_speed:                                   # OAK-D tag speed (belt_video), bag time base
+        import csv as _csv
+        rows = [r_ for r_ in _csv.DictReader(open(a.belt_speed)) if r_.get('t_bag_s')]
+        if rows:
+            gt = (np.array([float(r_['t_bag_s']) for r_ in rows]) - t0, np.array([float(r_['speed_m_s']) for r_ in rows]), 'OAK-D tag speed')
+    if gt is None and src == 'FTMS':
+        gt = (tf, vs, 'FTMS (ROUGH: setpoint, up to 11 % low, lags)')
+    if js and lp_ and gt is not None and b0 is not None:
+        tg_src, vg_src, gname = gt
+        tj = T(f'{NS}/platform/joint_states'); vw = WHEEL_R * np.array([np.mean(m.velocity) if len(m.velocity) else np.nan for _, m in js])
+        tl_ = T('/treadmill/lidar_pose'); lx = np.array([m.x for _, m in lp_])
+        tg = np.arange(max(tl_[0], tj[0], tg_src[0]), min(tl_[-1], tj[-1], tg_src[-1]), 0.1)
+        if len(tg) > 20:
+            lxs = np.interp(tg, tl_, lx); dx = np.gradient(np.convolve(lxs, np.ones(5) / 5, 'same'), tg)
+            res = np.interp(tg, tj, vw) - (dx + np.interp(tg, tg_src, vg_src))
+            kss = (tg >= A) & (tg <= B)
+            summ['slip'] = 1e3 * np.nanstd(res[kss])
+            rough = gname.startswith('FTMS')
+            print(f' WATCH slip{" (ROUGH INDICATOR)" if rough else ""}: wheel - (lidar dx/dt + belt from {gname}), steady window: '
+                  f'mean {1e3 * np.nanmean(res[kss]):+.0f} mm/s, std {summ["slip"]:.0f} mm/s'
+                  + (' - a constant offset is the FTMS scale; the belt start is not checked with FTMS (it lags); use the OAK-D '
+                     'belt speed (--belt-speed) when recorded' if rough else ''))
+            if not rough:
+                kb_ = (tg >= b0) & (tg <= b0 + 15)
+                if kb_.any():
+                    print(f'   belt start (OAK-D): |residual| max {1e3 * np.nanmax(np.abs(res[kb_])):.0f} mm/s')
+    else:
+        print(' WATCH slip: needs a belt-speed reference (OAK-D tag_speed.csv via --belt-speed, or FTMS /treadmill/state) with the belt running')
+    imu = d[f'{NS}/sensors/imu_0/data']
+    if imu and est and b0 is not None and e0 is not None:
+        ti = T(f'{NS}/sensors/imu_0/data'); ai = np.array([m.linear_acceleration.x for _, m in imu])
+        kk = (te >= max(b0, e0)) & (te <= min(b1, e1))
+        if kk.sum() > 100:
+            aa = np.interp(te[kk], ti, np.convolve(ai, np.ones(25) / 25, 'same')); aa = aa - aa.mean()
+            xx = x[kk] - x[kk].mean()
+            slope = float(np.dot(aa, xx) / max(np.dot(aa, aa), 1e-9)); cc = float(np.corrcoef(aa, xx)[0, 1])
+            summ['lev'] = slope
+            print(f' WATCH levelling: x error vs IMU forward acceleration (belt running): {slope:+.1f} mm per m/s^2, r {cc:+.2f} '
+                  f'(a tilt-like localizer error shows as |r| > 0.5)')
 
     # supervisor
     if d['/treadmill/supervisor_status']:
@@ -224,6 +318,13 @@ def main():
         if kl.sum() > 100:
             print(f' spectral line, steady (amplitude in mm / deg): y {line(tl[kl], ly[kl])}, yaw {line(tl[kl], lyaw[kl])}, '
                   f'x {line(tl[kl], 1e3 * (np.array([m.x for _, m in lp])[kl] - a.sp))}')
+    # one-line run summary (copy into the run table)
+    pb = locals().get('peak_bs', float('nan'))
+    abort = locals().get('bad', None)
+    print(f'SUMMARY {os.path.basename(path)} | ctrl {ctrl} | profile {profile} | battery {v_bat[0]:.2f} -> {v_bat[1]:.2f} V | '
+          f'belt-start x peak {pb:+.1f} mm | steady v_cmd std {summ["std"]:.1f} mm/s | slip residual std {summ["slip"]:.0f} mm/s'
+          f'{" (rough, FTMS)" if not a.belt_speed else ""} | '
+          f'levelling {summ["lev"]:+.1f} mm/(m/s^2) | abort {"ok" if not abort else "EXCEEDED"}')
 
 
 if __name__ == '__main__':
