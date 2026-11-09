@@ -1,294 +1,351 @@
-LAB OTURUMU: KONTROLCÜ KARŞILAŞTIRMA PROTOKOLÜ, PID, SMC VE ADRC (tarih: ____)
-==============================================================================
-İngilizce asıl: docs/LAB_NEXT_PROTOCOL.md (adımlar ve komutlar aynı). Protokol: treadmill_matlab docs/comparison_protocol.md.
-Simulink ve Gazebo beklentileri: analysis/comparison_gz/results/.
+LAB OTURUMU: AYARLANMIŞ KONTROLCÜLER, PROTOKOL PID, SMC, ADRC VE ESKİ ROBOT PID'İ (tarih: ____)
+=============================================================================================
+İngilizce asıl: docs/LAB_NEXT_PROTOCOL.md (adımlar ve komutlar aynı).
+Kaynaklar:
+  - protokol: treadmill_matlab docs/comparison_protocol.md;
+  - tasarım: treadmill_matlab design/pid_tuning_amax/pid_tuning_amax.md (dal pid-tuner-20261109);
+  - Gazebo kontrolleri: analysis/comparison_gz/results/phase4_tuned_gz.md.
 
-KAPSAM, bu sırayla: a) robot, batarya; b) P1 eşitleme ve derleme; c) bağlanma (engage) duman testi, PID, SMC, ADRC;
-d) 1.0 km/h'de protokol: PID, SMC ve ADRC için 3'er tekrar, sırayla karışık (PID r1, SMC r1, ADRC r1, PID r2, ...);
-e) 1.5 km/h'de YALNIZCA PID VE SMC (ADRC YOK), sırayla karışık, yalnızca zaman kalırsa ve YALNIZCA JOYSTICK KURALIYLA
-(aşağıda); f) her koşudan sonra protokol metrikleriyle hızlı bakış.
-SÜRE (tahmin): a) 5 + b) 15 + c) 8 + d) 9 koşu x ~7 dk = 63 + gün sonu ~10 -> e) olmadan YAKLAŞIK 1 sa 40 dk.
-e) 6 koşu x ~7 dk = 42 dk ekler -> e) ile YAKLAŞIK 2 sa 25 dk. Her tekrarlanan koşu ~7 dk ekler. e)'ye yalnızca en az
-50 dk kaldıysa ve batarya hâlâ >= %50 ise başlayın.
-Açık bir nedeni olmayan ilk iptalde gün biter. Bir SMC veya ADRC koşusunda gözle görülen salınım veya titreşim (tekerlek
-vızıltısı, robotun sarsılması) olursa koşu iptal edilir (ÖNCE ANAHTAR) ve bugün o kontrolcüyle başka koşu yapılmaz; diğer
-kontrolcüler sürebilir.
+SON LAB GÜNÜNDEN BU YANA NE DEĞİŞTİ:
+  - Kazançlar: üç kontrolcü de kutup yerleştirmeyle değil, optimizasyonla ayarlandı. Her biri, robotun zaten koştuğu
+    dayanıklılıkta (en kötü durum Ms 1.455) ve aynı komut-gürültüsü sınırıyla en küçük en kötü durum bant başlangıcı
+    tepesini verir.
+  - PID'de ölçülen hız üzerinden bir D terimi var: EKF'nin tekerlek hızı eksi bant hızı, lidar konumu değil.
+  - Normal çalışma sınırları: v 1.0 m/s (0.7 idi), a 1.9 m/s^2 (0.5 idi), platformun 2.0'ının hemen altında.
+  - Arıza davranışı DEĞİŞMEDİ: arıza evreleri 0.5 m/s^2 ve 0.7 m/s'yi korur.
+  - Denetleyicide yeni:
+      - kaput ve arka uç yakınında bir FREN MESAFESİ HIZ BARİYERİ;
+      - hız sınırlama aralığına 20 ms üst sınır.
+  - Profiller: kazançlar ve sınırlar tek bir launch argümanıyla değişir: profile:=tuned (varsayılan) veya
+    profile:=baseline (9 Kasım'a kadarki robot PID'i ve sınırları).
 
-7 KASIM'DAN BERİ ÜÇ KONTROLCÜ DE PID İLE AYNI EN KÖTÜ DURUM MODÜL PAYINA (Ms) AYARLI (treadmill_matlab
-design/ms_rule/ms_rule.md). PID değişmedi; SMC'NİN KAZANÇLARI DEĞİŞTİ (daha yumuşak); ADRC robotta yeni.
+KAPSAM, bu sırayla:
+  a) PLATFORM İVME SINIRI KONTROLÜ, YALNIZCA OKUMA (İLK ADIM);
+  b) robot, batarya;
+  c) eşitleme ve derleme;
+  d) ZEMİN ADIM TESTİ (bant koşularından önce);
+  e) OAK-D yer gerçeği kamerası;
+  f) bağlanma duman testi;
+  g) 1.0 km/h'de protokol: ayarlı PID, SMC, ADRC, 3'er tekrar, sırayla karışık;
+  h) zaman kalırsa ESKİ ROBOT PID'İ (profile baseline) 2 kez, kutup yerleştirme referansı olarak;
+  i) her koşudan sonra hızlı bakış.
+BUGÜN 1.5 km/h YOK.
 
-  >>> ADRC: 9 KASIM'DA KARAR VERİLDİ. ADRC YALNIZCA 1.0 km/h'DE koşar; x İPTALİ YALNIZCA ADRC KOŞULARI İÇİN 15 cm'ye
-  >>> yükseltildi. PID ve SMC 10 cm x iptalini korur. 1.5 km/h'DE ADRC YOK.
-  >>> Neden: PID'in en kötü durum Ms'ine ayarlı ADRC yavaş; simülasyonda bant başlangıcındaki x sapması 1.0 km/h'de
-  >>> YAKLAŞIK -11 cm (model -112 mm, en yavaş sysid uyumunda -138 mm; Gazebo -109 mm), konsol STOP'ta yaklaşık +11 cm.
-  >>> Bu her koşuda 10 cm kuralını aşar. 15 cm'de robot ayak izinden bandın iki ucuna da HÂLÂ 0.26 m'DEN FAZLA kalır (ayar
-  >>> noktası x 0.03 m, yarım boy 0.254 m: -15 cm'de arka uca 0.33 m, +15 cm'de kaputa 0.27 m; denetleyicinin uyarı payı
-  >>> ayar noktasının yaklaşık 37 cm gerisinde). 1.5 km/h'de model tepesi yaklaşık -14 cm (-135 mm), 15 cm'ye çok yakın;
-  >>> bu yüzden orada ADRC yok. y iptali (2 cm) üçü için aynı.
+SÜRE (tahmin):
+  a) platform kontrolü                          3 dk
+  b) robot, batarya                             5 dk
+  c) eşitleme ve derleme                       15 dk
+  d) zemin adım testi                          12 dk
+  e) OAK-D kurulumu                            10 dk
+  f) duman testi                                8 dk
+  g) 9 koşu x ~7 dk                            63 dk
+  gün sonu                                     10 dk
+  -> h) olmadan YAKLAŞIK 2 sa 05 dk.
+  h) 2 koşu x ~7 dk + ~5 dk profil değişimi    19 dk
+  -> h) ile YAKLAŞIK 2 sa 25 dk.
+Her tekrarlanan koşu ~7 dk ekler. h)'ye yalnızca en az 25 dk kaldıysa ve batarya hâlâ >= 25.3 V ise başlayın.
+
+NE ZAMAN DURULUR:
+  - Açık bir nedeni olmayan ilk iptalde gün biter.
+  - Bir SMC veya ADRC koşusunda gözle görülen salınım veya titreşim (tekerlek vızıltısı, robotun sarsılması) olursa koşu
+    iptal edilir (ÖNCE ANAHTAR) ve bugün o kontrolcüyle başka koşu yapılmaz. Diğerleri sürebilir.
+  - NORMAL BİR KOŞUDA "barrier,..." OLAYI (hızlı bakış, supervisor events): robot fren bariyerinin devreye gireceği kadar
+    bir kenara yaklaşmış demektir. Açık nedeni olmayan iptal gibi ele alın.
+
+  >>> SMC KOŞULARI AYNI ZAMANDA PI-PID KARŞILAŞTIRMASIDIR. Ms 1.455'te serbestçe ayarlanan SMC bir PI'ya dönüşür: sınır
+  >>> katmanı 0.38 m, yani doğrusal bölgesinden hiç çıkmaz ve ayarlı PI ile sayısal olarak aynıdır (kp 2.08, ki 0.48;
+  >>> simülasyon tepesi -69.5 mm, ayarlı PI -69.5 mm). Yani donanımda ayarlı PID ile SMC karşılaştırması, "D terimi var /
+  >>> yok" karşılaştırmasıdır.
+
+  >>> ADRC (9 Kasım kararı, değişmedi):
+  >>>   - ADRC YALNIZCA 1.0 km/h'DE koşar; x İPTALİ YALNIZCA ADRC KOŞULARI İÇİN 15 cm. PID ve SMC 10 cm'yi korur.
+  >>>   - Neden 15 cm kalıyor: ayarlı ADRC'nin simülasyondaki bant başlangıcı tepesi en yavaş gecikme durumunda -123 mm
+  >>>     (Gazebo -98 mm nominal), en kötü Monte Carlo örneğinde -141 mm. Bu 80 mm'nin üstünde ve 15 cm'nin 27 mm
+  >>>     (en yavaş gecikme durumu) / 9 mm (en kötü Monte Carlo örneği) içinde.
+  >>>   - x adımı aşım olmadan +50 mm'ye sürünür ve 20 s penceresinde oturmaz. Bu beklenen bir durum.
 
 KOŞU SIRASINDA ROBOTA, BANDA VE KOŞU BANDI KONSOLUNA KİMSE DOKUNMAZ (STOP'ta ANAHTAR hariç). Ayar noktası adımlarını betik
 kendisi uygular. Kimse robotu düzeltmez.
 
-KURALLAR. docs/LAB_DAY.md robot kuralları: robotta yalnızca ~/erdem_jackal_ws, ~/erdem_jackal_data, ~/CHANGES_BY_ERDEM.md
-değişir; apt / pip yok; /etc/clearpath, robot.yaml, ~/colcon_ws, ~/jackal_*, ~/maps, ~/bags'e dokunulmaz; her değişiklik
-~/CHANGES_BY_ERDEM.md'ye yazılır. Robotun her hareketini operatör elle başlatır. Bantta asla kimse olmaz.
-Bant verisi kuralı: robottaki kestirici / kontrolcü /treadmill/state'i okumaz.
+KURALLAR (docs/LAB_DAY.md robot kuralları):
+  - robotta yalnızca ~/erdem_jackal_ws, ~/erdem_jackal_data, ~/CHANGES_BY_ERDEM.md değişir;
+  - apt / pip yok;
+  - /etc/clearpath, robot.yaml, ~/colcon_ws, ~/jackal_*, ~/maps, ~/bags'e dokunulmaz. a) adımı bunları yalnızca OKUR.
+  - her değişiklik ~/CHANGES_BY_ERDEM.md'ye yazılır;
+  - robotun her hareketini operatör elle başlatır;
+  - bantta asla kimse olmaz;
+  - BANT VERİSİ KURALI: robottaki kestirici / kontrolcü / denetleyici /treadmill/state'i, bataryayı veya OAK-D'yi okumaz.
+    Bunlar yalnızca kaydedilir.
 
 GÖREVLER (her an, docs/BRINGUP.md)
-  ANAHTAR: bir kişi koşu bandının güvenlik anahtarında, eli anahtarda, gözü robotta, başka iş yapmaz; robot e-stop'u onun erişiminde.
-  PC: bir kişi PC başında (konsol, kayıt, protokol penceresi), Jackal joystick'i elinin altında.
+  ANAHTAR: bir kişi koşu bandının güvenlik anahtarında, eli anahtarda, gözü robotta, başka iş yapmaz; robot e-stop'u onun
+           erişiminde.
+  PC: bir kişi PC başında (konsol, kayıt, protokol penceresi, OAK-D kaydı), Jackal joystick'i elinin altında.
   Bant dönen her koşuda robottan tutamağa gevşek bir bağlama ipi takılı.
 
 DURDURMA SIRASI (bant dönen her koşu)
-  PLANLI BİTİŞ: protokol penceresi bip sesi verir ve "PRESS CONSOLE STOP NOW" yazar -> ANAHTAR koşu bandı konsolunda STOP
-  (hız azaltma ASLA) -> robot bağlı kalır, bandın yavaşlamasını izler -> bant durdu -> PC "d" -> protokol penceresi kendiliğinden
-  biter -> rec penceresinde Ctrl-C -> robot e-stop AÇIK -> güvenlik anahtarı çıkar.
-  İPTAL: ÖNCE ANAHTAR. ANAHTAR güvenlik anahtarını çeker -> robot bağlı kalır, yavaşlamayı izler -> bant durdu -> PC "d" ->
-  robot e-stop AÇIK. BANT DÖNERKEN ASLA ROBOT E-STOP'U VE ASLA "d" (tekerlekler durur, bant robotu arkadan düşürür).
-  Joystick yalnızca robot bir kenara gidiyorsa; anahtardan sonra, yalnızca ileri, asla nötr (aşağıdaki joystick kuralı). İPTALDE PROTOKOL PENCERESİNE Ctrl-C YAPMAYIN: bağlantının kesildiğini veya bir
-  denetleyici arızasını görünce nominal ayar noktasını kendisi geri yükler (arıza evresi güvenli merkeze, nominal noktaya yönelir).
+  PLANLI BİTİŞ:
+    1. Protokol penceresi bip sesi verir ve "PRESS CONSOLE STOP NOW" yazar.
+    2. ANAHTAR koşu bandı konsolunda STOP'a basar (hız azaltma ASLA).
+    3. Robot bağlı kalır ve bandın yavaşlamasını izler.
+    4. Bant durdu -> PC "d".
+    5. Protokol penceresi kendiliğinden biter.
+    6. rec penceresinde VE OAK-D penceresinde Ctrl-C.
+    7. Robot e-stop AÇIK, güvenlik anahtarı çıkar.
+  İPTAL: ÖNCE ANAHTAR.
+    1. ANAHTAR güvenlik anahtarını çeker.
+    2. Robot bağlı kalır ve yavaşlamayı izler.
+    3. Bant durdu -> PC "d".
+    4. Robot e-stop AÇIK.
+  BANT DÖNERKEN ASLA ROBOT E-STOP'U VE ASLA "d" (tekerlekler durur, bant robotu arkadan düşürür).
+  Joystick yalnızca robot bir kenara gidiyorsa; anahtardan sonra, yalnızca ileri, asla nötr (aşağıdaki joystick kuralı).
+  İPTALDE PROTOKOL PENCERESİNE Ctrl-C YAPMAYIN: nominal ayar noktasını kendisi geri yükler.
 
-İPTAL KURALLARI (aynen, docs/BRINGUP.md 28 Ekim hâli, commit 29b1c35; Türkçesi BRINGUP_TR.txt ile aynı)
-  İPTAL (her kapıda, hemen): |x hatası| > 10 cm, |y hatası| > 5 cm, gözle görülen salınım, kestirim arızası
-  (konsolda "est INVALID") veya konsolda "!!! PULL THE SAFETY KEY !!!" alarmı.
-  İptal eylemi: ÖNCE ANAHTAR güvenlik anahtarını çeker. Bant dönerken PC "d" tuşuna BASMAZ (robot durur, bant onu
-  sondan düşürür). Kestirim geçerliyse kontrolcü bandın yavaşlamasını izler. Bant durunca PC "d" tuşuna basar.
-  Joystick yalnızca robot bir kenara gidiyorsa.
-  y notu: bant 0.50 m, robot 0.43 m, yani HER YANDA 3.5 cm boşluk. Denetleyici |y| ~ 3.0 cm'de arıza verir, 2.0 cm'de uyarır;
-  5 cm iptali bantta hiç gelmez. Pratikte |y| > 2 cm (denetleyici uyarısı) İPTAL sayılır.
+İPTAL KURALLARI (aynen, docs/BRINGUP.md 28 Ekim hâli, commit 29b1c35)
+  İPTAL (her kapıda, hemen): |x hatası| > 10 cm, |y hatası| > 5 cm, gözle görülen salınım, kestirim arızası (konsolda
+  "est INVALID") veya konsolda "!!! PULL THE SAFETY KEY !!!" alarmı.
+  İptal eylemi: ÖNCE ANAHTAR güvenlik anahtarını çeker. Bant dönerken PC "d" tuşuna BASMAZ. Kestirim geçerliyse kontrolcü
+  bandın yavaşlamasını izler. Bant durunca PC "d" tuşuna basar. Joystick yalnızca robot bir kenara gidiyorsa.
+  y notu: bant 0.50 m, robot 0.43 m, yani HER YANDA 3.5 cm boşluk. Pratikte |y| > 2 cm (denetleyici uyarısı) İPTAL sayılır.
   28 Ekim'den beri eklenen (aynı eylem, ÖNCE ANAHTAR): konsolda sarı "COMMAND BUT NO WHEEL MOTION" = iptal.
-  ADRC KOŞULARI İÇİN İSTİSNA (9 Kasım kararı, sayfanın başı): |x hatası| > 15 cm, yalnızca 1.0 km/h'de. Yukarıdaki diğer her
-  şey değişmedi ve üç kontrolcü için aynı. quicklook.py koşan kontrolcünün sınırını kontrol eder (f).
 
-  BANT DÖNERKEN JOYSTICK: KURAL (7 Kasım). Bant dönerken joystick YALNIZCA ACİL DURUMDA ve YALNIZCA İLERİ SÜRMEK için
-  kullanılır. ASLA NÖTR TUTULMAZ. ÖNCE ANAHTAR: ANAHTAR anahtarı çeker, sonra joystick'i kullanan kişi bant durana kadar
-  robotu yaklaşık bant hızında ileri sürer; bağlama ipi takılı kalır. 1.5 km/h'DE BU ZORUNLUDUR: orada nötr tutmadan
-  sonra denetleyici tek başına robotu kurtaramıyor (aşağıda).
+  KONTROLCÜYE GÖRE x İPTALİ:
+    ayarlı PID, ayarlı SMC, baseline PID   10 cm
+    ayarlı ADRC                            15 cm (yalnızca 1.0 km/h)
+  y hepsi için 2 cm. quicklook.py koşan kontrolcünün sınırını uygular.
 
-  7 Kasım'dan beri denetleyici (docs/FAULT_BEHAVIOUR.md; simülasyon sonuçları: analysis/teleop_release/README.md):
-    Her joystick mesajı kontrolcünün bağlantısını keser.
-    Bant dönerken joystick bırakılırsa denetleyici artık sıfır komut etmez. Robotu bantta tutar (fault_track; geçerli
-    kestirim yoksa fault_walk), alarm verir ("!!! PULL THE SAFETY KEY !!!") ve bant durana kadar kilitli kalır. Sonra "x"
-    ile sıfırlanır.
-    Simülasyon, anahtar bırakmadan 3 s sonra çekildi, PID ve SMC (6 Kasım SMC kazançları; bırakma mantığı denetleyicinin, her
-    kontrolcü için aynı):
-      1.0 km/h, 0.5 s nötr tutuldu:      bantta kaldı (arka pay 0.16 m)
-      1.5 km/h, kısa dokunuş (0.1 s):    bantta kaldı (arka pay 0.08-0.09 m)
-      1.5 km/h, 0.5 s NÖTR TUTULDU:      DÜŞTÜ: arka uçtan 4.4 cm (PID) / 5.7 cm (SMC) taştı
-    Son durumda joystick tutulurken ve 0.5 s'lik mux zaman aşımı boyunca tekerlekler sıfıra yakın kalıyor, sonra 0.5 m/s^2
-    ile toparlanıyor. Daha hızlı toparlanma eklenmedi (banttaki tekerlek kayması modelde yok); bunu yukarıdaki kural önler.
+BANT DÖNERKEN JOYSTICK KURALI (7 Kasım, değişmedi)
+  - Bant dönerken joystick YALNIZCA ACİL DURUMDA ve YALNIZCA İLERİ sürmek için kullanılır; ASLA NÖTR TUTULMAZ.
+  - ÖNCE ANAHTAR: ANAHTAR anahtarı çeker, sonra joystick operatörü robotu bant durana kadar yaklaşık bant hızında ileri
+    sürer. İp takılı kalır.
+  - Yeni denetleyici bariyeri joystick'e etki etmez: joystick, denetleyicinin üstünde, twist_mux üzerinden gider.
 
-  KONSOLDAKİ x / y, ADIMLANAN AYAR NOKTASINDAN DEĞİL NOMİNAL x0'DAN ÖLÇÜLÜR. Protokol sırasında beklenen:
-    x: 20 s boyunca (t0 + 30 s'den itibaren) yaklaşık +50 mm, aşmayla yaklaşık +60 mm'ye kadar (10 cm iptal sınırından uzak);
-    y: 20 s boyunca (t0 + 70 s'den itibaren) yaklaşık +10 mm, aşmayla yaklaşık +12 mm'ye kadar.
-    ADRC FARKLI: bant başlangıcı yaklaşık -11 cm, STOP yaklaşık +11 cm (15 cm'lik iptalinin içinde, sayfanın başı); x adımı
-    aşmasız, yaklaşık 17 s'de +50 mm'ye sürünerek çıkar, y adımı yaklaşık 18 s'de.
-  y adımı sırasında 2 cm y iptaline yaklaşık 8 mm pay kalır; 2 Kasım'daki yanal sıçramalar +10 ile +12 mm idi.
-  |y| > 2 cm'ye ulaşan koşu iptal edilir ve tekrarlanır, sayılmaz.
+KONSOLDA BEKLENEN (x / y nominal x0'dan):
+  - x: t0 + 30 s'den itibaren 20 s boyunca yaklaşık +50 mm; ayarlı PID'de aşımla yaklaşık +65-70 mm'ye çıkar (en yavaş
+    gecikme durumunda simülasyon %38). 10 cm iptalinden uzak.
+  - y: t0 + 70 s'den itibaren 20 s boyunca yaklaşık +10 mm.
+  - ADRC: bant başlangıcı yaklaşık -10 ile -12 cm, STOP'ta yaklaşık +10 cm; x adımı aşımsız sürünerek çıkar.
 
-BANT SINIRLARI: yalnızca hız artırma; robot banttayken ASLA hız azaltma; konsolda asla 1.8 km/h üstü.
+a) PLATFORM İVME SINIRI (YALNIZCA OKUMA, GÜNÜN İLK ADIMI, ~3 dk)
+  Tasarım, platformun kendi sınırının 2.0 m/s^2 olduğunu varsayar (paket varsayılanı, clearpath_control j100
+  diff_4wd.yaml), böylece bizim 1.9 m/s^2'miz her zaman önce devreye girer. robot.yaml bunu geçersiz kılabilir.
+  Robotta, ssh'tan sonra (ortam için b'ye bakın):
+    ros2 param get /j100_0948/platform_velocity_controller linear.x.max_acceleration      # beklenen: 2.0
+    ros2 param get /j100_0948/platform_velocity_controller linear.x.max_deceleration      # beklenen: -4.0
+    grep -n -A12 "extras" /etc/clearpath/robot.yaml | grep -n -i "accel"                    # beklenen: hiçbir şey (geçersiz kılma yok)
+  max_acceleration 1.9'DAN KÜÇÜKSE: DURUN VE ERDEM'E SÖYLEYİN. Hiçbir şeyi değiştirmeyin. O durumda ayarlı profil platform
+  tarafından kırpılır ve dönüş yarıçapı ölçeklemesi devreye girer. Üç çıktıyı not edin.
 
-a) ROBOTU BUL, BATARYA (~5 dk)
-  6 Kasım'daki gibi (docs/LAB_20261106.md a): ROBOT_IP'yi bul, ssh robot@$ROBOT_IP, tmux new -s erdem. Robotta HER pencerede:
-
+b) ROBOTU BUL, BATARYA (~5 dk)
+  6 Kasım'daki gibi (docs/LAB_20261106.md a): ROBOT_IP'yi bul, ssh robot@$ROBOT_IP, tmux new -s erdem. HER robot penceresinde:
     source /etc/clearpath/setup.bash && source ~/erdem_jackal_ws/install/setup.bash && export ROS_LOG_DIR=~/erdem_jackal_data/ros_log
+  BATARYA KURALI: >= 25.3 V, robot DURURKEN okunur:
+    ros2 topic echo --once /j100_0948/platform/bms/state | grep -E "percentage|voltage"
+  - 25.3 V nereden geliyor: yaklaşık %50 şarj (26 Ekim-2 Kasım kayıtları: %58-65 = 25.9-26.5 V, %20 = 22.7 V). Yük altında
+    gerilim düşer.
+  - NOT: G2c (28 Ekim) 21.7 V'ta (%8) koştu. Aktüatör gecikmesi bataryaya bağlı değildi
+    (analysis/actuator_battery/README.md), ama bunu tekrarlamayın.
+  - HER KOŞUNUN GERİLİMİ koşu tablosuna yazılır. Hızlı bakış bunu (başlangıç ve bitiş) yazdırır.
+  df -h ~ >= 15 GB.
+  PC terminalleri (zenoh istemcisi): 6 Kasım'daki gibi. PC'DEKİ HER TEST VEYA SİMÜLASYON BETİĞİ BU ROBOT KABUĞUNDA ÇALIŞMAYI
+  REDDEDER (sim_mode gerekir). Bu bilerek böyle: robot terminalleri yalnızca robot içindir.
 
-  Batarya >= %50 (ros2 topic echo --once /j100_0948/platform/bms/state | grep -E "percentage|voltage"), df -h ~ >= 15 GB.
-  HER PROTOKOL KOŞUSUNDAN ÖNCE BATARYA GERİLİMİNİ NOT EDİN (koşu tablosuna girer, protokol bölüm 2).
-  PC terminalleri (zenoh istemcisi): 6 Kasım'daki gibi.
-
-b) P1 EŞİTLEME VE DERLEME (~15 dk)
-  Kaynak = MASTER (9 Kasım'dan beri adrc-plugin-20261107'yi içeriyor: ADRC eklentisi ve ortak Ms kuralına göre SMC / ADRC
-  kazançları; ayrıca comparison-smc-20261106, 6 Kasım, ve teleop-release-20261107, 7 Kasım). Robottaki koda göre (28 Ekim kontrol paketi; 2 Kasım
-  araçları) değişenler:
-    erdem_treadmill_control:
-      eklenti listesi parametresi;
-      ~/set_setpoint integratörleri korur ve denetleyicinin uyarı paylarının içindeki bir ayar noktasını reddeder;
-      SMC eklentisi (7 Kasım kazançları: PID ile aynı en kötü durum Ms);
-      ADRC eklentisi (adrc) ve ControlInput.sp_x/sp_y/sp_yaw (ayar noktası eklentilere verilir);
-      control_debug.compute_us;
-      denetleyici: dönen bantta joystick bırakılınca sıfır yerine fault_track / fault_walk (7 Kasım'da birleştirildi);
-      testler;
-    erdem_treadmill_msgs: ControlDebug.compute_us (yeni son alan), SetController.srv'de bir yorum;
-    erdem_treadmill_tools:
-      protocol_steps, protocol_metrics, bag_compat;
-      run_recorder artık /treadmill/protocol_event'i de kaydediyor;
-    simülasyon (bant rampası 0.2 m/s^2), belgeler ve analiz.
-  Mesaj değiştiği için ControlDebug kullanan HER paket yeniden derlenir (aşağıdaki derleme satırı bunu yapar).
-  Eşitlemeden önce P0 bu kodla PC'de geçmiş olmalı (sondaki "PC sonuçları" bölümü).
-
-  PC (önce deneme, listeyi okuyun, sonra -n olmadan tekrarlayın; asla --delete):
-
-    cd ~/erdem_jackal_ws && git fetch && git switch master && git pull --ff-only && git log --oneline -3
-        # beklenen: "Merge branch 'adrc-plugin-20261107'" (b9dfeb8) ya da onun üzerinde daha yeni bir master commit'i
+c) EŞİTLEME VE DERLEME (~15 dk)
+  Kaynak = dal tuned-controllers-20261109 (master DEĞİL). PC:
+    cd ~/erdem_jackal_ws && git fetch && git switch tuned-controllers-20261109 && git pull --ff-only && git log --oneline -1
+        # beklenen: "Lab sheets for the tuned controllers: platform check, floor step test, OAK-D, run order" (veya sonrası)
     rsync -avn --exclude=build/ --exclude=install/ --exclude=log/ --exclude=src/third_party/ --exclude=.venv_ftms/ --exclude=.git/ \
           --exclude=__pycache__/ --exclude=analysis/baseline_v1/par_n3/ --exclude=analysis/baseline_v1/par_n4/ ./ robot@$ROBOT_IP:erdem_jackal_ws/
-
-  Robot, "build" penceresi (ön kontrol 6 Kasım'daki gibi):
-
+  Önce kuru çalıştırma, listeyi okuyun, sonra -n olmadan tekrarlayın. Asla --delete yok.
+  Robotta master'a göre ne değişiyor:
+    - erdem_treadmill_control:
+        - PID yasası pid_law.hpp'de, D terimi ölçüm üzerinde;
+        - ControlInput.v_wheel;
+        - profiller config/profiles/{tuned,baseline}.yaml ve launch argümanı "profile";
+        - denetleyici: arıza evresi sınırları, fren mesafesi bariyeri, hız sınırlama aralığı üst sınırı,
+          margins.ttc_time (kapalı);
+        - testler;
+    - erdem_treadmill_tools: sysid step_speeds, belt_video (çevrimdışı), simülasyon ortamı koruması;
+    - quicklook.py, belgeler, analiz.
+  Robot, "build" penceresi:
     cd ~/erdem_jackal_ws
     nice -n 19 colcon build --packages-up-to erdem_treadmill_control erdem_treadmill_estimator erdem_treadmill_tools --parallel-workers 2
     source install/setup.bash
-    echo "$(date): P1 synced (master b9dfeb8+: ADRC plugin, Ms-rule gains) + built control/estimator/tools/msgs" >> ~/CHANGES_BY_ERDEM.md
-    ros2 pkg executables erdem_treadmill_tools | grep -E 'protocol_steps|protocol_metrics|station_keeping_console|run_recorder'   # 4 satır
-    grep -c -E "SmcController|AdrcController" src/treadmill/erdem_treadmill_control/plugins.xml                                   # 2
+    echo "$(date): synced tuned-controllers-20261109 + built control/estimator/tools" >> ~/CHANGES_BY_ERDEM.md
+    ls ~/erdem_jackal_ws/install/erdem_treadmill_control/share/erdem_treadmill_control/config/profiles/   # baseline.yaml tuned.yaml
+  GEÇER: derleme hatasız, iki profil listeleniyor. Değilse: dur, PC'de karar ver. Bu geçmeden hiçbir şey hareket etmez.
 
-  GEÇER: derleme hatasız, kontroller beklendiği gibi. Değilse: dur, PC'de karar ver. Bu geçmeden hiçbir şey hareket etmez.
+d) YENİ SINIRLA ZEMİN ADIM TESTİ (robot LAB ZEMİNİNDE, BANTTA DEĞİL, ~12 dk, elle)
+  Robot lab zemininde, ÖNÜNDE VE ARKASINDA 1 m BOŞLUK, e-stop serbest, yakında kimse yok, ANAHTAR robot e-stop'unda.
+  Test 2 s'lik bekletmelerle 0 -> ±v -> 0 sürer; net yol yaklaşık 0, en büyük sapma yaklaşık 0.4 m.
+  - Adım büyüklükleri: 0.05, 0.08, 0.10 ve 0.20 m/s. 0.05 / 0.08 m/s adımlar yaklaşık 1 m/s^2'ye ulaşır; 0.1 m/s zaten
+    platformun 2.0'ına ulaşır.
+  - Denetleyiciden geçmez: araç doğrudan robotun twist_mux girişine yayınlar, yani bu bizim 1.9 sınırımızı değil, platformu
+    ve sürüşü test eder.
+  Robot, "rec" penceresi (araç kendi kaydını yapar ve bataryayı kontrol eder):
+    ros2 run erdem_treadmill_tools sysid --ros-args -p profile:=linear_steps -p step_speeds:="[0.05, 0.08, 0.10, 0.20]"
+  Sonra:
+    python3 ~/erdem_jackal_ws/analysis/actuator_battery/floor_step_check.py <aracın yazdığı kayıt>
+  - GEÇER için ikisi de gerekli:
+      1. FOPDT uyumu: uyum >= %85, kazanç K 0.95-1.05, gecikme + ölü zaman <= 0.25 s (bariyerin varsayımı);
+      2. kaba kayma kontrolü: IMU/tekerlek hız değişimi oranının medyanı >= 0.75 (26 Ekim zemin: 0.82 / 0.90).
+  - İki 26 Ekim kaydı da geçer.
+  - "FAIL" YAZARSA: BANT KOŞULARINDAN ÖNCE DURUN VE ERDEM'E SÖYLEYİN.
+  - Buradaki kayma kontrolü KABADIR (IMU; konumlayıcı yalnızca bantta çalışır). Gerçek tekerlek-bant kayma kontrolü,
+    i) hızlı bakışında OAK-D bant hızıyla yapılır.
+  0.05 / 0.08 m/s adımlarının tepe tekerlek ivmesini not edin (her adım için yazdırılır).
 
-  YIĞINI BAŞLATMA
-  Robot bantta x0 bandında (orta çizgi, yüzü konsola), bant duruyor, güvenlik anahtarı çıkık, e-stop AÇIK.
-  est ve ctl pencereleri, PC'deki FTMS terminali, BANT KORUMASI ve konsol: hepsi 6 Kasım'daki gibi (docs/LAB_20261106.md b).
-  Sonra robot "chk":
+e) OAK-D YER GERÇEĞİ KAMERASI (~10 dk; yalnızca çevrimdışı yer gerçeği)
+  KESTİRİCİ, KONTROLCÜ VEYA DENETLEYİCİ İÇİN ASLA GİRDİ DEĞİL. Yalnızca PC'de, USB üzerinden, ROS'suz ve ağsız çalışır.
+  1. Etiketler: docs/ground_truth/apriltag_tag36h11_0-3_100mm.pdf'i %100 basın (100 mm ölçek çubuğunu kontrol edin).
+     ID 0-3'ü bandın etrafına dağıtarak düz yapıştırın. BANT DÖNGÜ UZUNLUĞUNU ve etiket konumlarını ölçüp not edin.
+  2. Kamera: OAK-D (A00110-INTL) sabit bir tutucuda BANDIN ÜSTÜNDE, ROBOTUN ARKASINDA, robotun arkasındaki bant alanına
+     bakar. Tüm etiket en az ~0.5 m yol boyunca görünmeli ve robot kameranın görüşünde etiketleri kapatmamalı. Mümkünse
+     sabit odak. Kimsenin çarpamayacağı şekilde monte edin.
+  3. Bağlantı: PC'de USB3 PORTU (mavi), varsa harici güç kaynağıyla.
+     - Bu PC'de ilk kez: USB erişimi bir udev kuralı ister. SİZİN KARARINIZ, BU BİR SİSTEM DEĞİŞİKLİĞİDİR:
+       SUBSYSTEM=="usb", ATTRS{idVendor}=="03e7", MODE="0666" satırı /etc/udev/rules.d/80-movidius.rules içine,
+       sonra çıkarıp takın.
+  4. Hız kontrolü, bir kez:
+       ~/venvs/depthai/bin/python ~/erdem_jackal_ws/docs/ground_truth/record_oakd.py --probe
+     En yüksek kararlı hızı (120, 90 veya 60 fps) yazdırır. Aşağıda o hızı kullanın.
+  5. Her protokol koşusunda: PC'deki "oakd" penceresinde, koşunun etiketiyle, BANT BAŞLAMADAN ÖNCE başlatın ve KONSOL
+     STOP'UNDAN SONRA durdurun (Ctrl-C):
+       ~/venvs/depthai/bin/python ~/erdem_jackal_ws/docs/ground_truth/record_oakd.py --run <etiket> --fps <hız>
+     ~/erdem_jackal_data/ground_truth/<etiket>_oakd/ altına yazar: video, kare başına ana makine zaman damgaları, fabrika
+     iç parametreleri, özet. Özetteki düşen kareleri not edin.
+  SONRA (PC, çevrimdışı):
+    ros2 run erdem_treadmill_tools belt_video <dizin>/video.mjpeg --intrinsics <dizin>/intrinsics.json --timestamps <dizin>/frames.csv \
+         --loop-length <m> --bag <robot kaydı>
+  Kayıt robot saatinde, video PC saatinde. Bant başlangıcı çapraz kontrolü aralarındaki farkı yazdırır (kestirim gecikmesi
+  + saat farkı). Her iki makinede bir kez "chronyc tracking" çıktısını not edin.
 
-    ros2 param get /controller_node plugins                 # beklenen: ['pid', 'ff_only', 'smc', 'adrc']
-    ros2 param get /controller_node smc.v_min_sched         # beklenen: 0.15 (pid.v_min_sched ile aynı)
-    ros2 param get /controller_node smc.ff_filter_tau       # beklenen: 0.3
-    ros2 param get /controller_node smc.q_x                 # beklenen: 1.1805 (7 Kasım kazançları; 1.6 = eski kod)
-    ros2 param get /controller_node adrc.v_min_sched        # beklenen: 0.15
-    ros2 param get /controller_node adrc.ff_filter_tau      # beklenen: 0.3
-    ros2 param get /controller_node adrc.wc_x               # beklenen: 0.18
-    ros2 param get /controller_node adrc.use_ff             # beklenen: 1.0 (saf ADRC yalnızca Simulink ablasyonu)
-    ros2 param get /controller_node limits.v_max            # beklenen: 0.7
-    ros2 param get /controller_node margins.x_warn          # beklenen: 0.1 (denetleyiciyle aynı)
-
-  AYAR NOKTASI KONTROLÜ (robot "chk", kontrolcü BAĞLI DEĞİLKEN; hiçbir şey hareket etmez). Güvensiz bir ayar noktası
-  reddedilmeli ve ayar noktası değişmeden kalmalı:
-
+YIĞINI BAŞLAT (d'den sonra, robot banda geri)
+  Robot bantta x0 bandında (orta çizgi, konsola bakıyor), bant durmuş, güvenlik anahtarı çıkık, e-stop AÇIK. "est" ve "ctl"
+  pencereleri, PC'deki FTMS terminali, bant koruması ve konsol 6 Kasım'daki gibi (docs/LAB_20261106.md b), "ctl" ŞÖYLE başlar:
+    ros2 launch erdem_treadmill_control control_robot.launch.py profile:=tuned
+  Robot "chk":
+    ros2 param get /controller_node pid.kp_x                # beklenen: 2.5824
+    ros2 param get /controller_node pid.kd_x                # beklenen: 0.1826
+    ros2 param get /controller_node pid.d_mode              # beklenen: 1.0   (D ölçüm üzerinde)
+    ros2 param get /controller_node smc.lam_x               # beklenen: 1.8166
+    ros2 param get /controller_node adrc.wc_x               # beklenen: 0.04426
+    ros2 param get /controller_node limits.v_max            # beklenen: 1.0
+    ros2 param get /safety_supervisor limits.a_max          # beklenen: 1.9
+    ros2 param get /safety_supervisor limits.fault_a_max    # beklenen: 0.5   (arıza davranışı değişmedi)
+    ros2 param get /safety_supervisor barrier.d_min         # beklenen: 0.05
+    ros2 param get /safety_supervisor rate_limit_dt_max     # beklenen: 0.02
+    ros2 param get /controller_node margins.x_warn          # beklenen: 0.1
+  Ayar noktası kontrolü (kontrolcü bağlı değil, hiçbir şey hareket etmez):
     ros2 service call /controller_node/set_setpoint erdem_treadmill_msgs/srv/SetSetpoint "{x: 0.45, y: 0.0, yaw: 0.0}"
         # beklenen: success=False, mesaj 'refused: footprint ... from the hood ...'
-    ros2 topic echo --once /treadmill/control_debug --field ex       # beklenen: 0'a birkaç mm yakın (robot x0'da, ayar noktası 0.03)
-
-  Çağrı success=True dönerse robotta eski kod çalışıyordur: durun ve eşitlemeyi kontrol edin.
-
-  PC konsolunda "r", "est OK" görünene kadar bekleyin.
-
-  KONTROLCÜ SEÇİMİ (robot "chk", yalnızca BAĞLI DEĞİLKEN):
-
+  PC konsolu: "r", sonra "est OK" bekle. Kontrolcü seçimi (yalnızca bağlı değilken):
     ros2 service call /controller_node/set_controller erdem_treadmill_msgs/srv/SetController "{name: smc}"     # veya pid, adrc
-    ros2 topic echo --once /treadmill/control_debug --field controller                                       # beklenen: smc (veya pid, adrc)
+    ros2 topic echo --once /treadmill/control_debug --field controller
 
-c) BAĞLANMA DUMAN TESTİ, PID, SMC, ADRC (bant duruyor, ~8 dk)
-  Güvenlik anahtarı çıkık, bant duruyor, "est OK", kimse dokunmuyor.
-  1. Robot e-stop'unu bırakın. Robot "chk": ros2 topic echo --once /j100_0948/platform/emergency_stop -> data: false;
-     konsolda "ROBOT E-STOP" kaybolana kadar ~2 s bekleyin.
-  2. Kontrolcü pid (yukarıdaki gibi). Robot "rec": ros2 run erdem_treadmill_tools run_recorder --ros-args -p label:=smoke_pid
-  3. PC konsolu: "e". GEÇER: ENGAGED, sup normal, est OK, robot yerinde kalır (|x|, |y| < 1 cm), "engage refused" yok.
-     20 s bekleyin, sonra "d", sonra rec penceresinde Ctrl-C.
-  4. Kontrolcü smc, etiket smoke_smc, aynı 20 s. SMC İÇİN EK GEÇİŞ KOŞULU: duyulur veya görülür tekerlek titreşimi yok.
-  5. Kontrolcü adrc, etiket smoke_adrc, aynı 20 s, aynı ek geçiş koşulu. (Bant duruyor: ADRC de diğerleri gibi düşük hız
-     modunda yalnızca x ve yaw'ı tutar; döngüsü yavaş olduğundan ayar noktasına birkaç mm'lik yavaş geri kayma normaldir.)
-  6. Tekrar pid'e dönün.
-  7. KALIR ("engage refused: ..." veya titreşim): tam metni not edin; o kontrolcüyle bugün protokol koşusu yok.
+f) BAĞLANMA DUMAN TESTİ, AYARLI PID, SMC, ADRC (bant durmuş, ~8 dk)
+  Önceki gibi:
+    1. e-stop serbest.
+    2. Kontrolcü pid, rec etiketi smoke_pid.
+    3. Konsol "e". GEÇER: ENGAGED, sup normal, est OK, robot yerinde (|x|, |y| < 1 cm). 20 s tutun, sonra "d", sonra rec'te
+       Ctrl-C.
+    4. smc (tekerlek titreşimi yok) ve adrc için aynısı.
+    5. Tekrar pid. KALIR: metni not edin; bugün o kontrolcüyle koşu yok.
 
-d) 1.0 km/h'DE PROTOKOL: PID r1, SMC r1, ADRC r1, PID r2, SMC r2, ADRC r2, PID r3, SMC r3, ADRC r3 (koşu başına ~7 dk)
-  Dokuz koşu, ADRC 15 cm x iptaliyle (sayfanın başı). Karışık sıra bataryayı ve bandın ısınmasını üç kontrolcüye yayar;
-  tekrardan sonra da sırayı koruyun (tekrarlanan koşu sonraki turda kendi yerine girer, sona değil).
+g) 1.0 km/h'DE PROTOKOL: PID r1, SMC r1, ADRC r1, PID r2, SMC r2, ADRC r2, PID r3, SMC r3, ADRC r3 (profile tuned, koşu başına ~7 dk)
   Her koşudan önce:
-    c) geçti;
-    robot x0'da (bir koşudan sonra nominal ayar noktasında durur; yeniden yerleştirme yalnızca e-stop AÇIKKEN);
-    kontrolcü seçildi ve kontrol edildi (yukarıdaki gibi), "est OK";
-    bağlama ipi takılı;
-    GÜVENLİK ANAHTARI TAKILI, klipsi ANAHTAR'da;
-    e-stop bırakıldı ve "ROBOT E-STOP" kayboldu;
-    FTMS terminali çalışıyor;
-    batarya gerilimi not edildi.
-  Etiketler: proto_<kontrolcü>_10_r<n>, örn. proto_pid_10_r1, proto_smc_10_r1, proto_adrc_10_r1. protocol_steps --controller
-  aynı adı alır (pid, smc, adrc).
+    - robot x0'da;
+    - kontrolcü seçili ve kontrol edildi;
+    - est OK;
+    - ip takılı;
+    - GÜVENLİK ANAHTARI TAKILI, klipsi ANAHTAR'da;
+    - e-stop serbest;
+    - FTMS terminali çalışıyor;
+    - BATARYA >= 25.3 V VE NOT EDİLDİ;
+    - OAK-D KAYDI BAŞLADI.
+  Etiketler: proto_<ctrl>_10_r<n> (proto_pid_10_r1, proto_smc_10_r1, proto_adrc_10_r1, ...). Tekrarlanan koşu bir sonraki
+  turda kendi yerine girer.
+    1. Robot rec: ros2 run erdem_treadmill_tools run_recorder --ros-args -p label:=proto_pid_10_r1
+    2. PC oakd: record_oakd.py --run proto_pid_10_r1 --fps <hız>
+    3. Robot proto: ros2 run erdem_treadmill_tools protocol_steps --controller pid --belt-kmh 1.0 --repeat 1
+    4. PC konsolu "e". ANAHTAR: pencere "START THE BELT ... 1.0 km/h" deyince konsol START, yalnızca hız artırarak 1.0 km/h.
+    5. Kimse hiçbir şeye dokunmaz. Pencere x'i (t0 + 30 s'de +50 mm, t0 + 50 s'de geri) ve y'yi (t0 + 70 s'de +10 mm,
+       t0 + 90 s'de geri) adımlar.
+    6. t0 + 110 s'de: "PRESS CONSOLE STOP NOW" -> ANAHTAR: konsol STOP.
+    7. Bant durdu -> PC "d" -> "protocol done" -> rec ve oakd'de Ctrl-C -> koşular arasında e-stop AÇIK.
+  Pencerede "ABORTED: ..." çıkarsa koşu sayılmaz. Nedeni not edin, neden netleşince tekrarlayın.
 
-  1. Robot "rec": ros2 run erdem_treadmill_tools run_recorder --ros-args -p label:=proto_pid_10_r1
-  2. Robot "proto" penceresi:
+h) ESKİ ROBOT PID'İ, 2 KEZ (profile baseline; yalnızca g)'nin dokuz koşusu da sayıldıysa ve >= 25 dk kaldıysa)
+  1. Profil değişimi: bant durmuş, bağlı değil, e-stop AÇIK.
+  2. "ctl"de Ctrl-C, sonra yeniden başlatın:
+       ros2 launch erdem_treadmill_control control_robot.launch.py profile:=baseline
+  3. Kontrol:
+       ros2 param get /controller_node pid.kp_x       # beklenen: 1.8
+       ros2 param get /controller_node pid.d_mode     # beklenen: 0.0
+       ros2 param get /safety_supervisor limits.a_max # beklenen: 0.5
+     Arıza sınırları ve bariyer iki profilde de aynı.
+  4. Koşular: proto_pidbase_10_r1, proto_pidbase_10_r2 (ETİKETTE "base": hızlı bakış profili buradan okur),
+     protocol_steps --controller pid, x iptali 10 cm.
+  5. Sonra: başka ayarlı koşu olacaksa "ctl"yi profile:=tuned ile yeniden başlatın.
 
-       ros2 run erdem_treadmill_tools protocol_steps --controller pid --belt-kmh 1.0 --repeat 1
-
-     Nominal ayar noktasını ve "waiting for the controller to be ENGAGED" yazar.
-  3. PC konsolu "e". ENGAGED, sup normal, est OK. Protokol penceresinde "engaged" görünür.
-  4. ANAHTAR: protokol penceresi "START THE BELT ... 1.0 km/h" yazınca koşu bandı konsolunda START, YALNIZCA HIZ ARTIRARAK
-     1.0 km/h'ye. Bant hızı kestirimi 0.05 m/s'yi geçince pencere "t0" yazar.
-  5. Kimse hiçbir şeye dokunmaz. Pencere her adımı duyurur:
-       t0 + 30 s'de x +50 mm, t0 + 50 s'de geri;
-       t0 + 70 s'de y +10 mm, t0 + 90 s'de geri.
-  6. t0 + 110 s'de (bant başladıktan ~2 dk sonra) pencere bip sesi verir: "PRESS CONSOLE STOP NOW" -> ANAHTAR: konsolda STOP.
-     Robot bağlı kalır, bandın yavaşlamasını izler.
-  7. Bant durdu -> PC "d" -> pencere "protocol done" yazar (STOP'tan 15 s sonra biter) -> rec penceresinde Ctrl-C ->
-     koşular arasında e-stop AÇIK.
-
-  Kontrolcü STOP'tan önce bağlantıyı keserse veya denetleyici estop / arıza durumuna girerse pencere "ABORTED: ..." ile çıkar.
-  O koşu sayılmaz: nedeni not edin ve neden anlaşıldıktan sonra tekrarlayın.
-
-e) 1.5 km/h'DE PROTOKOL, YALNIZCA PID VE SMC (yalnızca d)'deki 1.0 km/h koşularının hepsi sayıldıysa ve zaman varsa)
-  Sıra PID r1, SMC r1, PID r2, SMC r2, PID r3, SMC r3 (altı koşu, ~42 dk). 1.5 km/h'DE ADRC YOK (sayfanın başı).
-  Aynı adımlar: --belt-kmh 1.5, konsol 1.5 km/h, etiketler proto_<kontrolcü>_15_r<n>, x iptali 10 cm. YALNIZCA JOYSTICK
-  KURALIYLA (sayfanın başı): yalnızca ileri, asla nötr, önce anahtar.
-
-f) HER KOŞUDAN SONRA HIZLI BAKIŞ (robot, "chk" penceresi, ~15 s)
-
-    B=~/erdem_jackal_data/bags/run_<saat>_<etiket>                   # kaydedicinin yazdığı yol
+i) HER KOŞUDAN SONRA HIZLI BAKIŞ (robot, "chk" penceresi, ~15 s)
+    B=~/erdem_jackal_data/bags/run_<zaman>_<etiket>
     nice -n 19 ros2 run erdem_treadmill_tools protocol_metrics $B | tee $B.protocol_metrics.txt
     nice -n 19 python3 ~/erdem_jackal_ws/analysis/robot_bringup/quicklook.py $B | tee $B.quicklook.txt
+  Son satırı (SUMMARY ...: kontrolcü, profil, batarya başlangıç -> bitiş, bant başlangıcı tepesi, komut std, kayma,
+  seviyeleme, iptal) koşu tablosuna kopyalayın. SONRAKİ KOŞUDAN ÖNCE KONTROL:
+    - "ABORT CHECK (...): ok" (adrc için 15 cm, diğerleri 10 cm, y'de 2 cm);
+    - "profile tuned" (h koşularında "baseline") ve "ABOVE THE PROFILE LIMIT" YOK;
+    - "supervisor events 0". HERHANGİ BİR "barrier,..." OLAYI = açık nedeni olmayan iptal;
+    - "robot e-stop true ... while engaged 0";
+    - "battery: start >= 25.3 V".
+  İZLENECEKLER (iptal nedeni değil; koşunun yanına not edin):
+    - "WATCH command", durağan v_cmd std. Gerçekçi gürültülü simülasyon: ayarlı PID ~6-8 mm/s, robot PID ~5-6 mm/s
+      (G2c robotu: 5.8). Robotta baseline PID'inkinin yaklaşık 1.5 katından fazlası = D terimi modelden fazla gürültü
+      yükseltiyor demektir.
+    - "WATCH slip", tekerlek hızı - (lidar dx/dt + bant hızı):
+        - yalnızca FTMS ile KABA BİR GÖSTERGE (FTMS ayar değerini bildirir, %11'e kadar düşük ve gecikmeli);
+        - OAK-D bant hızıyla (belt_video'dan sonra --belt-speed <dizin>/tag_speed.csv) gerçek kontrol, bant başlangıcında da;
+        - kayan veya büyüyen bir artık kaymaya işaret eder.
+    - "WATCH levelling", x hatası - IMU ileri ivmesi. |r| > 0.5 eğim benzeri bir konumlayıcı hatasına (seviyeleme) işaret eder.
+  YÖNLENDİRME ARALIKLARI (iptal nedeni değil; 2 Kasım'da robot PID'inin bant başlangıcı tepesi -70.5 mm idi, simülasyonun
+  en yavaş gecikme durumu gibi):
+                                                    ayarlı PID         ayarlı SMC (= ayarlı PI)   ayarlı ADRC          baseline PID
+    Bant başlangıcı x tepesi [mm], sim nominal /    -38 / -50 / -42    -55 / -70 / -54            -99 / -123 / -98     -56 / -72 / -56 (robot 2 Kas -70.5)
+      en yavaş gecikme / Gazebo
+    x adımı aşımı [%], sim nominal / en yavaş /     26 / 38 / 28       9 / 14 / 10                0 / 0 / 0            22 / 30 / 24
+      Gazebo
+    Konsol STOP x tepesi [mm], Gazebo               +42                +56                        +98                  +55
 
-  protocol_metrics protokol tablosunu yazar: Simulink ve Gazebo ile aynı kod ($B.protocol_metrics.json da yazar). Son üç
-  satır kontrolcünün döngü başına hesaplama süresidir (medyan / p99 / maksimum, mikrosaniye; Gazebo'da medyan yaklaşık 10-13 us);
-  quicklook.py bunu "compute() per cycle" olarak yazar. İptal edilmiş
-  veya adım olayları eksik bir koşuyu reddeder.
-  Sonraki koşudan önce kontrol edin:
-    "ABORT CHECK (...): ok" (quicklook.py; adrc için 15 cm, pid ve smc için 10 cm, y'de 2 cm, bağlı pencere boyunca; bant
-    1.0 km/h üstündeyken koşan bir ADRC koşusunu da işaretler). Canlıda iptal edilmemiş bir koşuda "EXCEEDED": koşu
-    sayılmaz, not edin; anlaşılana kadar açık nedeni olmayan bir iptal gibi ele alın;
-    metadata.yaml var;
-    sayımlarda /treadmill/protocol_event var (~12 mesaj);
-    "supervisor events 0";
-    "robot e-stop true ... while engaged 0".
+BUGÜNÜN SONU
+  6 Kasım'daki gibi:
+    1. Her yerde Ctrl-C (FTMS ve OAK-D dahil), tmux kill-session -t erdem.
+    2. Robot şarja, güvenlik anahtarı çıkık.
+    3. Robotta sağlama toplamları, sonra kayıtları, protokol olay günlüklerini ve zemin testi kaydını PC'ye kopyalayın:
+       cd ~/erdem_jackal_data/bags && find . -type f -newermt <tarih> -print0 | sort -z | xargs -0 sha256sum > ~/erdem_jackal_data/robot_sha256_<tarih>.txt   # robot
+       rsync -avP robot@$ROBOT_IP:erdem_jackal_data/bags/ ~/erdem_jackal_data/bags/                                                                  # PC
+       rsync -avP robot@$ROBOT_IP:erdem_jackal_data/protocol/ ~/erdem_jackal_data/protocol_robot/                                                    # PC
+       rsync -av robot@$ROBOT_IP:erdem_jackal_data/robot_sha256_<tarih>.txt ~/erdem_jackal_data/                                                     # PC
+  OAK-D kayıtları zaten PC'de (~/erdem_jackal_data/ground_truth/).
 
-  Simulink'te (robot modeli, 1.0 km/h) ve Gazebo'da görülen aralıklar, yalnızca yön bulmak için (2 Kasım'da robotun bant başlangıcı
-  tepesi modelinkinden büyüktü):
-                                     PID                          SMC (7 Kasım kazançları)     ADRC
-    Bant başlangıcı x tepesi [mm]    -56 (model), en yavaş sysid   -55, -70; Gazebo -55         -112, -138; GAZEBO -109
-                                     uyumunda -72; Gazebo -56
-    Konsol STOP x tepesi [mm]        +55; Gazebo +55               +54; Gazebo +55              +111; GAZEBO +110
-    x adımı aşması [%] / oturma [s]  22 / 4.2; Gazebo 24 / 4.4     16 / 4.9; Gazebo 17 / 5.0    0 / 17; Gazebo 0 / 17
-    y adımı aşması [%]               12; Gazebo 20                 14; Gazebo 11                9; Gazebo 6
-    Döngü başına hesaplama, medyan   Gazebo PC'de 9.5 us           Gazebo PC'de 11.4 us         Gazebo PC'de 9.8 us
-  Kaynaklar: treadmill_matlab simulink/results/comparison_20261107_ms/tables.md (robot modeli, 3 tohum) ve
-  analysis/comparison_gz/results/gz_vs_simulink.md (Gazebo, her biri 3 tekrar, 7 Kasım).
-  Bu aralıkların çok dışındaki bir koşu tek başına iptal nedeni değildir; koşunun yanına not edin.
-
-GÜNÜN SONU
-  6 Kasım'daki gibi: her yerde Ctrl-C (FTMS terminali de), tmux kill-session -t erdem, robot şarja, güvenlik anahtarı çıkık.
-  Robotta sağlama toplamları, sonra kayıtları VE PROTOKOL OLAY KAYITLARINI PC'ye kopyalayın:
-
-    cd ~/erdem_jackal_data/bags && find . -type f -newermt <tarih> -print0 | sort -z | xargs -0 sha256sum > ~/erdem_jackal_data/robot_sha256_<tarih>.txt   # robot
-    rsync -avP robot@$ROBOT_IP:erdem_jackal_data/bags/ ~/erdem_jackal_data/bags/                                                                    # PC
-    rsync -avP robot@$ROBOT_IP:erdem_jackal_data/protocol/ ~/erdem_jackal_data/protocol_robot/                                                      # PC
-    rsync -av robot@$ROBOT_IP:erdem_jackal_data/robot_sha256_<tarih>.txt ~/erdem_jackal_data/                                                       # PC
-
-BU OTURUMDAN ÖNCEKİ PC SONUÇLARI (7 Kasım, yalnızca simülasyon; 6 Kasım sonuçları aşağıda)
-  colcon test, kontrol paketi: 193 test, hepsi geçti (art arda iki kez); araçlar 40. Yeni: ADRC portunun MATLAB bloğuyla karşılaştırması (1e-9, ileri
-  beslemeli ve beslemesiz), ADRC yasası özellikleri, PID, SMC ve ADRC için sağlamlık testleri, ADRC ayar noktası adımının
-  gözlemciyi etkilememesi (düğüm testi), adrc.* yapılandırma eşitliği.
-  Gazebo protokolü, 1.0 km/h, 7 Kasım kazançlarıyla PID / SMC / ADRC, her biri 3 tekrar, sırayla karışık: dokuzu da tamam,
-  denetleyici baştan sona "normal". Gazebo, Gazebo'ya uyarlanmış Simulink ile bant başlangıcında ve STOP'ta üç kontrolcü için
-  de 1-3 mm içinde örtüşüyor (analysis/comparison_gz/results/gz_vs_simulink.md).
-  Robot başlatma dosyalarının simülasyon doğrulaması (analysis/comparison_gz/results/p0_validation.md, 7 Kasım bölümü):
-    7 Kasım kazançlarıyla SMC: dropout, limit, jump, blip TÜMÜ GEÇTİ;
-    ADRC: dropout ve limit TÜMÜ GEÇTİ; jump ve blip'te sağlamlık kontrollerinin hepsi geçiyor, ama "robot ayar noktasına yakın"
-    kontrolü bant başlangıcında ve sondaki bant durmasında kalıyor (131 / 137 mm, sınır 100 mm): baştaki ADRC kararındaki yavaş
-    bant reddi (ikisi de 15 cm'lik iptalin altında), sıçrama / hold işlemesi değil.
-    ADRC sıçrama işlemesi: algılanan bir kestirim sıçramasında gözlemci yeni ölçümde yeniden başlatılır (+30 mm'lik sıçramada
-    gerçek pozun sapması 20 mm; değişiklikten önce 35 mm).
-
-PC SONUÇLARI, 6 KASIM (yalnızca simülasyon)
-  colcon test: hepsi geçti. Kontrol 166 test, art arda üç kez; kestirici 77; araçlar 40; simülasyon 3. Bunlara dahil:
-    SMC portunun MATLAB bloğuyla karşılaştırması (1e-9);
-    ayar noktası kontrolü (footprint gtest, düğüm testleri, reddedilen ayar noktaları);
-    PID ve SMC için sağlamlık testleri (kestirim sıçraması, hold -> resume);
-    yapılandırma eşitlik kontrolleri.
-  test_estop_gate yük altında yaklaşık yedi tam koşudan birinde kaldı; tek başına ve son üç tam koşuda geçiyor.
-  Gazebo protokolü, 1.0 km/h: analysis/comparison_gz/results/gz_vs_simulink.md. Ölçülen 0.2 m/s^2 bant rampasında robot
-  modeliyle birkaç mm içinde örtüşüyor.
-  Robot başlatma dosyalarının simülasyon doğrulaması (analysis/comparison_gz/results/p0_validation.md):
-    dropout (BRINGUP P0 kapısı), limit, jump ve blip: PID ve SMC için TÜMÜ GEÇTİ;
-    limit ve teleop durumları x 0.45 m ve y 0.03 m'nin reddedildiğini gösteriyor;
-    teleop (7 Kasım denetleyici değişikliğinden beri, analysis/teleop_release/README.md): PID ve SMC 1.0 km/h'de ve 1.5 km/h'de
-    kısa dokunuşta bantta kalır; 1.5 km/h'de joystick 0.5 s nötr tutulunca arka uçtan 4-6 cm taşar; bu yüzden yukarıdaki
-    joystick kuralı (1.5 km/h'de zorunlu).
-  Yeni denetleyiciyle dropout, limit ve blip yeniden koşuldu: PID ve SMC için TÜMÜ GEÇTİ.
+BU OTURUMDAN ÖNCEKİ PC SONUÇLARI (9-10 Kasım, yalnızca simülasyon)
+  - colcon test, simülasyon ortamı: son commit mesajına bakın. C++ PID her iki D modunda MATLAB bloğuyla birebir aynı.
+    Yeni testler:
+      - arıza sınırları değişmedi;
+      - profiller;
+      - bariyer (birim + düğüm);
+      - TTC payı;
+      - simülasyon ortamı koruması;
+      - belt_video / OAK-D yalnızca çevrimdışı korumaları.
+  - Gazebo, ayarlı profil, 1.0 km/h:
+      - bant başlangıcı tepesi Simulink'in 1.8-4.5 mm yakınında;
+      - BARİYER HİÇ DEVREYE GİRMEDİ, supervisor events 0;
+      - PLATFORM KIRPMASI YOK (<= 0.2 mm/s, zamanlama gürültüsü).
+  - Gazebo kaçış testi (kontrolcü çıkışı zorlandı, iki profil):
+      +v_max                         kaputa 3.4-3.7 cm
+      -0.2 m/s                       arka uca 4.3-4.4 cm
+      0 (tekerlekler durmuş)         arka uca 4.4 cm
+      yanal w_max                    YAN KENARIN 2.4 cm ÖTESİ (henüz yanal bariyer yok)
+    Geçme ölçütü (boyuna): asla 2 cm'den yakın değil. Bariyer olmadan: kaputa girer / arkadan bantan düşer.
+  - Simülasyon dayanıklılığı (Monte Carlo, 200 gecikme / zamanlama örneği): kararsız örnek yok. Ayarlı PID bant başlangıcı
+    tepesi en kötü 61 mm, robot PID'inde 86 mm.

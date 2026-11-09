@@ -1,36 +1,74 @@
-# Lab session: controller comparison protocol, PID, SMC and ADRC (date: ____)
+# Lab session: tuned controllers, protocol PID, SMC, ADRC and the old robot PID (date: ____)
 
-Turkish copy: `docs/LAB_GUNU_NEXT_PROTOCOL.txt` (same steps, same commands). Protocol:
-treadmill_matlab `docs/comparison_protocol.md`. Expectations from Simulink and Gazebo: `analysis/comparison_gz/results/`.
+Turkish copy: `docs/LAB_GUNU_NEXT_PROTOCOL.txt`, with the same steps and commands.
+
+References:
+- protocol: treadmill_matlab `docs/comparison_protocol.md`;
+- design: treadmill_matlab `design/pid_tuning_amax/pid_tuning_amax.md` (branch `pid-tuner-20261109`);
+- Gazebo checks: `analysis/comparison_gz/results/phase4_tuned_gz.md`.
+
+**What is new since the last lab day:**
+- **Gains:** all three controllers are optimised, not pole-placed. Each has the smallest worst-case belt-start peak at the
+  robustness the robot already ran with (worst-case Ms 1.455) and the same command-noise limit.
+- **The PID has a D term on the measured velocity:** the EKF's wheel speed minus the belt speed, not the lidar position.
+- **Normal-operation limits:** v 1.0 m/s (was 0.7), a 1.9 m/s² (was 0.5), just below the platform's 2.0.
+- **Fault behaviour:** unchanged. Fault phases keep 0.5 m/s² and 0.7 m/s.
+- **New in the supervisor:**
+  - a **braking-distance velocity barrier** near the hood and the rear end;
+  - a 20 ms cap on its acceleration-limit interval.
+- **Profiles:** gains and limits are switched with one launch argument, `profile:=tuned` (default) or `profile:=baseline`
+  (the robot PID and limits until 9 Nov).
 
 **Scope, in this order:**
-- a) robot, battery;
-- b) P1 sync and build;
-- c) engage smoke check, PID, SMC, ADRC;
-- d) protocol at **1.0 km/h**: 3 repeats each of PID, SMC and ADRC, interleaved (PID r1, SMC r1, ADRC r1, PID r2, ...);
-- e) protocol at 1.5 km/h, **PID and SMC only** (no ADRC), interleaved, only if time and **only with the joystick rule**
-  (below);
-- f) quick-look with the protocol metrics after every run.
+- a) **platform acceleration limit check, read-only (first step)**;
+- b) robot, battery;
+- c) sync and build;
+- d) **floor step test** (before any belt run);
+- e) OAK-D ground-truth camera;
+- f) engage smoke check;
+- g) protocol at **1.0 km/h**: tuned PID, SMC, ADRC, 3 repeats each, interleaved;
+- h) the **old robot PID** (profile baseline) twice, as the pole-placement baseline, if time allows;
+- i) quick-look after every run.
 
-**Time (estimate):** a) 5 + b) 15 + c) 8 + d) 9 runs x ~7 min = 63 + end of day ~10 → **about 1 h 40 min** without e).
-e) adds 6 runs x ~7 min = 42 min → **about 2 h 25 min** with e). Each repeated run adds ~7 min. Start e) only if at least
-50 min remain and the battery is still >= 50 %.
+**No 1.5 km/h today.**
 
-Stop for the day at the first abort that has no clear explanation. If an SMC or ADRC run shows visible oscillation or
-chatter (wheels buzzing, the robot shaking), abort it (KEY first) and do no more runs with that controller today. The
-other controllers may continue.
+**Time (estimate):**
 
-**Since 7 Nov all three controllers are tuned to the same worst-case modulus margin (Ms) as the PID** (treadmill_matlab
-`design/ms_rule/ms_rule.md`). The PID is unchanged; **the SMC's gains changed** (gentler); the ADRC is new on the robot.
+| Step | Minutes |
+|---|---:|
+| a) platform check | 3 |
+| b) robot, battery | 5 |
+| c) sync and build | 15 |
+| d) floor step test | 12 |
+| e) OAK-D setup | 10 |
+| f) smoke check | 8 |
+| g) 9 runs × ~7 min | 63 |
+| end of day | 10 |
+| **Total without h)** | **about 2 h 05 min** |
+| h) 2 runs × ~7 min, plus ~5 min for the profile switch | 19 |
+| **Total with h)** | **about 2 h 25 min** |
 
-> **ADRC: decided 9 Nov.** ADRC runs **at 1.0 km/h only**, with the **x abort raised to 15 cm for ADRC runs only**.
-> PID and SMC keep the 10 cm x abort. **No ADRC at 1.5 km/h.**
-> Reason: tuned to the PID's worst-case Ms, the ADRC is slow, and in sim its belt-start x excursion is **about -11 cm** at
-> 1.0 km/h (model -112 mm, -138 mm at the slowest sysid fit; Gazebo -109 mm), the console STOP about +11 cm. That exceeds
-> the 10 cm rule on every run. 15 cm still leaves **more than 0.26 m** from the robot footprint to both belt ends (setpoint
-> x 0.03 m, half length 0.254 m: at -15 cm 0.33 m to the rear end, at +15 cm 0.27 m to the hood; the supervisor's
-> warning margin is reached about 37 cm behind the setpoint). At 1.5 km/h the model peak is about -14 cm (-135 mm), too
-> close to 15 cm, hence no ADRC there. The y abort (2 cm) is the same for all three.
+Each repeated run adds ~7 min. Start h) only if at least 25 min remain and the battery is still **>= 25.3 V**.
+
+**When to stop:**
+- Stop for the day at the first abort that has no clear explanation.
+- If an SMC or ADRC run shows visible oscillation or chatter (wheels buzzing, the robot shaking), abort it (KEY first)
+  and do no more runs with that controller today. The others may continue.
+- **A `barrier,...` event during a normal run** (quick-look, supervisor events) means the robot came close enough to an
+  edge for the braking barrier to act: treat it as an abort without a clear explanation.
+
+> **The SMC runs double as the PI-vs-PID comparison.** Tuned freely at Ms 1.455, the SMC converges to a PI: its boundary
+> layer is 0.38 m, so it never leaves its linear part, and it is numerically equivalent to the tuned PI (kp 2.08,
+> ki 0.48; sim peak −69.5 mm, the tuned PI −69.5 mm). Tuned PID against SMC is therefore also "with against without the D
+> term" on hardware.
+
+> **ADRC (decided 9 Nov, unchanged):**
+> - ADRC runs at **1.0 km/h only**, with the **x abort raised to 15 cm for ADRC runs only**. PID and SMC keep the 10 cm x
+>   abort.
+> - Why it stays at 15 cm: the tuned ADRC's sim belt-start peak is **−123 mm** in the slowest lag case (Gazebo −98 mm
+>   nominal), and −141 mm in the worst Monte Carlo sample. That is above 80 mm, and 27 mm (worst lag case) or 9 mm (worst
+>   Monte Carlo sample) inside 15 cm.
+> - Its x step creeps to +50 mm without overshoot and does not settle within the 20 s window. That is expected.
 
 **Nobody touches the robot, the belt or the treadmill console during a run, except KEY at STOP.** The script steps the
 setpoint by itself. Nobody corrects the robot.
@@ -38,29 +76,39 @@ setpoint by itself. Nobody corrects the robot.
 **Rules.** Robot rules of `docs/LAB_DAY.md`:
 - on the robot only `~/erdem_jackal_ws`, `~/erdem_jackal_data` and `~/CHANGES_BY_ERDEM.md` are touched;
 - no apt / pip;
-- nothing under `/etc/clearpath`, `robot.yaml`, `~/colcon_ws`, `~/jackal_*`, `~/maps`, `~/bags`;
+- nothing under `/etc/clearpath`, `robot.yaml`, `~/colcon_ws`, `~/jackal_*`, `~/maps`, `~/bags`. Step a) only **reads** them.
 - every change is logged in `~/CHANGES_BY_ERDEM.md`;
 - every robot motion is started by hand;
 - nobody on the belt, ever;
-- belt data rule: nothing on the robot's estimator / controller reads `/treadmill/state`.
+- **belt data rule:** nothing on the robot's estimator / controller / supervisor reads `/treadmill/state`, the battery or the
+  OAK-D. They are recorded only.
 
 **Roles, all the time (`docs/BRINGUP.md`).**
-- KEY: one person at the treadmill safety key, hand on it, eyes on the robot, does nothing else; the robot e-stop is
-  within KEY's reach.
-- PC: one person at the PC (console, recorder, protocol window), Jackal joystick within reach.
+- KEY: one person at the treadmill safety key, hand on it, eyes on the robot, does nothing else; the robot e-stop is within
+  KEY's reach.
+- PC: one person at the PC (console, recorder, protocol window, OAK-D recorder), Jackal joystick within reach.
 - Slack tether robot → handrail for every run with the belt moving.
 
 ## Stop order (every run with the belt moving)
 
-**Planned end:** the protocol window beeps and prints `PRESS CONSOLE STOP NOW` → KEY presses treadmill console
-**STOP** (never speed-down) → the robot stays engaged and follows the belt down → belt stopped → PC `d` → the protocol
-window finishes by itself → Ctrl-C in `rec` → robot e-stop ON → safety key out.
+**Planned end:**
+1. The protocol window beeps and prints `PRESS CONSOLE STOP NOW`.
+2. KEY presses treadmill console **STOP** (never speed-down).
+3. The robot stays engaged and follows the belt down.
+4. Belt stopped → PC `d`.
+5. The protocol window finishes by itself.
+6. Ctrl-C in `rec` **and in the OAK-D window**.
+7. Robot e-stop ON, safety key out.
 
-**Abort: KEY FIRST.** KEY pulls the safety key → robot stays engaged and follows the belt down → belt stopped → PC `d` →
-robot e-stop ON. **Never robot e-stop and never `d` while the belt moves** (the wheels stop and the belt carries the
-robot off the rear). Joystick only if the robot heads for an edge, after the key, forward only, never neutral (joystick rule below). **Do not Ctrl-C the protocol window during an abort.**
-It restores the nominal setpoint by itself when it sees the disengage or a supervisor fault. A fault phase steers toward
-the nominal setpoint, the safe centre.
+**Abort: KEY FIRST.**
+1. KEY pulls the safety key.
+2. The robot stays engaged and follows the belt down.
+3. Belt stopped → PC `d`.
+4. Robot e-stop ON.
+
+**Never robot e-stop and never `d` while the belt moves** (the wheels stop and the belt carries the robot off the rear).
+Joystick only if the robot heads for an edge, after the key, forward only, never neutral (joystick rule below). **Do not
+Ctrl-C the protocol window during an abort.** It restores the nominal setpoint by itself.
 
 ## Abort rules (verbatim, `docs/BRINGUP.md` as of 28 Oct, commit `29b1c35`)
 
@@ -70,263 +118,314 @@ the nominal setpoint, the safe centre.
 
 Added since 28 Oct (same action, KEY first): console `COMMAND BUT NO WHEEL MOTION` (yellow) = abort.
 
-**Exception for ADRC runs (decided 9 Nov, top of the sheet): |x error| > 15 cm**, at 1.0 km/h only. Everything else above
-is unchanged and the same for all three controllers. `quicklook.py` checks the limit of the controller that ran (f).
+**x abort per controller:**
 
-**Joystick on a running belt: rule (7 Nov).** With the belt running, the joystick is used **only in an emergency** and
-**only to drive forward**. It is **never held neutral**. **KEY first:** KEY pulls the key, then the joystick operator
-drives the robot forward at about belt speed until the belt has stopped. The tether stays attached. **At 1.5 km/h this
-is mandatory**: there the supervisor alone does not save the robot after a neutral hold (below).
+| Controller | x abort |
+|---|---|
+| tuned PID, tuned SMC, baseline PID | 10 cm |
+| tuned ADRC | **15 cm** (1.0 km/h only) |
 
-Supervisor behaviour since 7 Nov (`docs/FAULT_BEHAVIOUR.md`; sim results: `analysis/teleop_release/README.md`):
-- Any joystick message disengages the controller.
-- When the joystick is released with the belt running, the supervisor no longer commands zero. It keeps the robot on the
-  belt (`fault_track`, or `fault_walk` without a valid estimate), sounds the alarm (`!!! PULL THE SAFETY KEY !!!`), and
-  stays latched until the belt has stopped. Then `x` resets it.
-- Sim, key pulled 3 s after the release, PID and SMC (6 Nov SMC gains; the release logic is the supervisor's, the same for every controller):
+y is 2 cm for all. `quicklook.py` checks the limit of the controller that ran.
 
-  | Belt | Joystick before release | Result |
-  |---|---|---|
-  | 1.0 km/h | held neutral 0.5 s | stays on the belt (rear margin 0.16 m) |
-  | 1.5 km/h | brief touch (0.1 s) | stays on the belt (rear margin 0.08-0.09 m) |
-  | 1.5 km/h | **held neutral 0.5 s** | **falls off: 4.4 cm (PID) / 5.7 cm (SMC) past the rear end** |
+**Joystick on a running belt: rule (7 Nov), unchanged.**
+- With the belt running, the joystick is used **only in an emergency** and **only to drive forward**. It is **never held
+  neutral**.
+- **KEY first:** KEY pulls the key, then the joystick operator drives the robot forward at about belt speed until the belt
+  has stopped. The tether stays attached.
+- The new supervisor barrier does not act on the joystick: the joystick goes through twist_mux, above the supervisor.
 
-  In the last case the wheels sit near zero while the joystick is held and for the 0.5 s mux timeout, then recover at
-  0.5 m/s^2. No faster recovery is added (wheel slip on the belt is not modelled), so the rule above is what prevents it.
+**What the console shows (x / y from the nominal x0):**
+- **x:** about +50 mm for 20 s from t0 + 30 s, with an overshoot to about +65-70 mm for the tuned PID (sim 38 % in the
+  slowest lag case). Far from the 10 cm abort.
+- **y:** about +10 mm for 20 s from t0 + 70 s.
+- **ADRC:** belt start about −10 to −12 cm, STOP about +10 cm; the x step creeps up without overshoot.
 
-**The console's x / y are measured from the nominal x0, not from the stepped setpoint.** During the protocol, expect:
-- **x:** about **+50 mm** for 20 s (from t0 + 30 s), with an overshoot to about +60 mm. That is far from the 10 cm abort.
-- **y:** about **+10 mm** for 20 s (from t0 + 70 s), with an overshoot to about +12 mm.
-- **ADRC differs:** belt start about **-11 cm**, STOP about +11 cm (within its 15 cm abort, top of the sheet); the x step
-  creeps up to +50 mm without overshoot over about 17 s, the y step over about 18 s.
+## a) Platform acceleration limit (READ-ONLY, the first step of the day, ~3 min)
 
-The 2 cm y abort leaves about 8 mm of headroom during the y step. The 2 Nov lateral bursts were +10 to +12 mm. A run
-that reaches |y| > 2 cm is aborted and repeated; it does not count.
+The design assumes the platform's own limit is **2.0 m/s²** (package default, `clearpath_control` j100 `diff_4wd.yaml`), so
+that our 1.9 m/s² always acts first. `robot.yaml` may override it. Robot, after `ssh` (see b) for the environment):
 
-**Belt limits:** up-steps only; never speed-down with the robot on the belt; never above 1.8 km/h on the console.
+    ros2 param get /j100_0948/platform_velocity_controller linear.x.max_acceleration      # expected: 2.0
+    ros2 param get /j100_0948/platform_velocity_controller linear.x.max_deceleration      # expected: -4.0
+    grep -n -A12 "extras" /etc/clearpath/robot.yaml | grep -n -i "accel"                    # expected: nothing (no override)
 
-## a) Find the robot, battery (~5 min)
+**If `max_acceleration` is below 1.9: STOP and tell Erdem.** Do not change anything. The tuned profile would then be
+clipped by the platform, and its turning-radius scaling would act. Note the three outputs.
+
+## b) Find the robot, battery (~5 min)
 
 As on 6 Nov (`docs/LAB_20261106.md` a): find `ROBOT_IP`, `ssh robot@$ROBOT_IP`, `tmux new -s erdem`. In **every** robot
 window:
 
     source /etc/clearpath/setup.bash && source ~/erdem_jackal_ws/install/setup.bash && export ROS_LOG_DIR=~/erdem_jackal_data/ros_log
 
-Battery >= 50 % (`ros2 topic echo --once /j100_0948/platform/bms/state | grep -E "percentage|voltage"`), `df -h ~` >= 15 GB.
-**Note the battery voltage before every protocol run** (it goes in the run table, protocol section 2).
+**Battery rule: >= 25.3 V, read with the robot standing still:**
 
-PC terminals (zenoh client): as on 6 Nov.
+    ros2 topic echo --once /j100_0948/platform/bms/state | grep -E "percentage|voltage"
 
-## b) P1 sync and build (~15 min)
+- **Where 25.3 V comes from:** about 50 % charge (bags 26 Oct-2 Nov: 58-65 % = 25.9-26.5 V, 20 % = 22.7 V). The voltage
+  sags under load.
+- **Note:** G2c on 28 Oct ran at **21.7 V (8 %)**. The actuator lag did not depend on the battery
+  (`analysis/actuator_battery/README.md`), but do not repeat that.
+- **The voltage of every run** goes in the run table. quick-look prints it (start and end).
 
-Source = **`master`** (since 9 Nov it includes `adrc-plugin-20261107`: the ADRC plugin and the SMC / ADRC gains on the
-common Ms rule; also `comparison-smc-20261106`, 6 Nov, and `teleop-release-20261107`, 7 Nov). Compared with the robot's code (the 28 Oct control package; 2 Nov tools) it changes:
-- `erdem_treadmill_control`:
-  - plugin list parameter;
-  - `~/set_setpoint` keeps the integrators, and refuses a setpoint inside the supervisor's warning margins;
-  - the SMC plugin (gains of 7 Nov: same worst-case Ms as the PID);
-  - the ADRC plugin (`adrc`), and `ControlInput.sp_x/sp_y/sp_yaw` (the setpoint passed to the plugins);
-  - `control_debug.compute_us`;
-  - supervisor: a teleop release on a running belt enters `fault_track` / `fault_walk` instead of zero (merged 7 Nov);
-  - tests;
-- `erdem_treadmill_msgs`: `ControlDebug.compute_us` (new last field), a comment in `SetController.srv`;
-- `erdem_treadmill_tools`:
-  - `protocol_steps`, `protocol_metrics`, `bag_compat`;
-  - `run_recorder` records `/treadmill/protocol_event`;
-- the sim (belt ramp 0.2 m/s^2), docs and analysis.
+`df -h ~` >= 15 GB.
 
-The message change means **every package that uses `ControlDebug` is rebuilt** (the build line below does that).
-Before syncing, P0 must have passed on the PC on this code (section "PC results" at the end).
+PC terminals (zenoh client): as on 6 Nov. **Every PC test or sim script refuses to run in this robot shell** (it needs
+`sim_mode`). That is intended: the robot terminals are only for the robot.
 
-PC (dry run first, read the list, then repeat without `-n`; never `--delete`):
+## c) Sync and build (~15 min)
 
-    cd ~/erdem_jackal_ws && git fetch && git switch master && git pull --ff-only && git log --oneline -3
-        # expected: "Merge branch 'adrc-plugin-20261107'" (b9dfeb8) or a later master commit on top of it
+Source = branch **`tuned-controllers-20261109`** (not master). PC:
+
+    cd ~/erdem_jackal_ws && git fetch && git switch tuned-controllers-20261109 && git pull --ff-only && git log --oneline -1
+        # expected: "Lab sheets for the tuned controllers: platform check, floor step test, OAK-D, run order" (or later)
     rsync -avn --exclude=build/ --exclude=install/ --exclude=log/ --exclude=src/third_party/ --exclude=.venv_ftms/ --exclude=.git/ \
           --exclude=__pycache__/ --exclude=analysis/baseline_v1/par_n3/ --exclude=analysis/baseline_v1/par_n4/ ./ robot@$ROBOT_IP:erdem_jackal_ws/
 
-Robot, window `build` (same preflight as 6 Nov):
+Dry run first, read the list, then repeat without `-n`. Never `--delete`.
+
+What changes on the robot compared with master:
+- **`erdem_treadmill_control`:**
+  - PID law in `pid_law.hpp` with the D term on the measurement;
+  - `ControlInput.v_wheel`;
+  - profiles `config/profiles/{tuned,baseline}.yaml` and the launch argument `profile`;
+  - supervisor: fault-phase limits, braking-distance barrier, rate-limit cap, `margins.ttc_time` (off);
+  - tests;
+- **`erdem_treadmill_tools`:** `sysid` `step_speeds`, `belt_video` (offline), the sim-environment guard;
+- `quicklook.py`, docs, analysis.
+
+Robot, window `build`:
 
     cd ~/erdem_jackal_ws
     nice -n 19 colcon build --packages-up-to erdem_treadmill_control erdem_treadmill_estimator erdem_treadmill_tools --parallel-workers 2
     source install/setup.bash
-    echo "$(date): P1 synced (master b9dfeb8+: ADRC plugin, Ms-rule gains) + built control/estimator/tools/msgs" >> ~/CHANGES_BY_ERDEM.md
-    ros2 pkg executables erdem_treadmill_tools | grep -E 'protocol_steps|protocol_metrics|station_keeping_console|run_recorder'   # 4 lines
-    grep -c -E "SmcController|AdrcController" src/treadmill/erdem_treadmill_control/plugins.xml                                   # 2
+    echo "$(date): synced tuned-controllers-20261109 + built control/estimator/tools" >> ~/CHANGES_BY_ERDEM.md
+    ls ~/erdem_jackal_ws/install/erdem_treadmill_control/share/erdem_treadmill_control/config/profiles/   # baseline.yaml tuned.yaml
 
-Pass: build without errors, the checks as expected. Otherwise: stop, decide on the PC. Nothing moves before this passes.
+Pass: build without errors, both profiles listed. Otherwise: stop, decide on the PC. Nothing moves before this passes.
 
-### Start the stack
+## d) Floor step test with the new limit (robot on the lab floor, NOT on the belt, ~12 min, by hand)
+
+The robot is on the lab floor with **1 m clear in front and behind**, e-stop released, nobody near, KEY at the robot e-stop.
+The test drives 0 → ±v → 0 in 2 s holds; net travel about 0, largest excursion about 0.4 m.
+- **Step sizes:** 0.05, 0.08, 0.10 and 0.20 m/s. The 0.05 / 0.08 m/s steps reach about 1 m/s²; 0.1 m/s already reaches
+  the platform's 2.0.
+- **Not through the supervisor:** the tool publishes to the robot's twist_mux input directly, so this tests the platform
+  and the drive, not our 1.9 limit.
+
+Robot, window `rec` (the tool records its own bag and checks the battery):
+
+    ros2 run erdem_treadmill_tools sysid --ros-args -p profile:=linear_steps -p step_speeds:="[0.05, 0.08, 0.10, 0.20]"
+
+Then:
+
+    python3 ~/erdem_jackal_ws/analysis/actuator_battery/floor_step_check.py <the bag the tool printed>
+
+- **PASS needs both:**
+  1. the FOPDT fit: fit >= 85 %, gain K 0.95-1.05, lag + dead time <= 0.25 s (the barrier's assumption);
+  2. the coarse slip check: the median IMU/wheel speed-change ratio >= 0.75 (26 Oct floor: 0.82 / 0.90).
+- Both 26 Oct bags pass.
+- **If it prints `FAIL`: STOP before the belt runs and tell Erdem.**
+- **The slip check here is coarse** (IMU, since the localizer works only on the belt). The real wheel-vs-belt slip check
+  is i)'s quick-look with the OAK-D belt speed.
+
+Note the peak wheel acceleration of the 0.05 / 0.08 m/s steps (printed per step).
+
+## e) OAK-D ground-truth camera (~10 min; offline ground truth only)
+
+**Never an input to the estimator, controller or supervisor.** It runs on the PC only, over USB, with no ROS and no
+network.
+
+1. **Tags:** print `docs/ground_truth/apriltag_tag36h11_0-3_100mm.pdf` at 100 % (check the 100 mm scale bar). Tape IDs 0-3
+   flat on the belt, spread around the loop. Measure and note the **belt loop length** and the tag positions.
+2. **Camera:** OAK-D (A00110-INTL) on a fixed mount **above the belt, behind the robot**, looking down at the belt area
+   behind the robot. The whole tag must be visible over at least ~0.5 m of travel, and the robot must not hide the tags
+   in the camera's view. Fixed focus if possible. Mount it so nobody can bump it.
+3. **Connection:** **USB3 port** on the PC (blue), with the external power supply if available.
+   - First time on this PC: USB access needs a udev rule. **Your decision, it is a system change:**
+     `SUBSYSTEM=="usb", ATTRS{idVendor}=="03e7", MODE="0666"` in `/etc/udev/rules.d/80-movidius.rules`, then re-plug.
+4. **Rate check, once:**
+
+       ~/venvs/depthai/bin/python ~/erdem_jackal_ws/docs/ground_truth/record_oakd.py --probe
+
+   It prints the highest stable rate (120, 90 or 60 fps). Use that rate below.
+5. **Per protocol run:** in a PC window `oakd`, **start before the belt start** and **stop (Ctrl-C) after the console
+   STOP**, with the run's label:
+
+       ~/venvs/depthai/bin/python ~/erdem_jackal_ws/docs/ground_truth/record_oakd.py --run <label> --fps <rate>
+
+   It writes `~/erdem_jackal_data/ground_truth/<label>_oakd/`: video, per-frame host timestamps, factory intrinsics, summary.
+   Note the dropped frames from the summary.
+
+**Afterwards (PC, offline):**
+
+    ros2 run erdem_treadmill_tools belt_video <dir>/video.mjpeg --intrinsics <dir>/intrinsics.json --timestamps <dir>/frames.csv \
+         --loop-length <m> --bag <robot bag>
+
+The bag is on the robot clock and the video on the PC clock. The belt-start cross-check prints their difference (estimate
+lag + clock offset). Note `chronyc tracking` on both machines once.
+
+## Start the stack (after d), robot back on the belt)
 
 The robot is on the belt at the x0 tape (centre line, facing the console), belt stopped, safety key out, e-stop ON.
-Windows `est` and `ctl`, the FTMS terminal on the PC, the **belt guard** and the console: all as on 6 Nov
-(`docs/LAB_20261106.md` b). Then, robot `chk`:
+Windows `est` and `ctl`, the FTMS terminal on the PC, the belt guard and the console are all as on 6 Nov
+(`docs/LAB_20261106.md` b), with **`ctl` started as**:
 
-    ros2 param get /controller_node plugins                 # expected: ['pid', 'ff_only', 'smc', 'adrc']
-    ros2 param get /controller_node smc.v_min_sched         # expected: 0.15 (same as pid.v_min_sched)
-    ros2 param get /controller_node smc.ff_filter_tau       # expected: 0.3
-    ros2 param get /controller_node smc.q_x                 # expected: 1.1805 (the 7 Nov gains; 1.6 = old code)
-    ros2 param get /controller_node adrc.v_min_sched        # expected: 0.15
-    ros2 param get /controller_node adrc.ff_filter_tau      # expected: 0.3
-    ros2 param get /controller_node adrc.wc_x               # expected: 0.18
-    ros2 param get /controller_node adrc.use_ff             # expected: 1.0 (pure ADRC is a Simulink ablation only)
-    ros2 param get /controller_node limits.v_max            # expected: 0.7
-    ros2 param get /controller_node margins.x_warn          # expected: 0.1 (same as the supervisor)
+    ros2 launch erdem_treadmill_control control_robot.launch.py profile:=tuned
 
-**Setpoint check** (robot `chk`, controller **disengaged**, so nothing moves). An unsafe setpoint must be refused, and
-the setpoint must stay unchanged:
+Robot `chk`:
+
+    ros2 param get /controller_node pid.kp_x                # expected: 2.5824
+    ros2 param get /controller_node pid.kd_x                # expected: 0.1826
+    ros2 param get /controller_node pid.d_mode              # expected: 1.0   (D on the measurement)
+    ros2 param get /controller_node smc.lam_x               # expected: 1.8166
+    ros2 param get /controller_node adrc.wc_x               # expected: 0.04426
+    ros2 param get /controller_node limits.v_max            # expected: 1.0
+    ros2 param get /safety_supervisor limits.a_max          # expected: 1.9
+    ros2 param get /safety_supervisor limits.fault_a_max    # expected: 0.5   (fault behaviour unchanged)
+    ros2 param get /safety_supervisor barrier.d_min         # expected: 0.05
+    ros2 param get /safety_supervisor rate_limit_dt_max     # expected: 0.02
+    ros2 param get /controller_node margins.x_warn          # expected: 0.1
+
+**Setpoint check** (controller disengaged, nothing moves):
 
     ros2 service call /controller_node/set_setpoint erdem_treadmill_msgs/srv/SetSetpoint "{x: 0.45, y: 0.0, yaw: 0.0}"
         # expected: success=False, message 'refused: footprint ... from the hood ...'
-    ros2 topic echo --once /treadmill/control_debug --field ex       # expected: within a few mm of 0 (robot at x0, setpoint 0.03)
 
-If the call returns `success=True`, the robot runs old code: stop and check the sync.
-
-PC console: `r`, then wait for `est OK`.
-
-**Selecting the controller** (robot `chk`, only while **disengaged**):
+PC console: `r`, then wait for `est OK`. **Selecting the controller** (only while disengaged):
 
     ros2 service call /controller_node/set_controller erdem_treadmill_msgs/srv/SetController "{name: smc}"     # or pid, adrc
-    ros2 topic echo --once /treadmill/control_debug --field controller                                       # expected: smc (or pid, adrc)
+    ros2 topic echo --once /treadmill/control_debug --field controller
 
-## c) Engage smoke check, PID, SMC, ADRC (belt stopped, ~8 min)
+## f) Engage smoke check, tuned PID, SMC, ADRC (belt stopped, ~8 min)
 
-Safety key out, belt stopped, `est OK`, nobody touching.
+As before:
+1. e-stop released.
+2. Controller `pid`, `rec` label `smoke_pid`.
+3. Console `e`. **Pass:** `ENGAGED`, `sup normal`, `est OK`, the robot stays put (|x|, |y| < 1 cm). Hold 20 s, then `d`,
+   then Ctrl-C in `rec`.
+4. The same for `smc` (no wheel chatter) and `adrc`.
+5. Back to `pid`. **Fail:** note the text; no runs with that controller today.
 
-1. Release the robot e-stop. Robot `chk`: `ros2 topic echo --once /j100_0948/platform/emergency_stop` → `data: false`.
-   Wait about 2 s until `ROBOT E-STOP` is gone from the console.
-2. Controller `pid` (above). Robot `rec`: `ros2 run erdem_treadmill_tools run_recorder --ros-args -p label:=smoke_pid`.
-3. PC console: `e`. **Pass:** `ENGAGED`, `sup normal`, `est OK`, the robot stays put (|x|, |y| < 1 cm), no
-   `engage refused`. Hold 20 s, then `d`, then Ctrl-C in `rec`.
-4. Controller `smc`, label `smoke_smc`, the same 20 s. **Additional pass for the SMC:** no audible or visible wheel
-   chatter.
-5. Controller `adrc`, label `smoke_adrc`, the same 20 s, the same additional pass. (Belt stopped: the ADRC holds x and
-   yaw only, like the others in low-speed mode; its loop is slow, so a few mm of slow drift back to the setpoint is
-   normal.)
-6. Back to `pid`.
-7. **Fail** (`engage refused: ...` or chatter): note the exact text. No protocol runs with that controller today.
-
-## d) Protocol at 1.0 km/h: PID r1, SMC r1, ADRC r1, PID r2, SMC r2, ADRC r2, PID r3, SMC r3, ADRC r3 (~7 min per run)
-
-Nine runs, ADRC with its 15 cm x abort (top of the sheet). Interleaving spreads battery and belt warm-up over the three
-controllers; keep the order also after a repeat (a repeated run goes in at its place in the next round, not at the end).
+## g) Protocol at 1.0 km/h: PID r1, SMC r1, ADRC r1, PID r2, SMC r2, ADRC r2, PID r3, SMC r3, ADRC r3 (profile tuned, ~7 min per run)
 
 Before each run:
-- c) passed;
-- robot at x0 (after a run it stands at the nominal setpoint; re-place only with the e-stop ON);
-- controller selected and checked (above), `est OK`;
+- robot at x0;
+- controller selected and checked;
+- `est OK`;
 - tether attached;
 - **safety key in, its clip on KEY**;
-- e-stop released and `ROBOT E-STOP` gone;
+- e-stop released;
 - FTMS terminal running;
-- battery voltage noted.
+- **battery >= 25.3 V and noted**;
+- **OAK-D recording started**.
 
-Labels: `proto_<ctrl>_10_r<n>`, e.g. `proto_pid_10_r1`, `proto_smc_10_r1`, `proto_adrc_10_r1`. `protocol_steps --controller`
-takes the same name (`pid`, `smc`, `adrc`).
+Labels: `proto_<ctrl>_10_r<n>` (`proto_pid_10_r1`, `proto_smc_10_r1`, `proto_adrc_10_r1`, ...). A repeated run goes in at
+its place in the next round.
 
 1. Robot `rec`: `ros2 run erdem_treadmill_tools run_recorder --ros-args -p label:=proto_pid_10_r1`
-2. Robot window `proto`:
+2. PC `oakd`: `record_oakd.py --run proto_pid_10_r1 --fps <rate>`
+3. Robot `proto`:
 
        ros2 run erdem_treadmill_tools protocol_steps --controller pid --belt-kmh 1.0 --repeat 1
 
-   It prints the nominal setpoint and `waiting for the controller to be ENGAGED`.
-3. PC console `e`. `ENGAGED`, `sup normal`, `est OK`. The protocol window shows `engaged`.
-4. **KEY:** treadmill console START, **speed-up only** to 1.0 km/h when the protocol window says
-   `START THE BELT ... 1.0 km/h`. The window shows `t0` when the belt-speed estimate passes 0.05 m/s.
-5. Nobody touches anything. The window announces each step:
-   - x +50 mm at t0 + 30 s, back at t0 + 50 s;
-   - y +10 mm at t0 + 70 s, back at t0 + 90 s.
-6. At t0 + 110 s (about 2 min after the belt start) the window beeps: **`PRESS CONSOLE STOP NOW`** → KEY: console
-   **STOP**. The robot stays engaged and follows the belt down.
-7. Belt stopped → PC `d` → the window prints `protocol done` (it ends 15 s after STOP) → Ctrl-C in `rec` → e-stop ON
-   between runs.
+4. PC console `e`. **KEY:** console START, speed-up only to 1.0 km/h when the window says `START THE BELT ... 1.0 km/h`.
+5. Nobody touches anything. The window steps x (+50 mm at t0 + 30 s, back at t0 + 50 s) and y (+10 mm at t0 + 70 s, back at
+   t0 + 90 s).
+6. At t0 + 110 s: **`PRESS CONSOLE STOP NOW`** → KEY: console STOP.
+7. Belt stopped → PC `d` → `protocol done` → Ctrl-C in `rec` and `oakd` → e-stop ON between runs.
 
-The window exits with `ABORTED: ...` if the controller disengages or the supervisor enters estop / fault before STOP. That
-run does not count: note the reason and repeat it after the cause is clear.
+`ABORTED: ...` in the window: the run does not count. Note the reason and repeat it after the cause is clear.
 
-## e) Protocol at 1.5 km/h, PID and SMC only (only if all 1.0 km/h runs of d) counted and there is time)
+## h) The old robot PID, twice (profile baseline; only if all nine runs of g) counted and >= 25 min remain)
 
-Order PID r1, SMC r1, PID r2, SMC r2, PID r3, SMC r3 (six runs, ~42 min). **No ADRC at 1.5 km/h** (top of the sheet).
-Same steps, with `--belt-kmh 1.5`, console to **1.5 km/h**, labels `proto_<ctrl>_15_r<n>`, x abort 10 cm. **Only with the
-joystick rule** (top of the sheet): forward only, never neutral, key first.
+1. **Switch the profile:** belt stopped, disengaged, e-stop ON.
+2. Ctrl-C in `ctl`, then start it again:
 
-## f) Quick-look after every run (robot, window `chk`, ~15 s)
+       ros2 launch erdem_treadmill_control control_robot.launch.py profile:=baseline
 
-    B=~/erdem_jackal_data/bags/run_<time>_<label>                       # the path the recorder printed
+3. **Check:**
+
+       ros2 param get /controller_node pid.kp_x     # expected: 1.8
+       ros2 param get /controller_node pid.d_mode   # expected: 0.0
+       ros2 param get /safety_supervisor limits.a_max   # expected: 0.5
+
+   The fault limits and the barrier are the same in both profiles.
+4. **Runs:** `proto_pidbase_10_r1`, `proto_pidbase_10_r2` (**`base` in the label**: quick-look reads the profile from it),
+   `protocol_steps --controller pid`, x abort 10 cm.
+5. **Afterwards:** restart `ctl` with `profile:=tuned` before any further tuned run.
+
+## i) Quick-look after every run (robot, window `chk`, ~15 s)
+
+    B=~/erdem_jackal_data/bags/run_<time>_<label>
     nice -n 19 ros2 run erdem_treadmill_tools protocol_metrics $B | tee $B.protocol_metrics.txt
     nice -n 19 python3 ~/erdem_jackal_ws/analysis/robot_bringup/quicklook.py $B | tee $B.quicklook.txt
 
-`protocol_metrics` prints the protocol table: the same code as Simulink and Gazebo (it also writes
-`$B.protocol_metrics.json`). The last three lines are the controller's computation time per cycle (median / p99 / max,
-microseconds; Gazebo: median about 10-13 us). `quicklook.py` prints it as `compute() per cycle`. It refuses an aborted run, or a run whose step events are incomplete.
+Copy its last line (`SUMMARY ...`: controller, profile, battery start → end, belt-start peak, command std, slip, levelling,
+abort) into the run table. **Check before the next run:**
+- `ABORT CHECK (...): ok` (15 cm for `adrc`, 10 cm otherwise, 2 cm in y);
+- `profile tuned` (or `baseline` for the h) runs) and **no `ABOVE THE PROFILE LIMIT`**;
+- `supervisor events 0`. **Any `barrier,...` event = abort without a clear explanation**;
+- `robot e-stop true ... while engaged 0`;
+- `battery: start >= 25.3 V`.
 
-Check before the next run:
-- `ABORT CHECK (...): ok` (`quicklook.py`; it applies 15 cm for `adrc`, 10 cm for `pid` and `smc`, 2 cm in y, over the
-  engaged window, and flags an ADRC run with the belt above 1.0 km/h). `EXCEEDED` on a run that was not aborted live:
-  the run does not count, note it, and treat it as an abort without a clear explanation until understood;
-- `metadata.yaml` present;
-- `/treadmill/protocol_event` in the counts (about 12 messages);
-- `supervisor events 0`;
-- `robot e-stop true ... while engaged 0`.
+**What to watch** (not abort reasons; note them next to the run):
+- **`WATCH command`, steady v_cmd std.** Sim with realistic noise: tuned PID ~6-8 mm/s, robot PID ~5-6 mm/s (G2c robot:
+  5.8). More than about 1.5 × the baseline PID's on the robot = the D term amplifies more noise than modelled.
+- **`WATCH slip`, wheel speed − (lidar dx/dt + belt speed).**
+  - With FTMS only, a **rough indicator** (the FTMS reports the setpoint, up to 11 % low, and lags).
+  - With the OAK-D belt speed (`--belt-speed <dir>/tag_speed.csv` after belt_video), the real check, also at the belt start.
+  - A drifting or growing residual suggests slip.
+- **`WATCH levelling`, x error against the IMU forward acceleration.** |r| > 0.5 points to a tilt-like localizer error
+  (levelling).
 
-Ranges seen in Simulink (robot model, 1.0 km/h) and Gazebo, for orientation only (on 2 Nov the robot's belt-start peak
-was larger than the model's):
+**Orientation ranges** (not abort reasons; on 2 Nov the robot PID's belt-start peak was −70.5 mm, like the sim's slowest lag
+case):
 
-| | PID | SMC (7 Nov gains) | ADRC |
-|---|---:|---:|---:|
-| Belt-start x peak [mm] | -56 (model), -72 at the slowest sysid fit; Gazebo -56 | -55, -70; Gazebo -55 | **-112, -138; Gazebo -109** |
-| Console STOP x peak [mm] | +55; Gazebo +55 | +54; Gazebo +55 | **+111; Gazebo +110** |
-| x step overshoot [%] / settling [s] | 22 / 4.2; Gazebo 24 / 4.4 | 16 / 4.9; Gazebo 17 / 5.0 | 0 / 17; Gazebo 0 / 17 |
-| y step overshoot [%] | 12; Gazebo 20 | 14; Gazebo 11 | 9; Gazebo 6 |
-| Computation per cycle, median [us] | Gazebo PC 9.5 | Gazebo PC 11.4 | Gazebo PC 9.8 |
-
-Sources: treadmill_matlab `simulink/results/comparison_20261107_ms/tables.md` (robot model, 3 seeds) and
-`analysis/comparison_gz/results/gz_vs_simulink.md` (Gazebo, 3 repeats each, 7 Nov).
-
-A run far outside these ranges is not an abort reason by itself. Note it next to the run.
+| | Tuned PID | Tuned SMC (= tuned PI) | Tuned ADRC | Baseline PID |
+|---|---:|---:|---:|---:|
+| Belt-start x peak [mm], sim nominal / slowest lag / Gazebo | −38 / −50 / −42 | −55 / −70 / −54 | −99 / −123 / −98 | −56 / −72 / −56 (robot 2 Nov −70.5) |
+| x step overshoot [%], sim nominal / slowest / Gazebo | 26 / 38 / 28 | 9 / 14 / 10 | 0 / 0 / 0 | 22 / 30 / 24 |
+| Console STOP x peak [mm], Gazebo | +42 | +56 | +98 | +55 |
 
 ## End of today
 
-As on 6 Nov: Ctrl-C everywhere (the FTMS terminal too), `tmux kill-session -t erdem`, robot on the charger, safety key
-out. Robot checksums, then copy the bags **and the protocol event logs** to the PC:
+As on 6 Nov:
+1. Ctrl-C everywhere (FTMS and OAK-D too), `tmux kill-session -t erdem`.
+2. Robot on the charger, safety key out.
+3. Robot checksums, then copy the bags, the protocol event logs and the floor-test bag to the PC:
 
-    cd ~/erdem_jackal_data/bags && find . -type f -newermt <date> -print0 | sort -z | xargs -0 sha256sum > ~/erdem_jackal_data/robot_sha256_<date>.txt   # robot
-    rsync -avP robot@$ROBOT_IP:erdem_jackal_data/bags/ ~/erdem_jackal_data/bags/                                                                  # PC
-    rsync -avP robot@$ROBOT_IP:erdem_jackal_data/protocol/ ~/erdem_jackal_data/protocol_robot/                                                    # PC
-    rsync -av robot@$ROBOT_IP:erdem_jackal_data/robot_sha256_<date>.txt ~/erdem_jackal_data/                                                      # PC
+       cd ~/erdem_jackal_data/bags && find . -type f -newermt <date> -print0 | sort -z | xargs -0 sha256sum > ~/erdem_jackal_data/robot_sha256_<date>.txt   # robot
+       rsync -avP robot@$ROBOT_IP:erdem_jackal_data/bags/ ~/erdem_jackal_data/bags/                                                                  # PC
+       rsync -avP robot@$ROBOT_IP:erdem_jackal_data/protocol/ ~/erdem_jackal_data/protocol_robot/                                                    # PC
+       rsync -av robot@$ROBOT_IP:erdem_jackal_data/robot_sha256_<date>.txt ~/erdem_jackal_data/                                                      # PC
 
-## PC results before this session (7 Nov, sim only; the 6 Nov results follow)
+The OAK-D recordings are already on the PC (`~/erdem_jackal_data/ground_truth/`).
 
-- `colcon test`, control package: 193 tests, all pass (twice in a row); tools 40. New: the ADRC port against the MATLAB block (1e-9, with and
-  without feed-forward), the ADRC law properties, hardening for PID, SMC and ADRC, the ADRC setpoint step leaving its
-  observer alone (node test), the config equality for `adrc.*`.
-- Gazebo protocol at 1.0 km/h, PID / SMC / ADRC with the 7 Nov gains (before the ADRC jump change, which does not act
-  without an estimate jump), 3 repeats each, interleaved: all nine complete,
-  supervisor `normal` throughout. Gazebo matches the Gazebo-matched Simulink within 1-3 mm at the belt start and STOP for
-  all three (`analysis/comparison_gz/results/gz_vs_simulink.md`).
-- Sim validation of the robot launch files (`analysis/comparison_gz/results/p0_validation.md`, 7 Nov section):
-  - SMC with the 7 Nov gains: dropout, limit, jump, blip **ALL PASS**;
-  - ADRC: dropout and limit **ALL PASS**; in jump and blip every hardening check passes, but the "robot near the setpoint"
-    check fails (131 / 137 mm, limit 100 mm) at the belt start and the final belt stop: the same slow belt rejection as in
-    the ADRC decision at the top (both below its 15 cm abort), not the jump / hold handling.
-  - ADRC jump handling: on a detected estimate jump the observer is re-initialised at the new measurement (true-pose
-    excursion during a +30 mm jump: 20 mm, was 35 mm before the change).
+## PC results before this session (9-10 Nov, sim only)
 
-## PC results, 6 Nov (sim only)
+- **`colcon test`, sim environment:** see the final commit message. The C++ PID matches the MATLAB block exactly in both D
+  modes. New tests:
+  - fault limits unchanged;
+  - profiles;
+  - barrier (unit + node);
+  - TTC margin;
+  - sim-environment guard;
+  - belt_video / OAK-D offline-only guards.
+- **Gazebo, tuned profile, 1.0 km/h:**
+  - belt-start peak within 1.8-4.5 mm of Simulink;
+  - **barrier never active**, supervisor events 0;
+  - **no platform clipping** (≤ 0.2 mm/s, timing noise).
+- **Gazebo runaway** (controller output forced, both profiles):
 
-- `colcon test`: all pass. Control 166 tests, run three times in a row; estimator 77; tools 40; sim 3. They include:
-  - the SMC port against the MATLAB block (1e-9);
-  - the setpoint check (footprint gtest, node tests, refused setpoints);
-  - hardening for PID and SMC (estimate jump, hold → resume);
-  - the config equality checks.
+  | Forced output | Closest approach |
+  |---|---|
+  | +v_max | 3.4-3.7 cm from the hood |
+  | −0.2 m/s | 4.3-4.4 cm from the rear end |
+  | 0 (wheels stopped) | 4.4 cm from the rear end |
+  | lateral w_max | **2.4 cm past the side edge** (no lateral barrier yet) |
 
-  `test_estop_gate` failed once in about seven full runs, under load. It passes alone and in the last three full runs.
-- Gazebo protocol at 1.0 km/h: `analysis/comparison_gz/results/gz_vs_simulink.md`. At the measured belt ramp of
-  0.2 m/s^2 it matches the robot model within a few mm.
-- Sim validation of the robot launch files (`analysis/comparison_gz/results/p0_validation.md`):
-  - dropout (the BRINGUP P0 gate), limit, jump and blip: **ALL PASS** for PID and SMC;
-  - limit and teleop show the refusal of x 0.45 m and y 0.03 m;
-  - teleop (since the 7 Nov supervisor change, `analysis/teleop_release/README.md`): PID and SMC stay on the belt at
-    1.0 km/h, and at 1.5 km/h after a brief touch. At 1.5 km/h with the joystick held neutral for 0.5 s they end
-    4-6 cm past the rear end, hence the joystick rule above (mandatory at 1.5 km/h).
-- dropout, limit and blip rerun with the new supervisor: ALL PASS for PID and SMC.
+  - Pass criterion (longitudinal): never within 2 cm. Without the barrier: into the hood / off the rear end.
+- **Sim robustness** (Monte Carlo, 200 lag / timing samples): no unstable sample. Tuned PID belt-start peak worst
+  61 mm, against 86 mm for the robot PID.
