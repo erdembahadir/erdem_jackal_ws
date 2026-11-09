@@ -31,6 +31,8 @@ safety_supervisor:
       v_max: 0.7
       w_max: 0.5
       a_max: 0.5                     # [m/s^2]
+      fault_a_max: 0.5               # [m/s^2] fault phases (fault_track / walk / teleop / stopped): the limits the robot ran with,
+      fault_v_max: 0.7               # [m/s]   independent of the normal-operation limits of the profiles (config/profiles/)
     # fault behaviour on the real belt (docs/FAULT_BEHAVIOUR.md): never zero velocity on a running belt.  On an estimate /
     # controller fault (after hold_time) or a position limit the robot walks at the belt-speed estimate, heading held by the
     # platform gyro, until fault_walk_time after the fault started, then ramps to zero at fault_ramp_decel.

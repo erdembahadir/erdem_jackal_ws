@@ -131,8 +131,19 @@ declared under `adrc.*` with the PID's values (`test/test_smc_config.py` checks 
 x' = u_x, with u_x = -kp x - I and I' = ki x: the closed loop is s^2 + kp s + ki = 0 with an exactly cancelled belt
 (the integral term removes the constant part of the v_b_hat error and of the wheel scale error). Defaults
 kp = 1.5 1/s, ki = 0.5 1/s^2: wn = 0.71 rad/s, zeta = 1.06 (just over-damped, time constant ~0.7 s). The division by
-cos(yaw) is limited to cos >= 0.5 (|yaw| < 60 deg). Optional derivative kd * xdot from a filtered difference of x
-(tau = 0.2 s), default 0 (x is already smooth and the noise of a derivative is not worth it).
+cos(yaw) is limited to cos >= 0.5 (|yaw| < 60 deg). Optional derivative term u_x -= kd_x * xdot, `pid.d_mode`:
+- 0 (default, until 9 Nov): xdot from a filtered difference of x (tau `d_filter_tau` 0.2 s); a setpoint step kicks it.
+- 1 (profile `tuned`): **D on the measurement**, xdot_hat = v_wheel cos(yaw) - v_b_hat from the estimate (the EKF's
+  wheel-speed input and belt-speed estimate; no differentiation of the lidar pose, no setpoint kick), first-order low-pass
+  tau_d = (kd_x / kp_x) / `d_N` (d_N 3). Gains from treadmill_matlab design/pid_tuning_amax (kp 2.5824, ki 2.5824,
+  kd 0.1826 at worst-case Ms 1.455).
+The law is ROS-free in `include/erdem_treadmill_control/pid_law.hpp`; `test/test_pid_law.cpp` replays MATLAB vectors of
+simulink/blocks/sk_pid_controller.m (both D modes, exact match).
+
+**Parameter profiles** (`config/profiles/`, `control_robot.launch.py profile:=tuned|baseline`, default tuned): gains and
+normal-operation limits. `tuned`: optimised gains, v 1.0 m/s, a 1.9 m/s^2; `baseline`: the robot PID until 9 Nov (pole
+placement) with v 0.7 m/s, a 0.5 m/s^2. The supervisor's fault phases use their own limits (`limits.fault_a_max` 0.5,
+`fault_v_max` 0.7 in control_robot.yaml), the same in both profiles (`test/test_fault_limits_unchanged.py`).
 *Anti-windup*: back-calculation, I' = ki x + kt (u_x - u_x_sat), kt = 5 1/s, where u_x_sat is what the saturated wheel
 speed achieves (v_sat cos(yaw) - v_b_hat). Chosen over clamping because it uses the actual saturation (the supervisor's
 limits are the same as the controller's), unwinds smoothly in proportion to the excess instead of switching, and has

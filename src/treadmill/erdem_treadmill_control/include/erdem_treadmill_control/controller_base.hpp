@@ -15,6 +15,7 @@ struct ControlInput
   double yaw = 0;                    // absolute heading in the treadmill frame
   double sp_x = 0, sp_y = 0, sp_yaw = 0;   // the active setpoint (absolute); ex = x - sp_x
   double v_b = 0;                    // estimated belt speed, belt moves toward the rear [m/s]
+  double v_wheel = 0;                // TreadmillEstimate.v_wheel, the EKF's wheel-speed input [m/s] (PID D term on the measurement)
   double v_b_var = 0;
   bool valid = true;
   bool freeze = false;               // supervisor holds / estimate was lost: integrators must not move

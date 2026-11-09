@@ -443,6 +443,7 @@ private:
     in.yaw = e.yaw;
     in.sp_x = sx; in.sp_y = sy; in.sp_yaw = syaw;
     in.v_b = e.belt_speed;
+    in.v_wheel = e.v_wheel;
     in.v_b_var = e.belt_speed_variance;
     in.valid = true;
     in.freeze = holding && h_freeze;

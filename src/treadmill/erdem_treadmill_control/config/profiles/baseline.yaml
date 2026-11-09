@@ -1,0 +1,13 @@
+# Profile 'baseline': the robot PID as it ran until 9 Nov (pole placement wn 1.0 / zeta 0.9 -> kp 1.8, ki 1.0) with the old
+# normal-operation limits (v 0.7 m/s, a 0.5 m/s^2); SMC / ADRC on the equal-Ms gains (control.yaml).  Loaded after
+# control.yaml and control_robot.yaml (control_robot.launch.py profile:=baseline).  Fault limits are not set here
+# (control_robot.yaml limits.fault_*; test/test_fault_limits_unchanged.py).
+controller_node:
+  ros__parameters:
+    limits: {v_min: -0.2, v_max: 0.7, w_max: 0.5}
+    pid: {kp_x: 1.8, ki_x: 1.0, kd_x: 0.0, wn: 1.0, zeta: 0.8}
+    smc: {lam_x: 0.5, q_x: 1.1805, phi_x: 0.06777}
+    adrc: {wc_x: 0.18, wo_x: 1.44}
+safety_supervisor:
+  ros__parameters:
+    limits: {v_min: -0.2, v_max: 0.7, w_max: 0.5, a_max: 0.5}

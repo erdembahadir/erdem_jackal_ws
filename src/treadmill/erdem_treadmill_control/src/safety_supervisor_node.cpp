@@ -48,6 +48,10 @@ public:
     v_max_ = declare_parameter("limits.v_max", 1.2);
     w_max_ = declare_parameter("limits.w_max", 1.0);
     a_max_ = declare_parameter("limits.a_max", 1.0);
+    // fault phases (fault_track / fault_walk / fault_teleop / fault_stopped) have their own acceleration and speed limits, so
+    // raising the normal-operation limits leaves the fault behaviour unchanged; < 0 = the normal limit (behaviour before 9 Nov)
+    fault_a_max_ = declare_parameter("limits.fault_a_max", -1.0);
+    fault_v_max_ = declare_parameter("limits.fault_v_max", -1.0);
     hold_time_ = declare_parameter("hold_time", 0.5);
     watchdog_ = declare_parameter("watchdog", 0.2);
     // geometry in the treadmill frame (origin under the belt centre, +x toward the console): the robot footprint must stay on the belt
@@ -456,6 +460,8 @@ private:
   static double wrap(double a) {return std::remainder(a, 2.0 * M_PI);}
 
   double clamp_w(double w) const {return std::min(std::max(w, -w_max_), w_max_);}
+  double fault_a() const {return fault_a_max_ >= 0.0 ? fault_a_max_ : a_max_;}
+  double fault_v() const {return fault_v_max_ >= 0.0 ? std::min(fault_v_max_, v_max_) : v_max_;}
 
   // heading hold toward the setpoint yaw (mtx_ held): heading = last valid estimate yaw, propagated with the bias-corrected gyro
   // while the estimate is invalid.  No fresh gyro and no valid estimate: w = 0.
@@ -497,10 +503,10 @@ private:
     std::string phase;
     if (teleop_took_over_) {
       phase = "fault_teleop";
-      a = a_max_;
+      a = fault_a();
     } else if (fault_phase_ == "fault_stopped") {
       phase = "fault_stopped";
-      a = a_max_;
+      a = fault_a();
     } else if (tracking_) {
       // belt seen stopped (the key / console stopped it): end of the fault
       const bool still = std::abs(est_.belt_speed) < belt_stop_speed_ && std::abs(est_.v_wheel) < belt_stop_speed_;
@@ -517,15 +523,15 @@ private:
         } else {
           fallback_locked(v, w);
         }
-        v = std::min(std::max(v, v_min_), v_max_);
+        v = std::min(std::max(v, v_min_), fault_v());
         w = clamp_w(w);
       }
-      a = a_max_;
+      a = fault_a();
     } else if (since < fault_walk_time_) {
       phase = "fault_walk";
-      v = std::min(std::max(last_ff_, v_min_), v_max_);
+      v = std::min(std::max(last_ff_, v_min_), fault_v());
       w = heading_hold_locked(t, dt);
-      a = a_max_;
+      a = fault_a();
     } else {
       phase = std::abs(out_v_) > 1e-3 ? "fault_ramp" : "fault_stopped";
     }
@@ -563,6 +569,7 @@ private:
   std::string fault_cause_, fault_phase_;
   rclcpp::Subscription<sensor_msgs::msg::Imu>::SharedPtr sub_imu_;
   std::vector<rclcpp::Subscription<geometry_msgs::msg::TwistStamped>::SharedPtr> teleop_subs_;
+  double fault_a_max_ = -1.0, fault_v_max_ = -1.0;
   double v_min_, v_max_, w_max_, a_max_, hold_time_, watchdog_, y_warn_, y_estop_, x_warn_, x_estop_;
   erdem_treadmill_control::BeltGeometry geom_;
   std::mutex mtx_;

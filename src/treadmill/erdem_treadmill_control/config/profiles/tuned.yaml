@@ -1,0 +1,27 @@
+# Profile 'tuned' (default of control_robot.launch.py): gains from optimisation, not pole placement
+# (treadmill_matlab design/pid_tuning_amax/pid_tuning_amax.md, branch pid-tuner-20261109): worst-case longitudinal Ms 1.455
+# (the robot PID's), steady command std <= 1.5 x the robot PID's, never at |v|; objective: smallest worst-case belt-start
+# peak at 1.0 km/h.  Normal-operation limits v 1.0 m/s, a 1.9 m/s^2 (just under the platform's 2.0: the platform's
+# turning-radius scaling never engages).  Fault limits are not set here (control_robot.yaml limits.fault_*: unchanged).
+# Lateral / heading gains unchanged.  Switch back: profile:=baseline.
+controller_node:
+  ros__parameters:
+    limits: {v_min: -0.2, v_max: 1.0, w_max: 0.5}
+    pid:                 # PID, D on the measurement (v_wheel cos(yaw) - v_b), filter tau = (kd/kp)/d_N = 24 ms
+      kp_x: 2.5824       # [1/s]    sim: belt-start peak -49.8 mm (robot PID -71.9), GM 13.5 dB, delay margin 316 ms
+      ki_x: 2.5824       # [1/s^2]
+      kd_x: 0.1826       # [-]      Td = kd/kp = 0.071 s
+      d_mode: 1.0
+      d_N: 3.0
+      wn: 1.0
+      zeta: 0.8
+    smc:                 # lam_x, K_x tuned (K_x = q_x + k_x/phi_x = 0.2636): inside the layer = PI kp 2.08, ki 0.48
+      lam_x: 1.8166      # [1/s]    sim: -69.5 mm
+      q_x: 0.2109        # [1/s]    0.8 K_x
+      phi_x: 0.3793      # [m]      k_x / (0.2 K_x), k_x 0.02 unchanged
+    adrc:                # wc_x, wo_x tuned (wo/wc 48), EKF feed-forward on
+      wc_x: 0.04426      # [rad/s]  sim: -122.9 mm, x step does not settle within 20 s
+      wo_x: 2.1244       # [rad/s]
+safety_supervisor:
+  ros__parameters:
+    limits: {v_min: -0.2, v_max: 1.0, w_max: 0.5, a_max: 1.9}

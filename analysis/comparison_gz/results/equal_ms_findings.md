@@ -133,3 +133,45 @@ The belt is a known, slowly varying disturbance. All three laws add the EKF's be
 
 On 2 Nov the robot's PID belt-start peak was larger than the model's. So the absolute peaks may move; the claims above
 are about the **ratios between controllers**, which the interleaved repeats are designed to measure.
+
+## Update 9 Nov (evening): does optimal tuning at the same Ms change the findings?
+
+Until now the PID used the pole-placement gains (kp 1.8, ki 1.0) and the SMC and ADRC were tuned against that PID's Ms.
+treadmill_matlab `design/pid_tuning_amax/pid_tuning_amax.md` (branch pid-tuner-20261109) instead optimises each controller
+at the same worst-case Ms 1.455:
+- objective: the smallest worst-case belt-start peak at 1.0 km/h;
+- the same command-noise limit for all;
+- raised normal limits: a 1.9 m/s², v 1.0 m/s.
+
+All numbers in this section are **[model-only]** (Simulink, 3 seeds, the slowest sysid lag case) until the Gazebo checks
+and the robot runs.
+
+| Belt-start peak, 1.0 km/h [mm], nominal / slowest lag case | Before (equal-Ms gains) | Tuned at Ms 1.455 |
+|---|---:|---:|
+| PID | -55.8 / -71.9 (pole placement) | **-38.4 / -49.8** (D on the measurement; a PI reaches -54.9 / -69.5) |
+| SMC | -54.9 / not reported | -54.9 / -69.5 |
+| ADRC (EKF feed-forward) | -112 / -138 | -98.9 / -122.9 |
+
+**Finding 1 (at equal robustness the SMC's advantage disappears): confirmed, and sharper.**
+- Tuned freely at the same Ms, the SMC converges to a **PI**: its best boundary layer is 0.38 m, so it never leaves the
+  linear part. Its peak equals the tuned PI's (69.5 mm) [model-only].
+- What now separates the controllers at equal Ms is the **D term on the measurement** (EKF velocity estimate): about
+  20 mm, 28 % [model-only]. That is a property of the linear law, not of sliding mode.
+
+**Finding 2 (the ADRC trades disturbance rejection for no overshoot and delay robustness): confirmed.**
+- Tuned for the belt-start peak, the ADRC improves with the observer ratio up to the grid edge (wo/wc 48, wc_x 0.044
+  rad/s): 122.9 mm, still 2.5 times the PID's [model-only].
+- It keeps 0 % overshoot and a delay margin of ~1000 ms, against 316 ms for the PID [model-only].
+- At that tuning the x step no longer settles within the protocol's 20 s window [model-only].
+- The ADRC therefore keeps the 15 cm abort and the 1.0 km/h-only rule.
+
+**Finding 3 (the feed-forward source matters more than the controller): holds, with a qualification.**
+- The largest single effect is still the EKF feed-forward: 2.6 times on the ADRC [model-only, unchanged].
+- At equal Ms, with a free tuning, the law's linear structure also matters: PID with D against PI or SMC, 20 mm or 28 %
+  [model-only].
+- So "which law" now means "is there a D term on a good velocity estimate", not "PID, SMC or ADRC" as families.
+
+**Acceleration is not what limits the belt start** [model-only]:
+- with the noise limit, no tuned controller uses more than 0.97 m/s²;
+- raising the acceleration limit from 0.5 to 1.9 m/s² changes the tuned PID's peak by 0.7 mm and the robot PID's by
+  0.3 mm.

@@ -32,6 +32,12 @@ estimate had stopped the robot on the running belt, and the walk had held the he
    w = -heading_kp (yaw - yaw_sp), clamped to w_max; no gyro for 0.2 s gives w = 0. It lasts until `fault_walk_time` (1.5 s) after
    the fault start; a valid estimate again returns to `fault_track`.
 3. `fault_ramp`: v ramps to 0 at `fault_ramp_decel` (0.5 m/s^2), w = 0 (a valid estimate returns to `fault_track`).
+
+Acceleration and speed limits in the fault phases (9 Nov): `fault_track`, `fault_walk`, `fault_teleop` and `fault_stopped` use
+`limits.fault_a_max` (0.5 m/s^2) and `limits.fault_v_max` (0.7 m/s) from control_robot.yaml, not the normal-operation
+`limits.a_max` / `v_max` of the profile (tuned: 1.9 m/s^2, 1.0 m/s). So raising the normal limits does not change any fault
+behaviour described here (test/test_fault_limits_unchanged.py: static and on the running supervisor). Unset (-1): the normal
+limits, as before.
 4. `fault_stopped`: zero command at the lowest twist_mux priority, latched until reset.
 
 * **Teleop overrides everything while it lasts**: joystick / interactive marker / rc have a higher mux priority. A teleop message
