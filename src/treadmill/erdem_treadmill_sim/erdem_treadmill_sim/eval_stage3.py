@@ -32,6 +32,10 @@ from erdem_treadmill_msgs.srv import SetController
 from erdem_treadmill_sim.ground_truth import GroundTruth, WORLD
 from erdem_treadmill_sim.verify import Harness, NS, ROBOT, set_pose
 
+from erdem_treadmill_tools.sim_env import require_sim_env  # noqa: E402
+
+require_sim_env('eval_stage3.py')   # never against the robot: sim_mode environment only
+
 DURATION = 24.0
 T_BELT = 1.0                   # [s] belt command time after the loop is closed
 T_EVENT = 8.0                  # [s] step / stop / push time

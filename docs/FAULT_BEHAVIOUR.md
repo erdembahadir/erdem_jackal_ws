@@ -38,6 +38,17 @@ Acceleration and speed limits in the fault phases (9 Nov): `fault_track`, `fault
 `limits.a_max` / `v_max` of the profile (tuned: 1.9 m/s^2, 1.0 m/s). So raising the normal limits does not change any fault
 behaviour described here (test/test_fault_limits_unchanged.py: static and on the running supervisor). Unset (-1): the normal
 limits, as before.
+
+Braking-distance velocity barrier (10 Nov, every phase with a valid estimate, include/erdem_treadmill_control/barrier.hpp):
+- **What it does:** near the hood and the rear end the output wheel speed is capped so that the lab-frame speed toward
+  that edge can still be braked to zero before the footprint is closer than d_min (5 cm). The braking assumes
+  a_brake 1.5 m/s² after T_d 0.25 s.
+- **Where it acts:** after the phase's own acceleration limit, so it also caps fault_track's forwarding of a faulty
+  controller command.
+- **What else stays:** every other part of the fault behaviour is unchanged. It does not act on the joystick (twist_mux)
+  or with an invalid estimate (fault_walk).
+- **Evidence:** Gazebo runaway with the output forced to +v_max, -0.2 or 0: closest approach 3.4-4.4 cm
+  (analysis/comparison_gz/results/phase4_tuned_gz.md). There is no lateral barrier.
 4. `fault_stopped`: zero command at the lowest twist_mux priority, latched until reset.
 
 * **Teleop overrides everything while it lasts**: joystick / interactive marker / rc have a higher mux priority. A teleop message

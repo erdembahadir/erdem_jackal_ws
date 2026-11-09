@@ -29,6 +29,10 @@ from erdem_treadmill_sim.ground_truth import GroundTruth, WORLD
 from erdem_treadmill_sim.verify import (
     Harness, NS, ROBOT, remove_model, set_pose, spawn_box)
 
+from erdem_treadmill_tools.sim_env import require_sim_env  # noqa: E402
+
+require_sim_env('eval_stage2.py')   # never against the robot: sim_mode environment only
+
 WEAVE_A = 0.02          # [rad] heading amplitude of the lateral weave
 WEAVE_F = 0.15          # [Hz]
 SPEED_A, SPEED_F = 0.05, 0.3

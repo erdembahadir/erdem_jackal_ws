@@ -23,6 +23,10 @@ from erdem_treadmill_description.treadmill_model import write_model
 from erdem_treadmill_sim import clearpath_setup
 from erdem_treadmill_sim.sim_processes import running_sim, SIM_DOMAIN
 
+from erdem_treadmill_tools.sim_env import require_sim_env  # noqa: E402
+
+require_sim_env('sim.launch.py')   # never against the robot: sim_mode environment only
+
 WORLD_NAME = 'lab_treadmill'
 NAMESPACE = 'j100_0000'
 MODEL_CACHE = os.path.expanduser('~/.cache/erdem_treadmill/models')

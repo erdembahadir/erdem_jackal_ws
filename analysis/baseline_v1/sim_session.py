@@ -6,6 +6,10 @@ import signal
 import subprocess
 import time
 
+from erdem_treadmill_tools.sim_env import require_sim_env  # noqa: E402
+
+require_sim_env('sim_session.py')   # never against the robot: sim_mode environment only
+
 env = dict(os.environ, ROS_DOMAIN_ID='42', ROS_AUTOMATIC_DISCOVERY_RANGE='LOCALHOST')
 env.pop('RMW_IMPLEMENTATION', None)
 env.pop('ZENOH_CONFIG_OVERRIDE', None)

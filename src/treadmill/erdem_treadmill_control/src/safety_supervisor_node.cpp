@@ -29,6 +29,7 @@
 #include <std_msgs/msg/string.hpp>
 #include <std_srvs/srv/trigger.hpp>
 
+#include "erdem_treadmill_control/barrier.hpp"
 #include "erdem_treadmill_control/cycle_clock.hpp"
 #include "erdem_treadmill_control/footprint.hpp"
 #include "erdem_treadmill_msgs/msg/treadmill_estimate.hpp"
@@ -66,6 +67,14 @@ public:
     // speed-dependent (time-to-collision) part of the front / rear limits: the margins grow by ttc_time x the estimated ground
     // speed toward that edge (v_wheel cos(yaw) - v_b); 0 = static margins only (behaviour before 9 Nov)
     ttc_time_ = declare_parameter("margins.ttc_time", 0.0);
+    // braking-distance velocity barrier (barrier.hpp), every phase while the estimate is valid
+    barrier_.enabled = declare_parameter("barrier.enabled", true);
+    barrier_.t_d = declare_parameter("barrier.t_d", 0.25);
+    barrier_.a_brake = declare_parameter("barrier.a_brake", 1.5);
+    barrier_.d_min = declare_parameter("barrier.d_min", 0.05);
+    // the acceleration limit uses at most this interval per step: a late command (jitter) must not allow a larger step than
+    // a_max x the nominal period (the platform limits per 20 ms update: 2.0 m/s^2 x 0.02 s)
+    rl_dt_max_ = declare_parameter("rate_limit_dt_max", 0.02);
     y_warn_ = declare_parameter("margins.y_warn", 0.015);                     // [m] footprint to belt side edge (3.5 cm nominal per side)
     y_estop_ = declare_parameter("margins.y_estop", 0.005);
     const double rate = declare_parameter("rate", 50.0);
@@ -407,7 +416,8 @@ private:
     }
     v = std::min(std::max(v, v_min_), v_max_);
     w = std::min(std::max(w, -w_max_), w_max_);
-    out_v_ = limit_accel(out_v_, v, a_max_, dt);   // acceleration limit (no movement when dt <= 0)
+    out_v_ = limit_accel(out_v_, v, a_max_, std::min(dt, rl_dt_max_));   // acceleration limit (no movement when dt <= 0)
+    if (est_ok) out_v_ = barrier_locked(out_v_);
     out_w_ = w;
     if (platform_estop_) out_v_ = out_w_ = 0.0;
     geometry_msgs::msg::TwistStamped o;
@@ -471,6 +481,20 @@ private:
 
   double clamp_w(double w) const {return std::min(std::max(w, -w_max_), w_max_);}
   double fault_a() const {return fault_a_max_ >= 0.0 ? fault_a_max_ : a_max_;}
+  // braking-distance barrier on the output (mtx_ held, estimate valid); an event when it starts / stops capping
+  double barrier_locked(double v)
+  {
+    const auto b = erdem_treadmill_control::barrier_clamp(v, est_.x, est_.y, est_.yaw, est_.belt_speed, geom_, barrier_);
+    if (b.side != barrier_side_) {
+      if (b.side != 0) {
+        event("barrier", b.side > 0 ? "hood" : "rear_end");
+        RCLCPP_WARN(get_logger(), "barrier: speed toward the %s capped (%.3f -> %.3f m/s, x %.3f)", b.side > 0 ? "hood" : "rear end",
+          v, b.v, est_.x);
+      }
+      barrier_side_ = b.side;
+    }
+    return b.v;
+  }
   double fault_v() const {return fault_v_max_ >= 0.0 ? std::min(fault_v_max_, v_max_) : v_max_;}
 
   // heading hold toward the setpoint yaw (mtx_ held): heading = last valid estimate yaw, propagated with the bias-corrected gyro
@@ -545,7 +569,8 @@ private:
     } else {
       phase = std::abs(out_v_) > 1e-3 ? "fault_ramp" : "fault_stopped";
     }
-    out_v_ = limit_accel(out_v_, v, a, dt);
+    out_v_ = limit_accel(out_v_, v, a, std::min(dt, rl_dt_max_));
+    if (est_ok) out_v_ = barrier_locked(out_v_);       // fault_track / teleop / stopped / ramp with a valid estimate
     out_w_ = w;
     if (platform_estop_) out_v_ = out_w_ = 0.0;
     geometry_msgs::msg::TwistStamped o;
@@ -579,7 +604,9 @@ private:
   std::string fault_cause_, fault_phase_;
   rclcpp::Subscription<sensor_msgs::msg::Imu>::SharedPtr sub_imu_;
   std::vector<rclcpp::Subscription<geometry_msgs::msg::TwistStamped>::SharedPtr> teleop_subs_;
-  double fault_a_max_ = -1.0, fault_v_max_ = -1.0, ttc_time_ = 0.0;
+  double fault_a_max_ = -1.0, fault_v_max_ = -1.0, ttc_time_ = 0.0, rl_dt_max_ = 0.02;
+  erdem_treadmill_control::BarrierParams barrier_;
+  int barrier_side_ = 0;
   double v_min_, v_max_, w_max_, a_max_, hold_time_, watchdog_, y_warn_, y_estop_, x_warn_, x_estop_;
   erdem_treadmill_control::BeltGeometry geom_;
   std::mutex mtx_;

@@ -18,6 +18,9 @@ import subprocess
 import sys
 import time
 
+from erdem_treadmill_tools.sim_env import require_sim_env
+
+require_sim_env('record_sim_bags.py')   # checked on the shell as started, before this script sets its own sim variables
 import rclpy
 import yaml
 from ament_index_python.packages import get_package_share_directory
@@ -50,6 +53,7 @@ import rclpy  # noqa: E402,F811
 from recorder import Recorder3c  # noqa: E402
 from erdem_treadmill_sim import eval_stage3 as E  # noqa: E402
 from erdem_treadmill_sim.verify import ROBOT, set_pose  # noqa: E402
+
 
 
 def record(name):

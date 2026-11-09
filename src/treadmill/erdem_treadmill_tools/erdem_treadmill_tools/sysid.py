@@ -64,6 +64,10 @@ class Sysid(Node):
                       'duration': float(self.declare_parameter('sweep_duration', 20.0).value)}
         # record_only > 0: only the recorder runs for that many seconds; no velocity publisher is even created
         self.record_only = float(self.declare_parameter('record_only', 0.0).value)
+        # linear_steps step sizes [m/s] (default 0.1 0.2 0.3 0.5); the floor step test of the lab sheet uses
+        # [0.05, 0.08, 0.10, 0.20]: peak wheel acceleration ~0.7-2 m/s^2 (steps of 0.1 already reach the platform's 2.0)
+        self.step_speeds = [float(x) for x in self.declare_parameter('step_speeds', [0.1, 0.2, 0.3, 0.5]).value]
+        self.step_hold = float(self.declare_parameter('step_hold', 2.0).value)
         self.battery = None
         self.pub = None if self.record_only > 0 else self.create_publisher(TwistStamped, f'/{self.ns}/cmd_vel', 10)
         latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL, reliability=ReliabilityPolicy.RELIABLE)
@@ -120,7 +124,9 @@ def main():
     node = Sysid()
     log = print
     try:
-        t, v, w = P.make(node.profile, rate=node.rate, **(node.sweep if node.profile == 'sine_sweep' else {}))
+        kw = node.sweep if node.profile == 'sine_sweep' else \
+            ({'speeds': tuple(node.step_speeds), 'hold': node.step_hold} if node.profile == 'linear_steps' else {})
+        t, v, w = P.make(node.profile, rate=node.rate, **kw)
     except ValueError as e:
         log(f'REFUSED: {e}')
         return 2

@@ -42,3 +42,12 @@ def test_limits_refused_not_clipped():
     assert 'hard caps' in P.check_limits(v, w, 0.6, 0.8)
     with pytest.raises(ValueError):
         P.make('spin')
+
+
+def test_linear_steps_custom_speeds_for_the_floor_step_test():
+    """Lab sheet floor step test: steps of 0.05 / 0.08 / 0.10 / 0.20 m/s, within the hard caps, net travel ~0."""
+    from erdem_treadmill_tools import sysid_profiles as P
+    t, v, w = P.make('linear_steps', speeds=(0.05, 0.08, 0.10, 0.20), hold=2.0)
+    assert set(round(x, 3) for x in v) == {0.0, 0.05, -0.05, 0.08, -0.08, 0.1, -0.1, 0.2, -0.2}
+    assert P.check_limits(v, w, P.HARD_MAX_V, P.HARD_MAX_W) == ''
+    assert abs(sum(v) * (t[1] - t[0])) < 1e-6

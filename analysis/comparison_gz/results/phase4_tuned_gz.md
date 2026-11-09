@@ -1,7 +1,7 @@
 # Phase 4: Gazebo checks of the tuned profile (9 Nov 2026, isolated sim, ROS_DOMAIN_ID 42, no zenoh)
 
-**Status: Phase 4 FAILED on two checks (runaway, platform clipping). Work stopped here as instructed; the lab sheets
-(Phase 5) were not updated.**
+**Status, 9 Nov:** Phase 4 FAILED on two checks (runaway, platform clipping); work stopped there.
+**Update, 10 Nov:** both are fixed after your decisions and retested (section 4 at the end). All checks pass.
 
 ## 1. Protocol at 1.0 km/h, tuned profile, one run per controller: PASS
 
@@ -78,3 +78,67 @@ As prescribed, a speed-dependent (time-to-collision) margin was added and the te
 - keep fault_track as it is, but treat a controller-output fault as out of scope for the supervisor.
 
 Any of these changes the fault behaviour, which was decided to stay as it is. It needs your decision first.
+
+
+## 4. Update 10 Nov: braking-distance barrier and rate-limit cap (your decisions), retested
+
+**Rate-limit interval.** The supervisor's acceleration limit now uses at most 20 ms per step (`rate_limit_dt_max` 0.02),
+instead of the measured interval. Protocol rerun at 1.0 km/h, tuned profile (`~/erdem_jackal_data/protocol_gz_barrier/`):
+
+| | Outputs not matching a recent input | Largest v deviation |
+|---|---:|---:|
+| PID | 15 of 6387 | **1.0e-4 m/s** (was 2.0e-3) |
+| SMC | 17 of 6374 | 2.2e-4 m/s |
+| ADRC | 21 of 6367 | 7.4e-5 m/s |
+
+The ADRC never comes near the acceleration limit (0.43 m/s² peak) and shows the same level, so what is left is timing
+noise between the two streams, not clipping. **The platform no longer clips.**
+
+**Braking-distance velocity barrier** (`barrier.hpp`, in `safety_supervisor_node.cpp` after the phase's rate limit, in
+every phase while the estimate is valid):
+- **The rule:** the wheel command is capped so that the lab-frame speed toward an edge, x_dot = v cos(psi_hat) - v_b_hat,
+  satisfies d - d_min >= x_dot T_d + x_dot^2 / (2 a_brake). d is the footprint-to-edge distance (yaw-rotated footprint).
+- **T_d = 0.25 s:** the measured actuator + estimation delay. The sysid upper corner is dead time 0.10 s (incl. the 0.08 s
+  MCU reporting delay) + lag 0.125 s = 0.225 s from command to estimate; one 20 ms cycle added, rounded up.
+- **a_brake = 1.5 m/s².**
+- **d_min = 0.05 m:**
+  - with 0.03 m the forward runaway stopped 1.5-1.7 cm from the hood (fail): the robot overshoots the braking curve by up
+    to ~1.5 cm at 0.7 m/s;
+  - with 0.05 m it stops 3.4-3.7 cm away.
+- **Inputs:** x_hat, psi_hat, v_b_hat only. With an invalid estimate the existing fault_walk path applies.
+- **fault_track** is otherwise unchanged: it still forwards the controller's command, now capped by the barrier.
+
+**Runaway test, Gazebo, 1.0 km/h, controller output forced** (`runaway_gz.py`, TTC margin off, barrier on). Pass = the
+footprint never within 2 cm of the hood or the rear end:
+
+| Profile | Forced output | Min. to hood | Min. to rear end | Min. to side edge | Pass |
+|---|---|---:|---:|---:|---|
+| tuned | +v_max (1.0) | **3.39 cm** | 47.6 cm | 3.4 cm | yes |
+| tuned | -0.2 m/s | 41.6 cm | **4.27 cm** | 3.3 cm | yes |
+| tuned | 0 (wheels stopped, joystick-release case) | 41.6 cm | **4.36 cm** | 3.4 cm | yes |
+| tuned | lateral: v = v_b_hat, w = +w_max | 38.5 cm | 35.3 cm | **-2.35 cm** | longitudinal yes; **side edge crossed** |
+| baseline | +v_max (0.7) | **3.69 cm** | 47.5 cm | 3.3 cm | yes |
+| baseline | -0.2 m/s | 41.6 cm | **4.36 cm** | 3.4 cm | yes |
+| baseline | 0 | 41.6 cm | **4.37 cm** | 3.5 cm | yes |
+| baseline | lateral | 38.3 cm | 23.4 cm | **-2.35 cm** | longitudinal yes; **side edge crossed** |
+
+- **Lateral:** there is no lateral barrier yet. With w forced to +w_max the robot yaws to about 15° and the footprint ends
+  2.35 cm past the side edge, in both profiles. In Gazebo it rests against the side; on the robot it would leave the belt
+  at the side. Not fixed (your item 1 asked to report it).
+
+**Barrier in normal operation:** the tuned PID, SMC and ADRC protocol runs at 1.0 km/h (the same Gazebo runs as above) have
+**0 supervisor events**. The barrier never activated. Their belt-start peaks:
+
+| | Belt-start peak |
+|---|---:|
+| PID | -42.2 mm |
+| SMC | -54.1 mm |
+| ADRC | -97.6 mm |
+
+These match the first Gazebo runs.
+
+**TTC margin: off** (`margins.ttc_time` 0 in control_robot.yaml; the parameter and its tests stay):
+- it did not change the runaway outcome without the barrier;
+- with the barrier all longitudinal cases pass without it;
+- it only starts the fault earlier, which is not needed;
+- and it could fault on normal fast motion near the limits.

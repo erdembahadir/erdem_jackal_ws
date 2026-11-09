@@ -144,6 +144,17 @@ simulink/blocks/sk_pid_controller.m (both D modes, exact match).
 normal-operation limits. `tuned`: optimised gains, v 1.0 m/s, a 1.9 m/s^2; `baseline`: the robot PID until 9 Nov (pole
 placement) with v 0.7 m/s, a 0.5 m/s^2. The supervisor's fault phases use their own limits (`limits.fault_a_max` 0.5,
 `fault_v_max` 0.7 in control_robot.yaml), the same in both profiles (`test/test_fault_limits_unchanged.py`).
+
+**Safety supervisor additions (10 Nov):**
+- **Braking-distance velocity barrier** (`barrier.hpp`, parameters `barrier.*`), in every phase with a valid estimate:
+  - the wheel command is capped so that d - d_min >= x_dot T_d + x_dot^2 / (2 a_brake) toward the hood and the rear end;
+  - x_dot = v cos(psi_hat) - v_b_hat;
+  - T_d 0.25 s, a_brake 1.5 m/s², d_min 0.05 m;
+  - an event `barrier,hood` / `barrier,rear_end` when it starts capping.
+- **`rate_limit_dt_max` 0.02 s:** the acceleration-limit interval is capped at the nominal period (no clipping by the
+  platform on a late command).
+- **`margins.ttc_time`:** the speed-dependent fault margin, 0 = off (the barrier makes it unnecessary).
+- **Tests:** `test_barrier`, `test_supervisor_barrier`, `test_supervisor_ttc`.
 *Anti-windup*: back-calculation, I' = ki x + kt (u_x - u_x_sat), kt = 5 1/s, where u_x_sat is what the saturated wheel
 speed achieves (v_sat cos(yaw) - v_b_hat). Chosen over clamping because it uses the actual saturation (the supervisor's
 limits are the same as the controller's), unwinds smoothly in proportion to the excess instead of switching, and has

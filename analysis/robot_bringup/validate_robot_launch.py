@@ -52,6 +52,10 @@ from rcl_interfaces.srv import SetParameters
 from erdem_treadmill_sim.ground_truth import GroundTruth
 from sim_constants import BELT_REACHED_TOL, G2_BELT
 
+from erdem_treadmill_tools.sim_env import require_sim_env  # noqa: E402
+
+require_sim_env('validate_robot_launch.py')   # never against the robot: sim_mode environment only
+
 NS = 'j100_0000'
 LATCHED = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL, reliability=ReliabilityPolicy.RELIABLE)
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'results')

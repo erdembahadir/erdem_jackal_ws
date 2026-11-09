@@ -15,6 +15,9 @@ import shutil
 import sys
 import time
 
+from erdem_treadmill_tools.sim_env import require_sim_env
+
+require_sim_env('run_matrix.py')   # checked on the shell as started, before this script sets its own sim variables
 import rclpy
 
 # same isolation as the sim_mode alias and sim.launch.py; the runner must not talk to the real robot's zenoh / domain 0
@@ -57,6 +60,7 @@ r.x0 = a.x0
 print(f'setpoint / taught pose x0 = {a.x0} m', flush=True)
 # the running nodes must agree with the runner: controller setpoint, and the pose the localizer assumes while the reference is captured
 from rcl_interfaces.srv import GetParameters  # noqa: E402
+
 for node, name in (('controller_node', 'setpoint.x'), ('lidar_localizer', 'target_x')):
     cl = r.create_client(GetParameters, f'/{node}/get_parameters')
     got = r.call(cl, GetParameters.Request(names=[name])).values[0].double_value

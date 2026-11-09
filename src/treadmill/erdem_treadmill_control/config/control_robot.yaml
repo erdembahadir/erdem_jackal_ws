@@ -37,7 +37,15 @@ safety_supervisor:
     # controller fault (after hold_time) or a position limit the robot walks at the belt-speed estimate, heading held by the
     # platform gyro, until fault_walk_time after the fault started, then ramps to zero at fault_ramp_decel.
     margins:
-      ttc_time: 0.5                  # [s] front / rear limits grow by 0.5 s x the ground speed toward the edge (runaway, 9 Nov)
+      ttc_time: 0.0                  # [s] speed-dependent fault margin: off. The braking-distance barrier (barrier.*) keeps the
+                                     #     footprint off the edges; the TTC margin only started the fault earlier and did not
+                                     #     stop a runaway (fault_track forwards the command) - analysis/comparison_gz/results
+    barrier:                         # braking-distance velocity barrier, every phase with a valid estimate (barrier.hpp)
+      enabled: true
+      t_d: 0.25                      # [s] actuator + estimation delay (sysid upper corner 0.225 s + one 20 ms cycle)
+      a_brake: 1.5                   # [m/s^2] below the platform's 2.0
+      d_min: 0.05                    # [m] the braking curve ends 5 cm before the edge (overshoot up to 1.5 cm in Gazebo at 0.7 m/s)
+    rate_limit_dt_max: 0.02          # [s] acceleration-limit interval cap (a late command must not allow a larger step)
     fault_mode: walk
     fault_walk_time: 1.5             # [s] safety key ~0.44 m/s^2 (28 Oct): 1.5 s covers key pulls 0.5-2 s after the alarm up to 0.5 m/s
                                      #     (docs/FAULT_BEHAVIOUR.md); late-pull rear risk: slack tether to the handrail

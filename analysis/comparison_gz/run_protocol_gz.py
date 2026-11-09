@@ -28,6 +28,10 @@ from erdem_treadmill_msgs.msg import TreadmillEstimate
 from erdem_treadmill_msgs.srv import SetController
 from erdem_treadmill_tools.run_recorder import topics
 
+from erdem_treadmill_tools.sim_env import require_sim_env  # noqa: E402
+
+require_sim_env('run_protocol_gz.py')   # never against the robot: sim_mode environment only
+
 NS = 'j100_0000'
 PLATFORM_OUT = f'/{NS}/platform_velocity_controller/cmd_vel_out'   # diff_drive_controller limited output (publish_limited_velocity)
 LATCHED = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL, reliability=ReliabilityPolicy.RELIABLE)

@@ -29,6 +29,10 @@ from erdem_treadmill_msgs.msg import ControlDebug
 from erdem_treadmill_msgs.srv import SetSetpoint
 from validate_robot_launch import check, NS, OUT, Probe, start, stop, write_csv
 
+from erdem_treadmill_tools.sim_env import require_sim_env  # noqa: E402
+
+require_sim_env('validate_estop.py')   # never against the robot: sim_mode environment only
+
 SP, BEHIND, BELT, ESTOP_TIME = 0.03, 0.035, 0.4, 1.2
 
 

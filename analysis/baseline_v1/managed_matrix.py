@@ -11,6 +11,10 @@ import time
 
 from sim_session import env, start_sim as _start, stop_sim
 
+from erdem_treadmill_tools.sim_env import require_sim_env  # noqa: E402
+
+require_sim_env('managed_matrix.py')   # never against the robot: sim_mode environment only
+
 here = os.path.dirname(os.path.abspath(__file__))
 args = sys.argv[1:]
 out = args[args.index('--out') + 1] if '--out' in args else os.path.join(here, 'matrix')

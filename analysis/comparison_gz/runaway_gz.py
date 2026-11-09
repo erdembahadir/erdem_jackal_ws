@@ -37,6 +37,10 @@ from std_srvs.srv import SetBool
 from erdem_treadmill_msgs.msg import TreadmillEstimate
 from run_protocol_gz import NS, Probe, start, stop
 
+from erdem_treadmill_tools.sim_env import require_sim_env  # noqa: E402
+
+require_sim_env('runaway_gz.py')   # never against the robot: sim_mode environment only
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -61,8 +65,8 @@ def supervisor_params(files):
 def margins(x, y, yaw, g):
     c, s = abs(math.cos(yaw)), abs(math.sin(yaw))
     hl, hw = 0.5 * g['robot_length'], 0.5 * g['robot_width']
-    ex = hl * c + hw * s
-    return g['front_obstacle_x'] - (x + ex), (x - ex) - g['rear_edge_x']
+    ex, ey = hl * c + hw * s, hl * s + hw * c
+    return g['front_obstacle_x'] - (x + ex), (x - ex) - g['rear_edge_x'], g['side_edge_y'] - (abs(y) + ey)
 
 
 class Watch(Probe):
@@ -72,6 +76,8 @@ class Watch(Probe):
         self.n.create_subscription(TreadmillEstimate, '/treadmill/oracle_estimate',
                                    lambda m: self.truth.append((time.time(), m.x, m.y, m.yaw)), 50)
         self.n.create_subscription(String, '/treadmill/supervisor_status', lambda m: self.status.append((time.time(), m.data)), 50)
+        self.events = []
+        self.n.create_subscription(String, '/treadmill/supervisor_event', lambda m: self.events.append((time.time(), m.data)), 50)
         self.belt = self.n.create_publisher(Float64, '/treadmill/cmd_speed', 10)
         self.raw = self.n.create_publisher(TwistStamped, '/treadmill/cmd_vel_raw', 10)
 
@@ -84,8 +90,9 @@ def one(a, direction, out):
     files = config_files(a.profile)
     sp = supervisor_params(files)
     geom = sp['geometry']
-    v_bad = sp['limits']['v_max'] if direction == 'forward' else sp['limits']['v_min']
-    res = {'run': tag, 'direction': direction, 'profile': a.profile, 'kmh': a.kmh, 'v_injected': v_bad,
+    v_bad = {'forward': sp['limits']['v_max'], 'backward': sp['limits']['v_min'], 'zero': 0.0, 'lateral': None}[direction]
+    w_bad = sp['limits']['w_max'] if direction == 'lateral' else 0.0
+    res = {'run': tag, 'direction': direction, 'profile': a.profile, 'kmh': a.kmh, 'v_injected': v_bad, 'w_injected': w_bad,
            'a_max': sp['limits']['a_max']}
     procs = {}
     teleop = f'[/{NS}/joy_teleop/cmd_vel,/{NS}/twist_marker_server/cmd_vel,/{NS}/rc_teleop/cmd_vel]'
@@ -125,24 +132,32 @@ def one(a, direction, out):
         t_inj = time.time()
         msg = TwistStamped()
         msg.header.frame_id = 'base_link'
-        msg.twist.linear.x = float(v_bad)                            # ... and a faulty one commands v_max / v_min
+        if v_bad is None:                                            # lateral: v at the belt-speed estimate, w at w_max
+            v_bad = float(w.est.belt_speed) if w.est else a.kmh / 3.6
+            res['v_injected'] = round(v_bad, 4)
+        msg.twist.linear.x = float(v_bad)                            # ... and a faulty one commands v_max / v_min / 0
+        msg.twist.angular.z = float(w_bad)
         while time.time() - t_inj < a.inject:
             msg.header.stamp = w.n.get_clock().now().to_msg()
             w.raw.publish(msg)
             w.spin(0.02)
         tr = [(t - t_inj, x, y, yaw) for t, x, y, yaw in w.truth if t >= t_inj - 0.5]
         m = [(t, *margins(x, y, yaw, geom)) for t, x, y, yaw in tr]
-        k = 1 if direction == 'forward' else 2
-        i = min(range(len(m)), key=lambda j: m[j][k])
-        res['min_margin_m'] = round(m[i][k], 4)
-        res['t_min_s'] = round(m[i][0], 2)
-        res['x_min'] = round(tr[i][1], 4)
+        res['min_front_m'] = round(min(q[1] for q in m), 4)
+        res['min_rear_m'] = round(min(q[2] for q in m), 4)
+        res['min_side_m'] = round(min(q[3] for q in m), 4)
+        res['min_margin_m'] = min(res['min_front_m'], res['min_rear_m'])
+        res['pass_2cm'] = res['min_margin_m'] >= 0.02
+        res['x_range'] = [round(min(q[1] for q in tr), 4), round(max(q[1] for q in tr), 4)]
+        res['max_abs_y'] = round(max(abs(q[2]) for q in tr), 4)
+        res['max_abs_yaw_deg'] = round(math.degrees(max(abs(q[3]) for q in tr)), 2)
+        res['barrier_events'] = [e for t, e in w.events if t >= t_inj and e.startswith('barrier')]
         res['statuses_after'] = sorted({s for t, s in w.status if t >= t_inj})
         res['first_fault_s'] = next((round(t - t_inj, 2) for t, s in w.status if t >= t_inj and s.startswith('fault')), None)
         with open(os.path.join(d, 'truth.csv'), 'w') as f:
-            f.write('t_s,x,y,yaw,margin_front,margin_rear\n')
-            for (t, x, y, yaw), (_, mf, mr) in zip(tr, m):
-                f.write(f'{t:.3f},{x:.4f},{y:.4f},{yaw:.4f},{mf:.4f},{mr:.4f}\n')
+            f.write('t_s,x,y,yaw,margin_front,margin_rear,margin_side\n')
+            for (t, x, y, yaw), (_, mf, mr, ms) in zip(tr, m):
+                f.write(f'{t:.3f},{x:.4f},{y:.4f},{yaw:.4f},{mf:.4f},{mr:.4f},{ms:.4f}\n')
         w.n.destroy_node()
     except Exception as e:                                         # noqa: BLE001
         res['error'] = str(e)
@@ -157,7 +172,10 @@ def one(a, direction, out):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--profile', default='tuned')
-    ap.add_argument('--direction', nargs='+', default=['forward', 'backward'], choices=['forward', 'backward'])
+    ap.add_argument('--direction', nargs='+', default=['forward', 'backward', 'zero', 'lateral'],
+                    choices=['forward', 'backward', 'zero', 'lateral'],
+                    help='faulty controller output: forward +v_max, backward v_min (-0.2), zero (wheels stopped, the joystick-'
+                         'release case), lateral (v = belt-speed estimate, w = +w_max)')
     ap.add_argument('--kmh', type=float, default=1.0)
     ap.add_argument('--settle', type=float, default=15.0, help='[s wall] station keeping before the fault')
     ap.add_argument('--inject', type=float, default=6.0, help='[s wall] faulty command duration')

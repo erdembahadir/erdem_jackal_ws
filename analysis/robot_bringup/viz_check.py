@@ -19,6 +19,10 @@ from rclpy.serialization import serialize_message
 from erdem_treadmill_msgs.msg import LidarPose, TreadmillEstimate, TreadmillState
 from sim_constants import BELT_REACHED_TOL, G2_BELT
 
+from erdem_treadmill_tools.sim_env import require_sim_env  # noqa: E402
+
+require_sim_env('viz_check.py')   # never against the robot: sim_mode environment only
+
 ap = argparse.ArgumentParser(); ap.add_argument('--seconds', type=float, default=30.0); ap.add_argument('--belt', type=float, default=G2_BELT); a = ap.parse_args()
 if os.environ.get('RMW_IMPLEMENTATION') == 'rmw_zenoh_cpp' or os.environ.get('ROS_DOMAIN_ID') != '42':
     sys.exit('sim_mode only')

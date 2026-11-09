@@ -19,6 +19,7 @@
   <depend>small_gicp</depend>
   <depend>erdem_treadmill_msgs</depend>
 
+  <test_depend>erdem_treadmill_tools</test_depend>
   <test_depend>ament_cmake_pytest</test_depend>
 
   <export>

@@ -1,0 +1,7 @@
+sysid_linear_steps_20261026_161009            battery 26.37 V | K 0.993 tau 0.075 s T 0.075 s (tau+T 0.150) | fit 92.0 % over 32 s
+sysid_linear_steps_20261026_161645            battery 26.48 V | K 0.990 tau 0.070 s T 0.110 s (tau+T 0.180) | fit 91.6 % over 32 s
+run_20261028_154011_g2c                       battery 21.70 V | K 1.003 tau 0.025 s T 0.060 s (tau+T 0.085) | fit 98.0 % over 87 s
+run_20261028_153119_g2r                       battery 22.68 V | K 1.003 tau 0.020 s T 0.060 s (tau+T 0.080) | fit 97.8 % over 162 s
+run_20261028_134254_g2                        battery 27.46 V | K 1.013 tau 0.010 s T 0.065 s (tau+T 0.075) | fit 97.9 % over 189 s
+run_20261102_163435_g2c_rep2                  battery 26.65 V | K 1.010 tau 0.030 s T 0.060 s (tau+T 0.090) | fit 96.8 % over 160 s
+run_20261102_162635_g2c_rep                   battery 27.13 V | K 1.001 tau 0.015 s T 0.085 s (tau+T 0.100) | fit 98.2 % over 230 s
