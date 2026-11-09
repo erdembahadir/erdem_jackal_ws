@@ -12,6 +12,9 @@ FORBIDDEN = [
     r'\bTreadmillState\b', r'treadmill_state', r'ftms', r'FTMS',
     r'/treadmill/cmd_(?!vel_raw\b)',                # any belt command topic, also future ones (cmd_vel_raw is the controller output)
     r'(?i)fitness_?machine', r'(?i)2ACD', r'(?i)2AD[3-9A-F](?![0-9A-F])', r'\bbleak\b',   # FTMS (BLE treadmill) in any form
+    r'belt_video', r'(?i)apriltag', r'(?i)ground_truth',  # offline video ground truth (erdem_treadmill_tools belt_video)
+    r'(?i)depthai', r'(?i)oak-?d\b', r'record_oakd',       # ground-truth camera (docs/ground_truth/record_oakd.py)
+    r'bms/state', r'\bBatteryState\b',                   # battery: recorded for the lab rule only, never an input
 ]
 # every /treadmill/<topic> an estimator or controller package may mention (all others are forbidden)
 ALLOWED_TOPICS = {

@@ -31,6 +31,7 @@ setup(
             'viz_relay = erdem_treadmill_tools.viz_relay:main',
             'protocol_steps = erdem_treadmill_tools.protocol_steps:main',
             'protocol_metrics = erdem_treadmill_tools.protocol_metrics:main',
+            'belt_video = erdem_treadmill_tools.belt_video:main',
         ],
     },
 )
