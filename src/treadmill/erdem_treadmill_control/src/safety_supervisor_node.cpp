@@ -72,6 +72,11 @@ public:
     barrier_.t_d = declare_parameter("barrier.t_d", 0.25);
     barrier_.a_brake = declare_parameter("barrier.a_brake", 1.5);
     barrier_.d_min = declare_parameter("barrier.d_min", 0.05);
+    lat_.enabled = declare_parameter("barrier.lateral_enabled", true);
+    lat_.d_min = declare_parameter("barrier.lateral_d_min", 0.008);
+    lat_.a_w = declare_parameter("barrier.lateral_a_w", 4.0);
+    lat_.t_dead = declare_parameter("barrier.lateral_t_dead", 0.12);
+    lat_.tau_w = declare_parameter("barrier.lateral_tau_w", 0.15);
     // the acceleration limit uses at most this interval per step: a late command (jitter) must not allow a larger step than
     // a_max x the nominal period (the platform limits per 20 ms update: 2.0 m/s^2 x 0.02 s)
     rl_dt_max_ = declare_parameter("rate_limit_dt_max", 0.02);
@@ -418,8 +423,10 @@ private:
     w = std::min(std::max(w, -w_max_), w_max_);
     out_v_ = limit_accel(out_v_, v, a_max_, std::min(dt, rl_dt_max_));   // acceleration limit (no movement when dt <= 0)
     if (est_ok) out_v_ = barrier_locked(out_v_);
-    out_w_ = w;
+    lat_t_ = t.seconds();
+    out_w_ = est_ok ? lateral_locked(w) : w;
     if (platform_estop_) out_v_ = out_w_ = 0.0;
+    if (!est_ok) lat_state_.push(out_w_, lat_, t.seconds());
     geometry_msgs::msg::TwistStamped o;
     o.header.stamp = t;
     o.header.frame_id = "base_link";
@@ -494,6 +501,23 @@ private:
       barrier_side_ = b.side;
     }
     return b.v;
+  }
+  // lateral barrier on w (mtx_ held, estimate valid; out_v_ already final, never changed here)
+  double lateral_locked(double w)
+  {
+    // lat_t_: the time of the current cycle (set by the caller)
+    const auto b = erdem_treadmill_control::lateral_barrier(w, lat_state_, est_.y, est_.yaw, out_v_, w_max_, geom_, lat_);
+    if (b.active != lat_active_) {
+      if (b.active) {
+        event("barrier", est_.y >= 0.0 ? "side_left" : "side_right");
+        RCLCPP_WARN(get_logger(), "lateral barrier: w %.3f -> %.3f rad/s (y %.3f, yaw %.3f, predicted margin %.4f m)", w, b.w, est_.y,
+          est_.yaw, b.margin);
+      }
+      lat_active_ = b.active;
+    }
+    const double out = std::clamp(b.w, -w_max_, w_max_);
+    lat_state_.push(out, lat_, lat_t_);       // this output joins the pipeline (also when unchanged)
+    return out;
   }
   double fault_v() const {return fault_v_max_ >= 0.0 ? std::min(fault_v_max_, v_max_) : v_max_;}
 
@@ -571,8 +595,10 @@ private:
     }
     out_v_ = limit_accel(out_v_, v, a, std::min(dt, rl_dt_max_));
     if (est_ok) out_v_ = barrier_locked(out_v_);       // fault_track / teleop / stopped / ramp with a valid estimate
-    out_w_ = w;
+    lat_t_ = t.seconds();
+    out_w_ = est_ok ? lateral_locked(w) : w;
     if (platform_estop_) out_v_ = out_w_ = 0.0;
+    if (!est_ok) lat_state_.push(out_w_, lat_, t.seconds());
     geometry_msgs::msg::TwistStamped o;
     o.header.stamp = t;
     o.header.frame_id = "base_link";
@@ -606,6 +632,10 @@ private:
   std::vector<rclcpp::Subscription<geometry_msgs::msg::TwistStamped>::SharedPtr> teleop_subs_;
   double fault_a_max_ = -1.0, fault_v_max_ = -1.0, ttc_time_ = 0.0, rl_dt_max_ = 0.02;
   erdem_treadmill_control::BarrierParams barrier_;
+  erdem_treadmill_control::LateralBarrierParams lat_;
+  bool lat_active_ = false;
+  erdem_treadmill_control::LateralState lat_state_;
+  double lat_t_ = 0.0;
   int barrier_side_ = 0;
   double v_min_, v_max_, w_max_, a_max_, hold_time_, watchdog_, y_warn_, y_estop_, x_warn_, x_estop_;
   erdem_treadmill_control::BeltGeometry geom_;

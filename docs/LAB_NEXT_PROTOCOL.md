@@ -15,6 +15,8 @@ References:
 - **Fault behaviour:** unchanged. Fault phases keep 0.5 m/s² and 0.7 m/s.
 - **New in the supervisor:**
   - a **braking-distance velocity barrier** near the hood and the rear end;
+  - a **lateral barrier** that keeps the rotated footprint >= 5 mm from the side edges (it changes only w and never the
+    forward command);
   - a 20 ms cap on its acceleration-limit interval.
 - **Profiles:** gains and limits are switched with one launch argument, `profile:=tuned` (default) or `profile:=baseline`
   (the robot PID and limits until 9 Nov).
@@ -54,8 +56,9 @@ Each repeated run adds ~7 min. Start h) only if at least 25 min remain and the b
 - Stop for the day at the first abort that has no clear explanation.
 - If an SMC or ADRC run shows visible oscillation or chatter (wheels buzzing, the robot shaking), abort it (KEY first)
   and do no more runs with that controller today. The others may continue.
-- **A `barrier,...` event during a normal run** (quick-look, supervisor events) means the robot came close enough to an
-  edge for the braking barrier to act: treat it as an abort without a clear explanation.
+- **A `barrier,...` event during a normal run** (quick-look, supervisor events: `barrier,hood`, `barrier,rear_end`,
+  `barrier,side_left`, `barrier,side_right`) means the robot came close enough to an edge for a barrier to act: treat it
+  as an abort without a clear explanation.
 
 > **The SMC runs double as the PI-vs-PID comparison.** Tuned freely at Ms 1.455, the SMC converges to a PI: its boundary
 > layer is 0.38 m, so it never leaves its linear part, and it is numerically equivalent to the tuned PI (kp 2.08,
@@ -132,7 +135,7 @@ y is 2 cm for all. `quicklook.py` checks the limit of the controller that ran.
   neutral**.
 - **KEY first:** KEY pulls the key, then the joystick operator drives the robot forward at about belt speed until the belt
   has stopped. The tether stays attached.
-- The new supervisor barrier does not act on the joystick: the joystick goes through twist_mux, above the supervisor.
+- The supervisor barriers do not act on the joystick: the joystick goes through twist_mux, above the supervisor.
 
 **What the console shows (x / y from the nominal x0):**
 - **x:** about +50 mm for 20 s from t0 + 30 s, with an overshoot to about +65-70 mm for the tuned PID (sim 38 % in the
@@ -179,7 +182,7 @@ PC terminals (zenoh client): as on 6 Nov. **Every PC test or sim script refuses 
 Source = branch **`tuned-controllers-20261109`** (not master). PC:
 
     cd ~/erdem_jackal_ws && git fetch && git switch tuned-controllers-20261109 && git pull --ff-only && git log --oneline -1
-        # expected: "Lab sheets for the tuned controllers: platform check, floor step test, OAK-D, run order" (or later)
+        # expected: "Lateral barrier: footprint >= 5 mm from the side edges (Gazebo pass); lab sheets updated" (or later)
     rsync -avn --exclude=build/ --exclude=install/ --exclude=log/ --exclude=src/third_party/ --exclude=.venv_ftms/ --exclude=.git/ \
           --exclude=__pycache__/ --exclude=analysis/baseline_v1/par_n3/ --exclude=analysis/baseline_v1/par_n4/ ./ robot@$ROBOT_IP:erdem_jackal_ws/
 
@@ -285,6 +288,7 @@ Robot `chk`:
     ros2 param get /safety_supervisor limits.a_max          # expected: 1.9
     ros2 param get /safety_supervisor limits.fault_a_max    # expected: 0.5   (fault behaviour unchanged)
     ros2 param get /safety_supervisor barrier.d_min         # expected: 0.05
+    ros2 param get /safety_supervisor barrier.lateral_d_min # expected: 0.008 (keeps >= 5 mm to the side edges)
     ros2 param get /safety_supervisor rate_limit_dt_max     # expected: 0.02
     ros2 param get /controller_node margins.x_warn          # expected: 0.1
 
@@ -424,8 +428,10 @@ The OAK-D recordings are already on the PC (`~/erdem_jackal_data/ground_truth/`)
   | +v_max | 3.4-3.7 cm from the hood |
   | −0.2 m/s | 4.3-4.4 cm from the rear end |
   | 0 (wheels stopped) | 4.4 cm from the rear end |
-  | lateral w_max | **2.4 cm past the side edge** (no lateral barrier yet) |
+  | ±w_max at 1.0 and 1.5 km/h (lateral barrier) | 6.3-8.9 mm from the side edge |
 
-  - Pass criterion (longitudinal): never within 2 cm. Without the barrier: into the hood / off the rear end.
+  - Pass criteria: hood / rear end never within 2 cm; side never within 5 mm.
+  - Without the barriers: into the hood, off the rear end, and 2.4 cm over the side edge.
+  - Neither barrier ever activated in the normal protocol runs, the y step included.
 - **Sim robustness** (Monte Carlo, 200 lag / timing samples): no unstable sample. Tuned PID belt-start peak worst
   61 mm, against 86 mm for the robot PID.

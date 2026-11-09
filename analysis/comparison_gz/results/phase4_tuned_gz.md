@@ -142,3 +142,56 @@ These match the first Gazebo runs.
 - with the barrier all longitudinal cases pass without it;
 - it only starts the fault earlier, which is not needed;
 - and it could fault on normal fast motion near the limits.
+
+
+## 5. Update 10 Nov: lateral barrier
+
+**Requirement:** keep the yaw-rotated footprint >= 5 mm from each side edge, in every phase with a valid estimate, changing
+only w. It never increases the longitudinal command; it may override w to turn away. Design: `barrier.hpp`
+`lateral_barrier`, and `docs/FAULT_BEHAVIOUR.md`.
+
+**What it took to get there (Gazebo, forced +-w_max):**
+
+| Version | Worst side approach | Why it fell short |
+|---|---:|---|
+| 1st: pure delay T_d + acceleration limit, pipeline = last output | -2.1 cm | pipeline not modelled |
+| 2nd: exact pipeline by time, yaw gain 0.85-1.25 | -1.8 cm | the forced command crept through in 40 ms bursts |
+| 3rd: dead time 0.12 s + first-order lag 0.15 s (sysid structure), hold 0.1 s | 2.3-5.9 mm | short of 5 mm |
+| **final: prediction target 8 mm** | **6.3-8.9 mm** | - |
+
+The estimate tracked the truth within ~2 mm throughout, so the shortfalls were model errors, not estimation errors.
+
+**Gazebo runaway, final.** w forced to +-w_max, v = belt-speed estimate; pass = side margin >= 5 mm:
+
+| Profile | Belt | w | Min. to side edge | Max yaw | Pass |
+|---|---|---:|---:|---:|---|
+| tuned | 1.0 km/h | +0.5 | 8.9 mm | 3.8 deg | yes |
+| tuned | 1.0 km/h | -0.5 | 7.5 mm | 3.4 deg | yes |
+| tuned | 1.5 km/h | +0.5 | 8.3 mm | 3.4 deg | yes |
+| tuned | 1.5 km/h | -0.5 | 6.3 mm | 3.2 deg | yes |
+| baseline | 1.0 km/h | +0.5 | 7.4 mm | 3.3 deg | yes |
+| baseline | 1.0 km/h | -0.5 | 7.3 mm | 3.5 deg | yes |
+| baseline | 1.5 km/h | +0.5 | 7.9 mm | 3.3 deg | yes |
+| baseline | 1.5 km/h | -0.5 | 6.4 mm | 3.8 deg | yes |
+
+- **No lateral fault phase occurred:** the supervisor stayed `normal`, because the barrier keeps the robot off the 5 mm
+  fault margin.
+- **Longitudinal runaway rechecked with the lateral barrier in place** (tuned, 1.0 km/h):
+  - forward: 3.40 cm from the hood;
+  - backward: 4.31 cm from the rear end;
+  - wheels stopped: 4.40 cm from the rear end.
+
+  All pass, unchanged.
+
+**Normal protocol runs (tuned profile, 1.0 km/h, `~/erdem_jackal_data/protocol_gz_lateral/`):** PID, SMC and ADRC, each
+with the y +10 mm step. **0 supervisor events in all three**, so neither barrier ever activated.
+
+| | Belt-start peak | y-step overshoot (lidar / truth) |
+|---|---:|---:|
+| PID | -44.1 mm | 2.1 / 0 % |
+| SMC | -55.5 mm | 20.8 / 16.3 % |
+| ADRC | -96.1 mm | 0 % |
+
+- **The PID's y-step overshoot scatters between runs:** 26.6 %, 11.5 % and 2.1 % in the three Gazebo PID runs (the 11.5 %
+  run is before the lateral barrier). With no barrier event the barrier returns the command unchanged, so this is
+  run-to-run noise: a 10 mm step measured against a 1 mm band on a noisy lidar pose.

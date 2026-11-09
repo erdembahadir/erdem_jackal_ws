@@ -15,6 +15,8 @@ SON LAB GÜNÜNDEN BU YANA NE DEĞİŞTİ:
   - Arıza davranışı DEĞİŞMEDİ: arıza evreleri 0.5 m/s^2 ve 0.7 m/s'yi korur.
   - Denetleyicide yeni:
       - kaput ve arka uç yakınında bir FREN MESAFESİ HIZ BARİYERİ;
+      - döndürülmüş ayak izini yan kenarlardan >= 5 mm uzakta tutan bir YANAL BARİYER (yalnızca w'yi değiştirir, ileri
+        komutu asla);
       - hız sınırlama aralığına 20 ms üst sınır.
   - Profiller: kazançlar ve sınırlar tek bir launch argümanıyla değişir: profile:=tuned (varsayılan) veya
     profile:=baseline (9 Kasım'a kadarki robot PID'i ve sınırları).
@@ -49,8 +51,9 @@ NE ZAMAN DURULUR:
   - Açık bir nedeni olmayan ilk iptalde gün biter.
   - Bir SMC veya ADRC koşusunda gözle görülen salınım veya titreşim (tekerlek vızıltısı, robotun sarsılması) olursa koşu
     iptal edilir (ÖNCE ANAHTAR) ve bugün o kontrolcüyle başka koşu yapılmaz. Diğerleri sürebilir.
-  - NORMAL BİR KOŞUDA "barrier,..." OLAYI (hızlı bakış, supervisor events): robot fren bariyerinin devreye gireceği kadar
-    bir kenara yaklaşmış demektir. Açık nedeni olmayan iptal gibi ele alın.
+  - NORMAL BİR KOŞUDA "barrier,..." OLAYI (hızlı bakış, supervisor events: barrier,hood / rear_end / side_left /
+    side_right): robot bir bariyerin devreye gireceği kadar bir kenara yaklaşmış demektir. Açık nedeni olmayan iptal
+    gibi ele alın.
 
   >>> SMC KOŞULARI AYNI ZAMANDA PI-PID KARŞILAŞTIRMASIDIR. Ms 1.455'te serbestçe ayarlanan SMC bir PI'ya dönüşür: sınır
   >>> katmanı 0.38 m, yani doğrusal bölgesinden hiç çıkmaz ve ayarlı PI ile sayısal olarak aynıdır (kp 2.08, ki 0.48;
@@ -118,7 +121,7 @@ BANT DÖNERKEN JOYSTICK KURALI (7 Kasım, değişmedi)
   - Bant dönerken joystick YALNIZCA ACİL DURUMDA ve YALNIZCA İLERİ sürmek için kullanılır; ASLA NÖTR TUTULMAZ.
   - ÖNCE ANAHTAR: ANAHTAR anahtarı çeker, sonra joystick operatörü robotu bant durana kadar yaklaşık bant hızında ileri
     sürer. İp takılı kalır.
-  - Yeni denetleyici bariyeri joystick'e etki etmez: joystick, denetleyicinin üstünde, twist_mux üzerinden gider.
+  - Denetleyici bariyerleri joystick'e etki etmez: joystick, denetleyicinin üstünde, twist_mux üzerinden gider.
 
 KONSOLDA BEKLENEN (x / y nominal x0'dan):
   - x: t0 + 30 s'den itibaren 20 s boyunca yaklaşık +50 mm; ayarlı PID'de aşımla yaklaşık +65-70 mm'ye çıkar (en yavaş
@@ -153,7 +156,7 @@ b) ROBOTU BUL, BATARYA (~5 dk)
 c) EŞİTLEME VE DERLEME (~15 dk)
   Kaynak = dal tuned-controllers-20261109 (master DEĞİL). PC:
     cd ~/erdem_jackal_ws && git fetch && git switch tuned-controllers-20261109 && git pull --ff-only && git log --oneline -1
-        # beklenen: "Lab sheets for the tuned controllers: platform check, floor step test, OAK-D, run order" (veya sonrası)
+        # beklenen: "Lateral barrier: footprint >= 5 mm from the side edges (Gazebo pass); lab sheets updated" (veya sonrası)
     rsync -avn --exclude=build/ --exclude=install/ --exclude=log/ --exclude=src/third_party/ --exclude=.venv_ftms/ --exclude=.git/ \
           --exclude=__pycache__/ --exclude=analysis/baseline_v1/par_n3/ --exclude=analysis/baseline_v1/par_n4/ ./ robot@$ROBOT_IP:erdem_jackal_ws/
   Önce kuru çalıştırma, listeyi okuyun, sonra -n olmadan tekrarlayın. Asla --delete yok.
@@ -234,6 +237,7 @@ YIĞINI BAŞLAT (d'den sonra, robot banda geri)
     ros2 param get /safety_supervisor limits.a_max          # beklenen: 1.9
     ros2 param get /safety_supervisor limits.fault_a_max    # beklenen: 0.5   (arıza davranışı değişmedi)
     ros2 param get /safety_supervisor barrier.d_min         # beklenen: 0.05
+    ros2 param get /safety_supervisor barrier.lateral_d_min # beklenen: 0.008 (yan kenarlara >= 5 mm)
     ros2 param get /safety_supervisor rate_limit_dt_max     # beklenen: 0.02
     ros2 param get /controller_node margins.x_warn          # beklenen: 0.1
   Ayar noktası kontrolü (kontrolcü bağlı değil, hiçbir şey hareket etmez):
@@ -345,7 +349,9 @@ BU OTURUMDAN ÖNCEKİ PC SONUÇLARI (9-10 Kasım, yalnızca simülasyon)
       +v_max                         kaputa 3.4-3.7 cm
       -0.2 m/s                       arka uca 4.3-4.4 cm
       0 (tekerlekler durmuş)         arka uca 4.4 cm
-      yanal w_max                    YAN KENARIN 2.4 cm ÖTESİ (henüz yanal bariyer yok)
-    Geçme ölçütü (boyuna): asla 2 cm'den yakın değil. Bariyer olmadan: kaputa girer / arkadan bantan düşer.
+      ±w_max, 1.0 ve 1.5 km/h        yan kenara 6.3-8.9 mm (yanal bariyer)
+    Geçme ölçütleri: kaput / arka uç asla 2 cm'den yakın değil; yan asla 5 mm'den yakın değil.
+    Bariyerler olmadan: kaputa girer, arkadan banttan düşer, yan kenarı 2.4 cm aşar.
+    Normal protokol koşularında (y adımı dahil) hiçbir bariyer devreye girmedi.
   - Simülasyon dayanıklılığı (Monte Carlo, 200 gecikme / zamanlama örneği): kararsız örnek yok. Ayarlı PID bant başlangıcı
     tepesi en kötü 61 mm, robot PID'inde 86 mm.

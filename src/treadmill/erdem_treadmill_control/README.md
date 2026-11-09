@@ -154,7 +154,13 @@ placement) with v 0.7 m/s, a 0.5 m/s^2. The supervisor's fault phases use their 
 - **`rate_limit_dt_max` 0.02 s:** the acceleration-limit interval is capped at the nominal period (no clipping by the
   platform on a late command).
 - **`margins.ttc_time`:** the speed-dependent fault margin, 0 = off (the barrier makes it unnecessary).
-- **Tests:** `test_barrier`, `test_supervisor_barrier`, `test_supervisor_ttc`.
+- **Lateral barrier** (`barrier.hpp` `lateral_barrier`, parameters `barrier.lateral_*`), every phase with a valid estimate:
+  - keeps the rotated footprint >= 5 mm from the side edges, changing only w;
+  - checks each candidate w by a short prediction: the pipeline of the supervisor's own outputs, dead time 0.12 s, lag
+    0.15 s, 4 rad/s^2, yaw gain 0.85-1.25, drift v sin(psi) and the corner swing;
+  - prediction target 8 mm;
+  - an event `barrier,side_left` / `barrier,side_right` when it starts acting.
+- **Tests:** `test_barrier` (with the closed-loop lateral cases), `test_supervisor_barrier`, `test_supervisor_ttc`.
 *Anti-windup*: back-calculation, I' = ki x + kt (u_x - u_x_sat), kt = 5 1/s, where u_x_sat is what the saturated wheel
 speed achieves (v_sat cos(yaw) - v_b_hat). Chosen over clamping because it uses the actual saturation (the supervisor's
 limits are the same as the controller's), unwinds smoothly in proportion to the excess instead of switching, and has

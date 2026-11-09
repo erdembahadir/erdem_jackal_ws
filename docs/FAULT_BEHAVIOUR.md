@@ -48,7 +48,26 @@ Braking-distance velocity barrier (10 Nov, every phase with a valid estimate, in
 - **What else stays:** every other part of the fault behaviour is unchanged. It does not act on the joystick (twist_mux)
   or with an invalid estimate (fault_walk).
 - **Evidence:** Gazebo runaway with the output forced to +v_max, -0.2 or 0: closest approach 3.4-4.4 cm
-  (analysis/comparison_gz/results/phase4_tuned_gz.md). There is no lateral barrier.
+  (analysis/comparison_gz/results/phase4_tuned_gz.md).
+
+Lateral barrier (10 Nov, every phase with a valid estimate, barrier.hpp `lateral_barrier`):
+- **The requirement:** keep the yaw-rotated footprint >= 5 mm from both side edges. It changes **only w**: it never touches
+  or increases the longitudinal command, and it may override w to turn the robot away from an edge.
+- **Why the corner swing matters:** sideways drift is y_dot = v sin(psi), but the swing of the footprint's corners when the
+  robot turns matters as much. At y 0 the corners reach the edge at about 7.6 deg of yaw.
+- **How:** every 20 ms each candidate w is checked by a prediction from the estimate (y_hat, psi_hat):
+  - the supervisor's own outputs still in the actuator pipeline;
+  - then the candidate held 0.1 s;
+  - then a turn back to heading 0.
+- **Yaw-response model** (sysid w_cmd → IMU, taken ~20 % beyond):
+  - dead time 0.12 s, first-order lag 0.15 s;
+  - the platform's 4.0 rad/s^2;
+  - yaw gain 0.85-1.25 (sim 1.22, robot 0.89-0.93), worst case in each phase.
+- **The choice:** the admissible w closest to the command is used. If none is admissible, the w that keeps the most margin
+  (turning away).
+- **Margin target:** the prediction targets 8 mm. In Gazebo the actual approach overshoots it by up to ~3 mm.
+- **Evidence, Gazebo:** w forced to +-w_max at 1.0 and 1.5 km/h, both profiles: the closest side approach is 6.3-8.9 mm.
+  It never activated in the tuned protocol runs, the y step included.
 4. `fault_stopped`: zero command at the lowest twist_mux priority, latched until reset.
 
 * **Teleop overrides everything while it lasts**: joystick / interactive marker / rc have a higher mux priority. A teleop message
