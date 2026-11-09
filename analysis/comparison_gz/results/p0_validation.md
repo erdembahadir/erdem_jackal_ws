@@ -1,4 +1,38 @@
-# Sim validation of the robot launch files, PID and SMC (6 Nov 2026, later)
+# Sim validation of the robot launch files, PID, SMC and ADRC (6-7 Nov 2026)
+
+## 7 Nov: ADRC and the retuned SMC (gains of the common Ms rule, treadmill_matlab design/ms_rule/ms_rule.md)
+
+Same cases, `--controller adrc` and `--controller smc` on the `adrc-plugin-20261107` code. Logs: `p0_validation_g.log`
+(all eight), `p0_validation_h.log` (ADRC jump and blip with the jump re-initialisation of the ESO, SMC blip repeated after a
+rebuild during its first run).
+
+| Case | SMC (7 Nov gains) | ADRC |
+|---|---|---|
+| dropout (the BRINGUP P0 gate) | **ALL PASS** | **ALL PASS** |
+| limit | **ALL PASS** | **ALL PASS** |
+| jump (estimate jump, re-entry) | **ALL PASS** | every hardening check passes; **FAIL "robot near the setpoint throughout"** (130.6 mm) |
+| blip (hold → resume) | **ALL PASS** | every hardening check passes; **FAIL "robot near the setpoint throughout"** (137.0 mm) |
+
+**The ADRC's failures are not the hardening.** Largest true |x error| per phase, ADRC:
+
+| Phase | jump case | blip case |
+|---|---:|---:|
+| G2 belt start 0 → 0.30 m/s | 119 mm | 118 mm |
+| jump / jump back (estimate +30 mm and back, valid) | 20 / 20 mm | - |
+| blip / resume (lidar paused 0.45 s) | - | 1.0 / 2.2 mm |
+| stop (belt 0.40 m/s → 0 at the end of the case) | **131 mm** | **137 mm** |
+
+The 100 mm limit of that check (the same as the lab's 10 cm abort) is exceeded at the belt start and at the final belt
+stop: the ADRC's slow belt rejection under the common Ms rule (model: -112 mm belt start at 1.0 km/h, +134 mm STOP at 1.5
+km/h). This is the open lab decision on the x abort threshold for the ADRC, not a defect of the jump / hold handling.
+
+**Jump handling changed on 7 Nov after the first run:** on a detected estimate jump (new `ControlInput.jump`) the ADRC
+re-initialises its observer's position estimate at the new measurement and keeps the disturbance estimate, as after a
+hold; the MATLAB block does the same (reentry 2). Without it the ESO reads the jump as a disturbance: in the first run the
+true robot moved 35 mm during the +30 mm jump, with it 20 mm. The Simulink protocol results are unchanged (no jumps in the
+protocol; tables identical).
+
+## 6 Nov
 
 `analysis/robot_bringup/validate_robot_launch.py --case <case> --controller <pid|smc>`: the robot launch files on the sim
 robot, belt ramp 0.2 m/s^2 (`treadmill.yaml` since 6 Nov). The table holds the last valid run of each case. Logs:

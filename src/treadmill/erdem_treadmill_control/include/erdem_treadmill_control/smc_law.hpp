@@ -21,8 +21,9 @@ namespace erdem_treadmill_control
 
 struct SmcParams
 {
-  double lam_x = 0.5, q_x = 1.6, k_x = 0.02, phi_x = 0.05;      // [1/s], [1/s], [m/s], [m]
-  double lam_y = 0.5, q_w = 1.6, k_w = 0.01, phi_w = 0.025;     // [1/s], [1/s], [rad/s], [rad]
+  // design values (treadmill_matlab design/ms_rule/ms_rule.md: worst-case Ms = the PID's)
+  double lam_x = 0.5, q_x = 1.1805, k_x = 0.02, phi_x = 0.06777;   // [1/s], [1/s], [m/s], [m]
+  double lam_y = 0.7, q_w = 0.9517, k_w = 0.01, phi_w = 0.04203;   // [1/s], [1/s], [rad/s], [rad]
   double ff_filter_tau = 0.3, v_min_sched = 0.15, v_sched_hyst = 0.05;
   double reentry_rate_x = 0.1, reentry_rate_w = 0.3;
   double v_min = -0.2, v_max = 0.7, w_max = 0.5;                 // limits.* of the node

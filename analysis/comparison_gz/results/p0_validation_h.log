@@ -1,0 +1,65 @@
+=== case jump controller adrc attempt 1 11:38:48
+PASS estimate valid (sim estimator, reference captured)
+control nodes discovered after 1.6 s
+PASS controller starts disengaged ('disengaged,startup')
+PASS supervisor monitors while disengaged ('monitor')
+PASS no supervisor output while disengaged (0 msgs on /j100_0000/cmd_vel)
+PASS controller adrc: active controller: adrc
+PASS engage: engaged
+PASS output wired: 414 on /j100_0000/cmd_vel, 414 on platform/cmd_vel (mux)
+PASS G1 belt 0, 10 s: max |x err| 0.8 mm, |y| 0.0 mm
+PASS G2 belt reached the commanded 0.300 m/s (sim state 0.3)
+PASS G2 belt 0.300: max |x err| 21.7 mm, |y| 0.1 mm, sup normal
+PASS G3 belt reached the commanded 0.400 m/s (sim state 0.4)
+PASS G3 belt 0.400: max |x err| 7.0 mm, |y| 1.4 mm, sup normal
+PASS controller reads the relay
+PASS relay in the loop, no jump yet: supervisor 'normal'
+PASS both jumps detected by the controller (jump_count +2)
+PASS no supervisor event at all (the estimate stayed valid): []
+PASS re-entry window active (49 cycles)
+PASS feedback rate-limited in re-entry: largest step 1.000 x reentry_rate_x * dt
+PASS no fault, supervisor 'normal' (events [])
+FAIL robot near the setpoint throughout (true pose): max |x err| 130.6 mm, |y| 1.8 mm
+SOME CHECKS FAILED: jump_0.400_adrc_113848
+=== case blip controller adrc attempt 1 11:40:28
+PASS estimate valid (sim estimator, reference captured)
+control nodes discovered after 1.6 s
+PASS controller starts disengaged ('disengaged,startup')
+PASS supervisor monitors while disengaged ('monitor')
+PASS no supervisor output while disengaged (0 msgs on /j100_0000/cmd_vel)
+PASS controller adrc: active controller: adrc
+PASS engage: engaged
+PASS output wired: 412 on /j100_0000/cmd_vel, 412 on platform/cmd_vel (mux)
+PASS G1 belt 0, 10 s: max |x err| 0.8 mm, |y| 0.0 mm
+PASS G2 belt reached the commanded 0.300 m/s (sim state 0.3)
+PASS G2 belt 0.300: max |x err| 22.2 mm, |y| 0.6 mm, sup normal
+PASS G3 belt reached the commanded 0.400 m/s (sim state 0.4)
+PASS G3 belt 0.400: max |x err| 8.3 mm, |y| 1.6 mm, sup normal
+lidar_localizer paused 0.45 s
+PASS supervisor hold -> resume (['hold,lidar_outage', 'resume,lidar_outage'])
+PASS re-entry window active (27 cycles)
+PASS feedback rate-limited in re-entry: largest step 0.056 x reentry_rate_x * dt
+PASS no fault, supervisor 'normal' (events ['hold,lidar_outage', 'resume,lidar_outage'])
+FAIL robot near the setpoint throughout (true pose): max |x err| 137.0 mm, |y| 1.9 mm
+SOME CHECKS FAILED: blip_0.400_adrc_114028
+=== case blip controller smc attempt 1 11:42:00
+PASS estimate valid (sim estimator, reference captured)
+control nodes discovered after 2.4 s
+PASS controller starts disengaged ('disengaged,startup')
+PASS supervisor monitors while disengaged ('monitor')
+PASS no supervisor output while disengaged (0 msgs on /j100_0000/cmd_vel)
+PASS controller smc: active controller: smc
+PASS engage: engaged
+PASS output wired: 414 on /j100_0000/cmd_vel, 414 on platform/cmd_vel (mux)
+PASS G1 belt 0, 10 s: max |x err| 0.8 mm, |y| 0.0 mm
+PASS G2 belt reached the commanded 0.300 m/s (sim state 0.3)
+PASS G2 belt 0.300: max |x err| 4.2 mm, |y| 0.8 mm, sup normal
+PASS G3 belt reached the commanded 0.400 m/s (sim state 0.4)
+PASS G3 belt 0.400: max |x err| 1.1 mm, |y| 0.9 mm, sup normal
+lidar_localizer paused 0.46 s
+PASS supervisor hold -> resume (['hold,lidar_outage', 'resume,lidar_outage'])
+PASS re-entry window active (26 cycles)
+PASS feedback rate-limited in re-entry: largest step 1.000 x reentry_rate_x * dt
+PASS no fault, supervisor 'normal' (events ['hold,lidar_outage', 'resume,lidar_outage'])
+PASS robot near the setpoint throughout (true pose): max |x err| 60.5 mm, |y| 1.0 mm
+ALL PASS: blip_0.400_smc_114200

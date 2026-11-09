@@ -88,9 +88,10 @@ public:
     const std::map<std::string, std::string> builtin = {
       {"pid", "erdem_treadmill_control::PidController"},
       {"ff_only", "erdem_treadmill_control::FeedforwardController"},
-      {"smc", "erdem_treadmill_control::SmcController"}};
+      {"smc", "erdem_treadmill_control::SmcController"},
+      {"adrc", "erdem_treadmill_control::AdrcController"}};
     const auto names = declare_parameter<std::vector<std::string>>(
-      "plugins", std::vector<std::string>{"pid", "ff_only", "smc"});
+      "plugins", std::vector<std::string>{"pid", "ff_only", "smc", "adrc"});
     for (const auto & name : names) {
       if (plugins_.count(name)) throw std::invalid_argument("controller plugin '" + name + "' listed twice");
       const auto it = builtin.find(name);
@@ -440,11 +441,14 @@ private:
     while (dy < -M_PI) dy += 2 * M_PI;
     in.eyaw = dy;
     in.yaw = e.yaw;
+    in.sp_x = sx; in.sp_y = sy; in.sp_yaw = syaw;
     in.v_b = e.belt_speed;
     in.v_b_var = e.belt_speed_variance;
     in.valid = true;
     in.freeze = holding && h_freeze;
     in.reentry = h_bumpless && t < reentry_until;
+    in.jump = jumps != last_jumps_;
+    last_jumps_ = jumps;
     in.conditional = h_cond;
     d.freeze = in.freeze;
     d.reentry = in.reentry;
@@ -480,6 +484,7 @@ private:
   bool have_est_ = false, was_hold_ = false;
   double jump_pos_, jump_yaw_, reentry_time_;
   uint32_t jump_count_ = 0;
+  uint32_t last_jumps_ = 0;          // jump_count_ as of the last compute (ControlInput.jump)
   std::string sup_state_;
   rclcpp::Time reentry_until_{0, 0, RCL_ROS_TIME};
   rclcpp::Subscription<std_msgs::msg::String>::SharedPtr sub_status_;

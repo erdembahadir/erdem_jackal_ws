@@ -1,0 +1,14 @@
+name,value
+dt,0.02
+wc_x,0.18
+wo_x,1.44
+wc_y,0.2262
+wo_y,1.131
+ff_filter_tau,0.3
+v_min_sched,0.15
+v_sched_hyst,0.05
+reentry_rate_x,0.1
+reentry_rate_w,0.3
+v_min,-0.2
+v_max,0.7
+w_max,0.5

@@ -1,5 +1,5 @@
-"""controller_node with the robot configs and a controlled /clock: the plugin list parameter, switching to the SMC, and
-~/set_setpoint keeping the integrators (reset only on engage).  The test plays the estimator."""
+"""controller_node with the robot configs and a controlled /clock: the plugin list parameter, switching to the SMC and the
+ADRC, and ~/set_setpoint keeping the integrators (reset only on engage).  The test plays the estimator."""
 import os
 import random
 import subprocess
@@ -130,6 +130,26 @@ def test_switch_to_smc_and_its_surface_keeps_its_integral(rig):
     # sig is kept, so s_x = ex + lam sig jumps by the error change (-0.05), plus lam * ex * t of integration (< 3 mm here);
     # a reset would instead put s_x back to 0 (the surface is re-initialised on the error)
     assert abs((s_after - s_before) - (-0.05)) < 0.003, f's_x {s_before:.4f} -> {s_after:.4f}'
+
+
+def test_switch_to_adrc_and_setpoint_step_leaves_its_observer_alone(rig):
+    kw = dict(x=SP - 0.01, vb=0.30)
+    assert rig.call(SetController, '/controller_node/set_controller', SetController.Request(name='adrc'), **kw).success
+    assert rig.call(SetBool, '/treadmill/controller/engage', SetBool.Request(data=True), **kw).success
+    rig.play(1.0, **kw)
+    d = last(rig, rig.t - 0.1)
+    assert d[-1].controller == 'adrc' and d[-1].mode == 'run'
+    assert d[-1].v_cmd > d[-1].ff                                  # behind the setpoint: wheels faster than the belt
+    z2_before, ex_hat_before = d[-1].i_x, d[-1].d_x                 # ADRC: i_x = z2x, d_x = z1x - sp_x
+    rig.dbg.clear()
+    t_step = rig.t
+    assert rig.call(SetSetpoint, '/controller_node/set_setpoint', SetSetpoint.Request(x=SP + 0.05, y=0.0, yaw=0.0), **kw).success
+    rig.play(0.04, **kw)
+    a = last(rig, t_step)[-1]
+    # 2-DOF: the ESO runs on the absolute x, so its disturbance estimate does not see the step (it moves only by its own slow
+    # dynamics, << 2 mm/s here) and its estimate of ex moves by the setpoint change (-0.05)
+    assert abs(a.i_x - z2_before) < 0.002, f'z2x {z2_before:.4f} -> {a.i_x:.4f}'
+    assert abs((a.d_x - ex_hat_before) - (-0.05)) < 0.003, f'z1x - sp {ex_hat_before:.4f} -> {a.d_x:.4f}'
 
 
 def test_unknown_controller_refused(rig):

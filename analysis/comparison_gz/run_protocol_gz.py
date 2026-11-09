@@ -7,7 +7,7 @@ one) -> oracle_estimate (ground truth, test only) -> ~/set_controller <ctrl> whi
 + /treadmill/oracle_estimate, sim time) -> protocol_steps --sim-belt (step timer, belt start / STOP) -> engage -> wait for
 protocol_steps -> teardown -> protocol_metrics on the bag.  The operator's role is played by this script: engage only.
 
-  sim_mode && python3 analysis/comparison_gz/run_protocol_gz.py --ctrl pid smc --kmh 1.0 --repeats 3 [--out DIR] [--belt-ramp 0.5]
+  sim_mode && python3 analysis/comparison_gz/run_protocol_gz.py --ctrl pid smc adrc --kmh 1.0 --repeats 3 [--out DIR] [--belt-ramp 0.5]
 Runs in the sim domain only (ROS_DOMAIN_ID 42, localhost, no zenoh).
 """
 import argparse
@@ -147,7 +147,7 @@ def one_run(a, ctrl, kmh, rep, out):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--ctrl', nargs='+', default=['pid', 'smc'])
+    ap.add_argument('--ctrl', nargs='+', default=['pid', 'smc', 'adrc'])
     ap.add_argument('--kmh', type=float, default=1.0)
     ap.add_argument('--repeats', type=int, default=3)
     ap.add_argument('--belt-ramp', default='', help='sim belt ramp [m/s^2] (sim.launch.py belt_ramp); empty = treadmill.yaml (0.2)')

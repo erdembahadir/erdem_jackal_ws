@@ -20,6 +20,10 @@ controller_node:
       ff_filter_tau: 0.3
       v_min_sched: 0.15
       v_sched_hyst: 0.05
+    adrc:              # linear ADRC: design gains in control.yaml; the shared logic follows pid.* above (test_smc_config.py)
+      ff_filter_tau: 0.3
+      v_min_sched: 0.15
+      v_sched_hyst: 0.05
 safety_supervisor:
   ros__parameters:
     limits:

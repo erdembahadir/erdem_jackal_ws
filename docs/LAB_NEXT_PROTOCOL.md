@@ -1,4 +1,4 @@
-# Lab session: controller comparison protocol, PID and SMC (date: ____)
+# Lab session: controller comparison protocol, PID, SMC and ADRC (date: ____)
 
 Turkish copy: `docs/LAB_GUNU_NEXT_PROTOCOL.txt` (same steps, same commands). Protocol:
 treadmill_matlab `docs/comparison_protocol.md`. Expectations from Simulink and Gazebo: `analysis/comparison_gz/results/`.
@@ -6,13 +6,25 @@ treadmill_matlab `docs/comparison_protocol.md`. Expectations from Simulink and G
 **Scope, in this order:**
 - a) robot, battery;
 - b) P1 sync and build;
-- c) engage smoke check, PID then SMC;
-- d) protocol at **1.0 km/h**: 3 repeats PID and 3 repeats SMC, interleaved;
-- e) protocol at 1.5 km/h, same, only if time;
+- c) engage smoke check, PID, SMC, ADRC;
+- d) protocol at **1.0 km/h**: 3 repeats each of PID, SMC and ADRC, interleaved (PID r1, SMC r1, ADRC r1, PID r2, ...);
+- e) protocol at 1.5 km/h, same, only if time and **only with the joystick rule** (below);
 - f) quick-look with the protocol metrics after every run.
 
-Stop for the day at the first abort that has no clear explanation. If an SMC run shows visible oscillation or chatter
-(wheels buzzing, the robot shaking), abort it (KEY first) and do no more SMC runs today. PID runs may continue.
+Stop for the day at the first abort that has no clear explanation. If an SMC or ADRC run shows visible oscillation or
+chatter (wheels buzzing, the robot shaking), abort it (KEY first) and do no more runs with that controller today. The
+other controllers may continue.
+
+**Since 7 Nov all three controllers are tuned to the same worst-case modulus margin (Ms) as the PID** (treadmill_matlab
+`design/ms_rule/ms_rule.md`). The PID is unchanged; **the SMC's gains changed** (gentler); the ADRC is new on the robot.
+
+> **OPEN DECISION before any ADRC run with the belt moving (yours).** At the PID's Ms the ADRC is slow: its expected
+> belt-start x peak is **about -11 cm** at 1.0 km/h (model -112 mm, -138 mm at the slowest sysid fit; Gazebo in the
+> table of section f), and the console STOP gives about +11 cm. Both exceed the **10 cm x abort rule** below, so under the
+> current rule every ADRC run would be aborted at the belt start. The robot stays far from the supervisor's limits (the
+> rear warning margin is about 37 cm behind the setpoint). Until you decide (raise the x abort for ADRC runs, e.g. to
+> 15 cm at 1.0 km/h, or keep it and skip the ADRC), **skip the ADRC runs in d) and e)** and run PID and SMC interleaved.
+> At 1.5 km/h the expected ADRC peak is about -14 cm (model).
 
 **Nobody touches the robot, the belt or the treadmill console during a run, except KEY at STOP.** The script steps the
 setpoint by itself. Nobody corrects the robot.
@@ -62,7 +74,7 @@ Supervisor behaviour since 7 Nov (`docs/FAULT_BEHAVIOUR.md`; sim results: `analy
 - When the joystick is released with the belt running, the supervisor no longer commands zero. It keeps the robot on the
   belt (`fault_track`, or `fault_walk` without a valid estimate), sounds the alarm (`!!! PULL THE SAFETY KEY !!!`), and
   stays latched until the belt has stopped. Then `x` resets it.
-- Sim, key pulled 3 s after the release, PID and SMC:
+- Sim, key pulled 3 s after the release, PID and SMC (6 Nov SMC gains; the release logic is the supervisor's, the same for every controller):
 
   | Belt | Joystick before release | Result |
   |---|---|---|
@@ -76,6 +88,8 @@ Supervisor behaviour since 7 Nov (`docs/FAULT_BEHAVIOUR.md`; sim results: `analy
 **The console's x / y are measured from the nominal x0, not from the stepped setpoint.** During the protocol, expect:
 - **x:** about **+50 mm** for 20 s (from t0 + 30 s), with an overshoot to about +60 mm. That is far from the 10 cm abort.
 - **y:** about **+10 mm** for 20 s (from t0 + 70 s), with an overshoot to about +12 mm.
+- **ADRC differs:** belt start about **-11 cm** (see the open decision at the top), STOP about +11 cm; the x step creeps
+  up to +50 mm without overshoot over about 17 s, the y step over about 18 s.
 
 The 2 cm y abort leaves about 8 mm of headroom during the y step. The 2 Nov lateral bursts were +10 to +12 mm. A run
 that reaches |y| > 2 cm is aborted and repeated; it does not count.
@@ -96,12 +110,14 @@ PC terminals (zenoh client): as on 6 Nov.
 
 ## b) P1 sync and build (~15 min)
 
-Source = **`master`**, which includes the merge of `comparison-smc-20261106` (6 Nov). Compared with the robot's code
-(the 28 Oct control package; 2 Nov tools) it changes:
+Source = branch **`adrc-plugin-20261107`** (master + the ADRC plugin and the new SMC / ADRC gains; **its merge into master
+is pending your approval**; until then sync this branch). Master already includes `comparison-smc-20261106` (6 Nov) and
+`teleop-release-20261107` (7 Nov). Compared with the robot's code (the 28 Oct control package; 2 Nov tools) it changes:
 - `erdem_treadmill_control`:
   - plugin list parameter;
   - `~/set_setpoint` keeps the integrators, and refuses a setpoint inside the supervisor's warning margins;
-  - the SMC plugin;
+  - the SMC plugin (gains of 7 Nov: same worst-case Ms as the PID);
+  - the ADRC plugin (`adrc`), and `ControlInput.sp_x/sp_y/sp_yaw` (the setpoint passed to the plugins);
   - `control_debug.compute_us`;
   - supervisor: a teleop release on a running belt enters `fault_track` / `fault_walk` instead of zero (merged 7 Nov);
   - tests;
@@ -116,7 +132,8 @@ Before syncing, P0 must have passed on the PC on this code (section "PC results"
 
 PC (dry run first, read the list, then repeat without `-n`; never `--delete`):
 
-    cd ~/erdem_jackal_ws && git switch master && git pull --ff-only && git log -1 --oneline     # expected: Merge branch 'comparison-smc-20261106'
+    cd ~/erdem_jackal_ws && git fetch && git switch adrc-plugin-20261107 && git pull --ff-only && git log --oneline -3
+        # expected: the ADRC plugin commit on top of "Merge branch 'teleop-release-20261107'" (or master, once merged)
     rsync -avn --exclude=build/ --exclude=install/ --exclude=log/ --exclude=src/third_party/ --exclude=.venv_ftms/ --exclude=.git/ \
           --exclude=__pycache__/ --exclude=analysis/baseline_v1/par_n3/ --exclude=analysis/baseline_v1/par_n4/ ./ robot@$ROBOT_IP:erdem_jackal_ws/
 
@@ -125,9 +142,9 @@ Robot, window `build` (same preflight as 6 Nov):
     cd ~/erdem_jackal_ws
     nice -n 19 colcon build --packages-up-to erdem_treadmill_control erdem_treadmill_estimator erdem_treadmill_tools --parallel-workers 2
     source install/setup.bash
-    echo "$(date): P1 synced (master, incl. comparison-smc-20261106) + built control/estimator/tools/msgs" >> ~/CHANGES_BY_ERDEM.md
+    echo "$(date): P1 synced (adrc-plugin-20261107: master + ADRC plugin, Ms-rule gains) + built control/estimator/tools/msgs" >> ~/CHANGES_BY_ERDEM.md
     ros2 pkg executables erdem_treadmill_tools | grep -E 'protocol_steps|protocol_metrics|station_keeping_console|run_recorder'   # 4 lines
-    grep -c SmcController src/treadmill/erdem_treadmill_control/plugins.xml                                                       # 1
+    grep -c -E "SmcController|AdrcController" src/treadmill/erdem_treadmill_control/plugins.xml                                   # 2
 
 Pass: build without errors, the checks as expected. Otherwise: stop, decide on the PC. Nothing moves before this passes.
 
@@ -137,9 +154,14 @@ The robot is on the belt at the x0 tape (centre line, facing the console), belt 
 Windows `est` and `ctl`, the FTMS terminal on the PC, the **belt guard** and the console: all as on 6 Nov
 (`docs/LAB_20261106.md` b). Then, robot `chk`:
 
-    ros2 param get /controller_node plugins                 # expected: ['pid', 'ff_only', 'smc']
+    ros2 param get /controller_node plugins                 # expected: ['pid', 'ff_only', 'smc', 'adrc']
     ros2 param get /controller_node smc.v_min_sched         # expected: 0.15 (same as pid.v_min_sched)
     ros2 param get /controller_node smc.ff_filter_tau       # expected: 0.3
+    ros2 param get /controller_node smc.q_x                 # expected: 1.1805 (the 7 Nov gains; 1.6 = old code)
+    ros2 param get /controller_node adrc.v_min_sched        # expected: 0.15
+    ros2 param get /controller_node adrc.ff_filter_tau      # expected: 0.3
+    ros2 param get /controller_node adrc.wc_x               # expected: 0.18
+    ros2 param get /controller_node adrc.use_ff             # expected: 1.0 (pure ADRC is a Simulink ablation only)
     ros2 param get /controller_node limits.v_max            # expected: 0.7
     ros2 param get /controller_node margins.x_warn          # expected: 0.1 (same as the supervisor)
 
@@ -156,10 +178,10 @@ PC console: `r`, then wait for `est OK`.
 
 **Selecting the controller** (robot `chk`, only while **disengaged**):
 
-    ros2 service call /controller_node/set_controller erdem_treadmill_msgs/srv/SetController "{name: smc}"     # or pid
-    ros2 topic echo --once /treadmill/control_debug --field controller                                       # expected: smc (or pid)
+    ros2 service call /controller_node/set_controller erdem_treadmill_msgs/srv/SetController "{name: smc}"     # or pid, adrc
+    ros2 topic echo --once /treadmill/control_debug --field controller                                       # expected: smc (or pid, adrc)
 
-## c) Engage smoke check, PID then SMC (belt stopped, ~6 min)
+## c) Engage smoke check, PID, SMC, ADRC (belt stopped, ~8 min)
 
 Safety key out, belt stopped, `est OK`, nobody touching.
 
@@ -170,10 +192,16 @@ Safety key out, belt stopped, `est OK`, nobody touching.
    `engage refused`. Hold 20 s, then `d`, then Ctrl-C in `rec`.
 4. Controller `smc`, label `smoke_smc`, the same 20 s. **Additional pass for the SMC:** no audible or visible wheel
    chatter.
-5. Back to `pid`.
-6. **Fail** (`engage refused: ...` or chatter): note the exact text. No protocol runs with that controller today.
+5. Controller `adrc`, label `smoke_adrc`, the same 20 s, the same additional pass. (Belt stopped: the ADRC holds x and
+   yaw only, like the others in low-speed mode; its loop is slow, so a few mm of slow drift back to the setpoint is
+   normal.)
+6. Back to `pid`.
+7. **Fail** (`engage refused: ...` or chatter): note the exact text. No protocol runs with that controller today.
 
-## d) Protocol at 1.0 km/h: PID r1, SMC r1, PID r2, SMC r2, PID r3, SMC r3 (~7 min per run)
+## d) Protocol at 1.0 km/h: PID r1, SMC r1, ADRC r1, PID r2, SMC r2, ADRC r2, PID r3, SMC r3, ADRC r3 (~7 min per run)
+
+ADRC runs only once the open decision at the top is made; without it the order is PID r1, SMC r1, PID r2, ... (six
+runs).
 
 Before each run:
 - c) passed;
@@ -185,7 +213,8 @@ Before each run:
 - FTMS terminal running;
 - battery voltage noted.
 
-Labels: `proto_<ctrl>_10_r<n>`, e.g. `proto_pid_10_r1`, `proto_smc_10_r1`.
+Labels: `proto_<ctrl>_10_r<n>`, e.g. `proto_pid_10_r1`, `proto_smc_10_r1`, `proto_adrc_10_r1`. `protocol_steps --controller`
+takes the same name (`pid`, `smc`, `adrc`).
 
 1. Robot `rec`: `ros2 run erdem_treadmill_tools run_recorder --ros-args -p label:=proto_pid_10_r1`
 2. Robot window `proto`:
@@ -207,7 +236,7 @@ Labels: `proto_<ctrl>_10_r<n>`, e.g. `proto_pid_10_r1`, `proto_smc_10_r1`.
 The window exits with `ABORTED: ...` if the controller disengages or the supervisor enters estop / fault before STOP. That
 run does not count: note the reason and repeat it after the cause is clear.
 
-## e) Protocol at 1.5 km/h (only if all six 1.0 km/h runs counted and there is time)
+## e) Protocol at 1.5 km/h (only if all 1.0 km/h runs of d) counted and there is time)
 
 Same order and steps, with `--belt-kmh 1.5`, console to **1.5 km/h**, labels `proto_<ctrl>_15_r<n>`. **Only with the
 joystick rule** (top of the sheet): forward only, never neutral, key first.
@@ -231,12 +260,16 @@ Check before the next run:
 Ranges seen in Simulink (robot model, 1.0 km/h) and Gazebo, for orientation only (on 2 Nov the robot's belt-start peak
 was larger than the model's):
 
-| | PID | SMC |
-|---|---:|---:|
-| Belt-start x peak [mm] | -56 (model), -72 at the slowest sysid fit; Gazebo -57 | -45, -58; Gazebo -48 |
-| x step overshoot [%] | 22; Gazebo 24 | 15; Gazebo 17 |
-| y step overshoot [%] | 12; Gazebo 18 | 10; Gazebo 16 |
-| Computation per cycle, median [us] | Gazebo PC 11 | Gazebo PC 13 |
+| | PID | SMC (7 Nov gains) | ADRC |
+|---|---:|---:|---:|
+| Belt-start x peak [mm] | -56 (model), -72 at the slowest sysid fit; Gazebo -56 | -55, -70; Gazebo -55 | **-112, -138; Gazebo -109** |
+| Console STOP x peak [mm] | +55; Gazebo +55 | +54; Gazebo +55 | **+111; Gazebo +110** |
+| x step overshoot [%] / settling [s] | 22 / 4.2; Gazebo 24 / 4.4 | 16 / 4.9; Gazebo 17 / 5.0 | 0 / 17; Gazebo 0 / 17 |
+| y step overshoot [%] | 12; Gazebo 20 | 14; Gazebo 11 | 9; Gazebo 6 |
+| Computation per cycle, median [us] | Gazebo PC 9.5 | Gazebo PC 11.4 | Gazebo PC 9.8 |
+
+Sources: treadmill_matlab `simulink/results/comparison_20261107_ms/tables.md` (robot model, 3 seeds) and
+`analysis/comparison_gz/results/gz_vs_simulink.md` (Gazebo, 3 repeats each, 7 Nov).
 
 A run far outside these ranges is not an abort reason by itself. Note it next to the run.
 
@@ -250,7 +283,24 @@ out. Robot checksums, then copy the bags **and the protocol event logs** to the 
     rsync -avP robot@$ROBOT_IP:erdem_jackal_data/protocol/ ~/erdem_jackal_data/protocol_robot/                                                    # PC
     rsync -av robot@$ROBOT_IP:erdem_jackal_data/robot_sha256_<date>.txt ~/erdem_jackal_data/                                                      # PC
 
-## PC results before this session (6 Nov, sim only)
+## PC results before this session (7 Nov, sim only; the 6 Nov results follow)
+
+- `colcon test`, control package: 193 tests, all pass (twice in a row); tools 40. New: the ADRC port against the MATLAB block (1e-9, with and
+  without feed-forward), the ADRC law properties, hardening for PID, SMC and ADRC, the ADRC setpoint step leaving its
+  observer alone (node test), the config equality for `adrc.*`.
+- Gazebo protocol at 1.0 km/h, PID / SMC / ADRC with the 7 Nov gains (before the ADRC jump change, which does not act
+  without an estimate jump), 3 repeats each, interleaved: all nine complete,
+  supervisor `normal` throughout. Gazebo matches the Gazebo-matched Simulink within 1-3 mm at the belt start and STOP for
+  all three (`analysis/comparison_gz/results/gz_vs_simulink.md`).
+- Sim validation of the robot launch files (`analysis/comparison_gz/results/p0_validation.md`, 7 Nov section):
+  - SMC with the 7 Nov gains: dropout, limit, jump, blip **ALL PASS**;
+  - ADRC: dropout and limit **ALL PASS**; in jump and blip every hardening check passes, but the "robot near the setpoint"
+    check fails (131 / 137 mm, limit 100 mm) at the belt start and the final belt stop: the same slow belt rejection as in
+    the open decision at the top, not the jump / hold handling.
+  - ADRC jump handling: on a detected estimate jump the observer is re-initialised at the new measurement (true-pose
+    excursion during a +30 mm jump: 20 mm, was 35 mm before the change).
+
+## PC results, 6 Nov (sim only)
 
 - `colcon test`: all pass. Control 166 tests, run three times in a row; estimator 77; tools 40; sim 3. They include:
   - the SMC port against the MATLAB block (1e-9);
