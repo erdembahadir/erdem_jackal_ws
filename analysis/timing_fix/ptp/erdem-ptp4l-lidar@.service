@@ -1,0 +1,17 @@
+# PTP master toward the Hesai XT32 on interface %I (analysis/timing_fix/PTP_PLAN.md).  Installed as
+# /etc/systemd/system/erdem-ptp4l-lidar@.service; enable with: sudo systemctl enable --now erdem-ptp4l-lidar@<iface>
+# Software time stamps, master only: it reads the system clock and never sets it.
+[Unit]
+Description=PTP master for the Hesai XT32 on %I (Erdem timing fix, lab approval 10 Nov 2026)
+Documentation=man:ptp4l
+After=sys-subsystem-net-devices-%i.device network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/sbin/ptp4l -f /etc/linuxptp/erdem-lidar-ptp4l.conf -i %I
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

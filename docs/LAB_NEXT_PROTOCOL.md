@@ -5,7 +5,204 @@ Turkish copy: `docs/LAB_GUNU_NEXT_PROTOCOL.txt`, with the same steps and command
 References:
 - protocol: treadmill_matlab `docs/comparison_protocol.md`;
 - design: treadmill_matlab `design/pid_tuning_amax/pid_tuning_amax.md` (branch `pid-tuner-20261109`);
-- Gazebo checks: `analysis/comparison_gz/results/phase4_tuned_gz.md`.
+- Gazebo checks: `analysis/comparison_gz/results/phase4_tuned_gz.md`;
+- timing fix: `analysis/timing_fix/PTP_PLAN.md` (procedure and rollbacks), `analysis/timing_fix/README.md` (findings).
+
+## 0. Timing fix (FIRST, right after a)-c); approved by the lab on 10 Nov 2026)
+
+**What and why.**
+- On 28 Oct the lidar poses and the wheel / IMU data were 0.19 s apart on the EKF's time line. That caused the 1.67 Hz limit
+  cycle, which is held off today by the EKF parameter `lidar_time_offset` 0.19.
+- The lab approved fixing it at the source on **10 Nov 2026**. The approval covers:
+  - the lidar's time-source setting (PTP);
+  - linuxptp on the robot;
+  - the Hesai driver timestamp parameter `use_timestamp_type` (1 receive time → 0 lidar time).
+- Full procedure, background and rollbacks: `analysis/timing_fix/PTP_PLAN.md` and `README.md`.
+
+**Read this first: the fix may not be needed.**
+- On the robot's own recordings the cloud stamps are already the robot PC's receive time, within ~3 ms of the firing.
+  PTP can move them by milliseconds, not by 0.14 s.
+- On 28 Oct the delay implied by the phase depended on frequency, which suggests part of the 0.19 s is belt dynamics.
+- **The floor test T2 decides (gate T3):** apply T4-T6 only if the gate says the lidar chain is wrong. Otherwise go straight to
+  T7.
+
+**Approval scope.**
+- The approval says "in the Clearpath config", but Clearpath 2.9 does not launch the Hesai driver.
+- On this robot the parameter is expected in the driver's YAML under `~/colcon_ws` (the owner's workspace).
+- **If T1 shows the file is under `~/colcon_ws`, confirm with the lab that this file is covered before T5.** Without that
+  confirmation: skip T4-T6 and keep the EKF offset.
+
+**Other users.** After the change the robot must work the same for everyone:
+- the system clock is never set by our units (ptp4l master-only, software time stamps);
+- the cloud topic / rate / frame / IP are unchanged;
+- the cloud stays on the robot time line (T6 checks it, including after a power cycle).
+
+Every step below has a rollback. Any failed check: roll back that step and the ones after it.
+
+**Every robot change is one entry in `~/CHANGES_BY_ERDEM.md` (template, one per step done):**
+
+    <date -u>: TIMING FIX step <T1|T4.1|T4.2|T4.3|T4.4|T5|T6|T7> - approved by the lab on 10 Nov 2026 (lidar time source, linuxptp,
+    Hesai driver timestamp parameter).
+      What:     <exact change>
+      Why:      lidar / wheel time offset 0.19 s (28 Oct); floor test before: G = <value> s; <gate decision>
+      Backup:   <file.bak-erdem-<date> / photo of the lidar page / none>
+      Rollback: <exact command(s), from this section>
+      Check:    <result>; other users: system clock untouched, cloud topic / rate / frame unchanged, cloud age <value> ms
+
+**Time:**
+
+| Steps | Minutes |
+|---|---:|
+| T1 + T2 + T3 | ~22 |
+| T4-T6, only if the gate asks for them | ~33 |
+| **Total** | **under 1 h** |
+
+T7 runs on the first belt run.
+
+**T1. Read-only checks (robot, ~10 min; no change).**
+
+    bash ~/erdem_jackal_ws/analysis/timing_fix/readonly_checks.sh        # report: ~/erdem_jackal_data/timing_fix/readonly_<time>.txt
+
+Note from the report:
+- **R2:** the driver's unit, and the file F with `use_timestamp_type` (expected value `1`).
+- **R3:**
+  - the interface `<if>` toward the lidar; whether it is a bridge;
+  - `ethtool -T` (software time stamping is enough);
+  - the lidar IP.
+- **R1:** the architecture (the prepared .deb is amd64) and `df -h ~` (two floor bags with clouds, ~1.3 GB each).
+- **R4 ages:**
+
+  | Topic | Expected age |
+  |---|---|
+  | cloud | 100-106 ms |
+  | joint_states | < 1 ms |
+  | imu_0 | 15 / 30 ms |
+
+  These say that the MCU streams are stamped on the robot PC, not with device time.
+
+Then, by hand on the lab PC, open the lidar web page `http://<lidar ip>`:
+- photograph the settings and status pages (the photo is the rollback record);
+- note the time source and the PTP status;
+- **change nothing.**
+
+**T2. Floor test "before" (robot on the lab floor, NOT on the belt, ~10 min; Erdem starts the motion).**
+- **Floor:** 1.5 m clear in front and behind, e-stop released, nobody near, KEY at the robot e-stop.
+- **Motion:** the same steps as d), plus the raw cloud in the bag.
+
+Commands:
+
+    ros2 run erdem_treadmill_tools sysid --ros-args -p profile:=linear_steps -p step_speeds:="[0.05, 0.08, 0.10, 0.20]" \
+        -p extra_topics:="['sensors/lidar3d_0/points']" -p dry_run:=true        # read the profile; then the same without dry_run
+    python3 ~/erdem_jackal_ws/analysis/timing_fix/timing_offset_test.py <the bag the tool printed> --label before
+
+- **Q must PASS.** If it prints INCONCLUSIVE, repeat the steps once.
+- **Note:** G, the S line, and `EKF lidar_time_offset from this run`.
+- This bag also serves d): run `floor_step_check.py` on it instead of a second step run.
+
+**T3. Gate (from `~/erdem_jackal_data/timing_fix/timing_before.txt`).**
+- **GATE PASS (|G| <= 0.03 s):** the lidar and the wheels agree on the floor. The lidar stamps are right.
+  - **Do not do T4-T6. Go to T7.**
+  - Log: "T3: gate pass, no source change".
+- **G < -0.03 s and `cmd->lidar_point` < -0.010 s:** the lidar time line is ahead of the command (impossible physically).
+  The lidar chain is wrong. Do T4-T6.
+- **G < -0.03 s, C PASS:**
+  - with S PASS and F = `1` (receive time), the wheel / MCU line is late. That is not fixable at the source. Go to T7.
+  - T4-T6 would only remove ~3 ms of jitter: optional, ask Erdem.
+- **G > +0.03 s:** the lidar is late. Look at the cloud age in T1 first. No PTP; tell Erdem.
+
+**T4. PTP master (robot, sudo; ~15 min).** Each sub-step has its own rollback.
+
+**T4.1 Install linuxptp from the offline .deb.** First copy it from the lab PC (PC terminal):
+
+    ssh robot@$ROBOT_IP mkdir -p erdem_jackal_data/timing_fix
+    scp ~/erdem_jackal_data/timing_fix/debs/linuxptp_4.0-1ubuntu1.1_amd64.deb robot@$ROBOT_IP:erdem_jackal_data/timing_fix/
+
+Robot:
+
+    sha256sum ~/erdem_jackal_data/timing_fix/linuxptp_4.0-1ubuntu1.1_amd64.deb
+        # must be 4fdcbb6a67a2260ea6312c6e25bf03edbd206146d65242c50f3f8bc62378cc20
+    sudo apt install ~/erdem_jackal_data/timing_fix/linuxptp_4.0-1ubuntu1.1_amd64.deb
+    systemctl list-unit-files 'ptp4l*' 'phc2sys*' 'timemaster*'               # all disabled: installing starts nothing
+
+- **Never enable the packaged `phc2sys@.service`.** It would steer the system clock from the network card.
+- Rollback: `sudo apt purge linuxptp`.
+
+**T4.2 Our config and unit:**
+
+    sudo cp ~/erdem_jackal_ws/analysis/timing_fix/ptp/erdem-lidar-ptp4l.conf /etc/linuxptp/
+    sudo cp ~/erdem_jackal_ws/analysis/timing_fix/ptp/erdem-ptp4l-lidar@.service /etc/systemd/system/ && sudo systemctl daemon-reload
+
+Rollback:
+
+    sudo rm /etc/linuxptp/erdem-lidar-ptp4l.conf /etc/systemd/system/erdem-ptp4l-lidar@.service && sudo systemctl daemon-reload
+
+**T4.3 Start (not enable yet).** `<if>` comes from T1 R3; a bridge name is fine.
+
+    sudo systemctl start erdem-ptp4l-lidar@<if>
+    journalctl -u erdem-ptp4l-lidar@<if> -n 30 --no-pager      # "assuming the grand master role", port 1 ... MASTER
+    sudo pmc -u -b 0 'GET PORT_DATA_SET'                       # portState MASTER
+
+Rollback: `sudo systemctl stop erdem-ptp4l-lidar@<if>`.
+
+**T4.4 Lidar web page: time source → PTP.**
+- Settings: IEEE 1588v2, domain 0, UDP/IPv4, E2E (set the ones the page has).
+- Save, then wait until the status shows locked (usually < 1 min).
+
+Rollback: set the time source back to what the T1 photo shows, then save.
+
+**T5. Driver time source (only after T4.4 shows locked; ~5 min).** F and `<driver unit>` come from T1 R2:
+
+    cp F F.bak-erdem-$(date +%Y%m%d)
+    sed -i -E 's/^(\s*use_timestamp_type:\s*)1\b/\10/' F
+    diff F.bak-erdem-$(date +%Y%m%d) F                        # exactly one line: use_timestamp_type 1 -> 0
+    sudo systemctl restart <driver unit>
+
+- If the unit is `clearpath-sensors`, the ZED restarts too. If the camera does not come back, restart `clearpath-sensors` once more.
+- Rollback: `cp F.bak-erdem-<date> F && sudo systemctl restart <driver unit>`.
+
+**T6. Verify (~13 min).**
+
+**T6.1** Run `python3 ~/erdem_jackal_ws/analysis/timing_fix/age_probe.py`:
+- Pass: cloud age 95-130 ms, cloud stamp-interval std <= 0.5 ms.
+- About ±37 s: a UTC/TAI mismatch → roll back T5, see PTP_PLAN.md V1.
+- Anything else: roll back T5 and T4.4.
+
+**T6.2** Floor test "after" (the same steps as T2):
+
+    python3 ~/erdem_jackal_ws/analysis/timing_fix/timing_offset_test.py <bag> --label after \
+        --compare ~/erdem_jackal_data/timing_fix/timing_before.json
+
+Pass: Q, C, S and A all PASS.
+
+**T6.3** Power cycle (lidar included).
+1. 2 min after boot, run `age_probe.py` again: the cloud age must be 95-130 ms.
+2. Check `ros2 topic hz /j100_0948/sensors/lidar3d_0/points`: 10 Hz.
+3. Fail: roll back T5 and T4.3.
+
+**T6.4** Only now enable at boot:
+1. `sudo systemctl enable erdem-ptp4l-lidar@<if>`.
+2. Repeat T6.3 once.
+
+Rollback: `sudo systemctl disable --now erdem-ptp4l-lidar@<if>`.
+
+**T7. EKF `lidar_time_offset` (our workspace).**
+1. **New value:** `EKF lidar_time_offset from this run` from `timing_after.txt`, or from `timing_before.txt` if the gate
+   stopped at T3. With correct stamps it is about +0.05 s (the header stamp is the scan start), not 0.
+2. **Set it:** in `~/erdem_jackal_ws/src/treadmill/erdem_treadmill_estimator/config/estimator_robot.yaml`, line
+   `lidar_time_offset: 0.19`. Then rebuild the estimator (`colcon build --packages-select erdem_treadmill_estimator`) and log it.
+3. **Belt check (the first tuned-PID run in g):** quick-look `WATCH timing`, the lidar x line at 1.2-2.2 Hz.
+   - It must be **<= 5 mm**. Calibration: the 28 Oct cycle gave 9.4 mm; G2c 0.9 mm; 2 Nov 0.7 mm.
+   - Also check the belt-speed estimate std <= 15 mm/s.
+   - Cross-check: `python3 ~/erdem_jackal_ws/analysis/timing_fix/timing_offset_test.py <run bag> --lidar pose --windows <steady A:B>`
+     prints the belt value directly.
+4. **If the line is > 5 mm, or the belt value differs from the floor value by > 0.05 s:**
+   1. `ros2 param set /treadmill_ekf lidar_time_offset 0.19` at once, and 0.19 back in the YAML;
+   2. log it;
+   3. repeat the run.
+
+Then continue with d) (on the T2 bag), e), f), ...
+
+---
 
 **What is new since the last lab day:**
 - **Gains:** all three controllers are optimised, not pole-placed. Each has the smallest worst-case belt-start peak at the
@@ -18,6 +215,9 @@ References:
   - a **lateral barrier** that keeps the rotated footprint >= 5 mm from the side edges (it changes only w and never the
     forward command);
   - a 20 ms cap on its acceleration-limit interval.
+- **Timing fix (section 0, approved by the lab on 10 Nov 2026):** read-only checks, a floor timing test, and only if its
+  gate asks for it, PTP on the lidar and the driver timestamp parameter; then the EKF `lidar_time_offset` from the new
+  measurement, confirmed on the first belt run.
 - **Profiles:** gains and limits are switched with one launch argument, `profile:=tuned` (default) or `profile:=baseline`
   (the robot PID and limits until 9 Nov).
 
@@ -25,7 +225,8 @@ References:
 - a) **platform acceleration limit check, read-only (first step)**;
 - b) robot, battery;
 - c) sync and build;
-- d) **floor step test** (before any belt run);
+- 0) **timing fix** (section 0, right after c));
+- d) **floor step test** (before any belt run; on the timing-fix T2 bag);
 - e) OAK-D ground-truth camera;
 - f) engage smoke check;
 - g) protocol at **1.0 km/h**: tuned PID, SMC, ADRC, 3 repeats each, interleaved;
@@ -41,14 +242,15 @@ References:
 | a) platform check | 3 |
 | b) robot, battery | 5 |
 | c) sync and build | 15 |
-| d) floor step test | 12 |
+| 0) timing fix: T1-T3 (T4-T6 add ~33 if the gate asks for them) | 22 |
+| d) floor step test (on the T2 bag) | 3 |
 | e) OAK-D setup | 10 |
 | f) smoke check | 8 |
 | g) 9 runs × ~7 min | 63 |
 | end of day | 10 |
-| **Total without h)** | **about 2 h 05 min** |
+| **Total without h)** | **about 2 h 20 min** (2 h 55 min with T4-T6) |
 | h) 2 runs × ~7 min, plus ~5 min for the profile switch | 19 |
-| **Total with h)** | **about 2 h 25 min** |
+| **Total with h)** | **about 2 h 40 min** (3 h 10 min with T4-T6) |
 
 Each repeated run adds ~7 min. Start h) only if at least 25 min remain and the battery is still **>= 25.3 V**.
 
@@ -81,6 +283,10 @@ setpoint by itself. Nobody corrects the robot.
 - no apt / pip;
 - nothing under `/etc/clearpath`, `robot.yaml`, `~/colcon_ws`, `~/jackal_*`, `~/maps`, `~/bags`. Step a) only **reads** them.
 - every change is logged in `~/CHANGES_BY_ERDEM.md`;
+- **exception, timing fix only (section 0; approved by the lab on 10 Nov 2026):** linuxptp (offline .deb), our ptp4l config
+  and unit under `/etc/linuxptp` and `/etc/systemd/system`, the lidar's time-source setting, and the one value
+  `use_timestamp_type` in the Hesai driver YAML. If that YAML is under `~/colcon_ws`, the lab must confirm it is covered first.
+  Each with its rollback and a `~/CHANGES_BY_ERDEM.md` entry. Nothing else;
 - every robot motion is started by hand;
 - nobody on the belt, ever;
 - **belt data rule:** nothing on the robot's estimator / controller / supervisor reads `/treadmill/state`, the battery or the
@@ -179,10 +385,10 @@ PC terminals (zenoh client): as on 6 Nov. **Every PC test or sim script refuses 
 
 ## c) Sync and build (~15 min)
 
-Source = branch **`tuned-controllers-20261109`** (not master). PC:
+Source = branch **`timing-fix-20261110`** (master + the timing-fix tools; master = the tuned controllers since 10 Nov). PC:
 
-    cd ~/erdem_jackal_ws && git fetch && git switch tuned-controllers-20261109 && git pull --ff-only && git log --oneline -1
-        # expected: "Lateral barrier: footprint >= 5 mm from the side edges (Gazebo pass); lab sheets updated" (or later)
+    cd ~/erdem_jackal_ws && git fetch && git switch timing-fix-20261110 && git pull --ff-only && git log --oneline -1
+        # expected: "Timing fix prep: lidar stamp findings, PTP plan with rollbacks, floor offset test, message ages in quicklook; lab sheets updated" (or later)
     rsync -avn --exclude=build/ --exclude=install/ --exclude=log/ --exclude=src/third_party/ --exclude=.venv_ftms/ --exclude=.git/ \
           --exclude=__pycache__/ --exclude=analysis/baseline_v1/par_n3/ --exclude=analysis/baseline_v1/par_n4/ ./ robot@$ROBOT_IP:erdem_jackal_ws/
 
@@ -195,15 +401,17 @@ What changes on the robot compared with master:
   - profiles `config/profiles/{tuned,baseline}.yaml` and the launch argument `profile`;
   - supervisor: fault-phase limits, braking-distance barrier, rate-limit cap, `margins.ttc_time` (off);
   - tests;
-- **`erdem_treadmill_tools`:** `sysid` `step_speeds`, `belt_video` (offline), the sim-environment guard;
-- `quicklook.py`, docs, analysis.
+- **`erdem_treadmill_tools`:** `sysid` `step_speeds` and `extra_topics` (the raw cloud for the timing test), `belt_video`
+  (offline), the sim-environment guard;
+- `analysis/timing_fix` (read-only checks, age probe, floor timing test, PTP config and units: copied, not installed);
+- `quicklook.py` (now also message ages and `WATCH timing`), docs, analysis.
 
 Robot, window `build`:
 
     cd ~/erdem_jackal_ws
     nice -n 19 colcon build --packages-up-to erdem_treadmill_control erdem_treadmill_estimator erdem_treadmill_tools --parallel-workers 2
     source install/setup.bash
-    echo "$(date): synced tuned-controllers-20261109 + built control/estimator/tools" >> ~/CHANGES_BY_ERDEM.md
+    echo "$(date): synced timing-fix-20261110 + built control/estimator/tools" >> ~/CHANGES_BY_ERDEM.md
     ls ~/erdem_jackal_ws/install/erdem_treadmill_control/share/erdem_treadmill_control/config/profiles/   # baseline.yaml tuned.yaml
 
 Pass: build without errors, both profiles listed. Otherwise: stop, decide on the PC. Nothing moves before this passes.
@@ -217,13 +425,14 @@ The test drives 0 → ±v → 0 in 2 s holds; net travel about 0, largest excurs
 - **Not through the supervisor:** the tool publishes to the robot's twist_mux input directly, so this tests the platform
   and the drive, not our 1.9 limit.
 
-Robot, window `rec` (the tool records its own bag and checks the battery):
+**The timing-fix T2 bag (section 0) already is this step run** (same profile, plus the cloud). Run the check on it and skip
+the new run. If T2 was not done, robot window `rec` (the tool records its own bag and checks the battery):
 
     ros2 run erdem_treadmill_tools sysid --ros-args -p profile:=linear_steps -p step_speeds:="[0.05, 0.08, 0.10, 0.20]"
 
 Then:
 
-    python3 ~/erdem_jackal_ws/analysis/actuator_battery/floor_step_check.py <the bag the tool printed>
+    python3 ~/erdem_jackal_ws/analysis/actuator_battery/floor_step_check.py <the T2 bag, or the bag the tool printed>
 
 - **PASS needs both:**
   1. the FOPDT fit: fit >= 85 %, gain K 0.95-1.05, lag + dead time <= 0.25 s (the barrier's assumption);

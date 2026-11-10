@@ -1,0 +1,17 @@
+# OPTIONAL, only for the hardware time stamping variant (PTP_PLAN.md step P3b; time_stamping hardware in the ptp4l config).
+# Keeps the NIC's PTP hardware clock (PHC) of %I following the system clock: direction CLOCK_REALTIME -> PHC (-s system, -c NIC).
+# Do NOT use the packaged phc2sys@.service: it runs "phc2sys -w -s %I", the opposite direction (it would steer the robot's system
+# clock from the NIC).
+[Unit]
+Description=PHC of %I follows the system clock (Erdem timing fix, hardware variant)
+Requires=erdem-ptp4l-lidar@%i.service
+After=erdem-ptp4l-lidar@%i.service
+
+[Service]
+Type=simple
+ExecStart=/usr/sbin/phc2sys -s CLOCK_REALTIME -c %I -w -m
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

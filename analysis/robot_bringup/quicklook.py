@@ -13,7 +13,13 @@ Also (9 Nov): the battery voltage at the start and end of the run (/<ns>/platfor
 only); the profile of the run from its label ('base' in the label = profile baseline, else tuned) and its normal limits checked on
 the commands (|v_cmd|, |dv/dt|; bags before 10 Nov = baseline, --profile overrides); WATCH items: steady v_cmd std, wheel vs lidar
 speed (slip: wheel speed - (lidar dx/dt + belt speed): OAK-D tag speed with --belt-speed, else FTMS as a ROUGH indicator), x error against the IMU forward acceleration (levelling); a final SUMMARY line per run.
-The clouds are not read.  Times are seconds from the bag start.
+Also (10 Nov, timing fix): message age per topic = bag receive time - header stamp (the recorder runs on the robot, so both are
+the robot clock), median / p95 / min / max, checked against EXPECTED_AGE (medians of the 26 Oct - 2 Nov robot bags); a stamp
+ahead of its receive time, or the lidar cloud outside 95-130 ms, is a clock problem (e.g. PTP / UTC-TAI 37 s).  The headers are
+read from the raw bytes (no deserialization), the cloud included (only its header; --no-cloud-age skips the cloud).  WATCH
+timing: the largest x line of the lidar pose at 1.2-2.2 Hz in the steady window (the 1.67 Hz cycle of 28 Oct came from the
+lidar / wheel time alignment; after any change of the EKF lidar_time_offset it must stay small).
+The clouds are not deserialized.  Times are seconds from the bag start.
 """
 import argparse
 import collections
@@ -42,6 +48,42 @@ ADRC_MAX_BELT = 0.35    # [m/s] above this the belt was not at 1.0 km/h (0.278 m
 PROFILE_LIMITS = {'tuned': (1.0, 1.9), 'baseline': (0.7, 0.5)}
 BATTERY_MIN_V = 25.3    # [V] lab rule (~50 %, bags 26 Oct - 2 Nov: 58-65 % = 25.9-26.5 V, 20 % = 22.7 V); read standing still
 WHEEL_R = 0.098         # [m] platform wheel radius (diff_4wd.yaml)
+
+
+# message age = receive - stamp [s]: (median low, median high, max) per topic suffix; robot bags 26 Oct - 2 Nov:
+# cloud 0.102-0.105 (header = first packet of the 100 ms frame, receive-time mode), joint_states 0.0001, imu_0 0.015 (p95 0.030;
+# stamped before a batched publish), bms 0.0005, cmd 0.0002, lidar_pose 0.156 (p95 0.187), estimate 0.0001
+EXPECTED_AGE = {'sensors/lidar3d_0/points': (0.095, 0.130, 0.25), 'platform/joint_states': (0.0, 0.005, 0.05),
+                'sensors/imu_0/data': (0.005, 0.035, 0.08), 'platform/bms/state': (0.0, 0.005, 0.05),
+                'platform/cmd_vel': (0.0, 0.005, 0.05), '/treadmill/lidar_pose': (0.08, 0.25, 0.6),
+                '/treadmill/estimate': (0.0, 0.005, 0.05)}
+# stamped on the lab PC (FTMS bridge), not on the robot: its age is the PC - robot clock offset plus transport (information only)
+AGE_OTHER_CLOCK = {'/treadmill/state'}
+TIMING_LINE_MM = 5.0    # [mm] WATCH timing: x line 1.2-2.2 Hz; calibration: G2 28 Oct 100-124 s (1.67 Hz cycle) 9.4 mm,
+                        # G2c 28 Oct 0.9 mm, G2c rep2 2 Nov 0.7 mm
+
+
+def message_ages(path, with_cloud=True):
+    """{topic: array of receive - stamp [s]} for every topic whose message starts with std_msgs/Header, from the raw CDR bytes
+    (header.stamp = int32 sec, uint32 nanosec after the 4-byte encapsulation): no deserialization, so the cloud costs only I/O."""
+    import struct
+    r = rosbag2_py.SequentialReader()
+    r.open(rosbag2_py.StorageOptions(uri=path, storage_id='mcap'), rosbag2_py.ConverterOptions('', ''))
+    want = []
+    for tm in r.get_all_topics_and_types():
+        try:
+            fields = list(get_message(tm.type).get_fields_and_field_types())
+        except Exception:
+            continue
+        if fields and fields[0] == 'header' and (with_cloud or not tm.name.endswith('lidar3d_0/points')):
+            want.append(tm.name)
+    r.set_filter(rosbag2_py.StorageFilter(topics=want))
+    out = collections.defaultdict(list)
+    while r.has_next():
+        topic, data, t = r.read_next()
+        sec, nsec = struct.unpack_from('<iI', data, 4)
+        out[topic].append(t * 1e-9 - (sec + nsec * 1e-9))
+    return {k: np.array(v) for k, v in out.items()}
 
 
 PROFILES_SINCE = '20261110'     # first lab day with the parameter profiles; earlier bags ran the robot PID with the old limits
@@ -110,6 +152,7 @@ def main():
                     help='override the profile read from the label / bag date')
     ap.add_argument('--belt-speed', default=None, help='belt speed ground truth for the slip check: tag_speed.csv of '
                     'belt_video (OAK-D, column t_bag_s aligned to the bag); replaces the FTMS rough indicator')
+    ap.add_argument('--no-cloud-age', action='store_true', help='message ages without the raw cloud (saves reading it)')
     a = ap.parse_args()
     path = a.bag if os.path.isdir(a.bag) else os.path.expanduser(os.path.join('~/erdem_jackal_data/bags', a.bag))
     path = path.rstrip('/')
@@ -316,15 +359,52 @@ def main():
             s, e = tl[g[0]], tl[g[-1]]; kk = (tl >= s) & (tl <= e)
             print(f'   {s:.1f}-{e:.1f} s ({e - s:.1f} s): y {pk(ly[kk]):+.1f} mm, yaw {pk(lyaw[kk]):+.2f} deg')
         if kl.sum() > 100:
+            lx = 1e3 * (np.array([m.x for _, m in lp]) - a.sp)
             print(f' spectral line, steady (amplitude in mm / deg): y {line(tl[kl], ly[kl])}, yaw {line(tl[kl], lyaw[kl])}, '
-                  f'x {line(tl[kl], 1e3 * (np.array([m.x for _, m in lp])[kl] - a.sp))}')
+                  f'x {line(tl[kl], lx[kl])}')
+            f_, amp_ = periodogram(tl[kl], lx[kl])
+            kk_ = (f_ >= 1.2) & (f_ <= 2.2)
+            if kk_.any():
+                i_ = int(np.argmax(amp_[kk_]))
+                summ['tline'] = float(amp_[kk_][i_])
+                print(f' WATCH timing: lidar x line 1.2-2.2 Hz, steady: {f_[kk_][i_]:.2f} Hz {amp_[kk_][i_]:.1f} mm'
+                      + (f'  ABOVE {TIMING_LINE_MM:.0f} mm: limit cycle (lidar / wheel time alignment, EKF lidar_time_offset)'
+                         if amp_[kk_][i_] > TIMING_LINE_MM else ''))
+    # message ages (stamp vs receive)
+    ages = message_ages(path, with_cloud=not a.no_cloud_age)
+    if ages:
+        print(' message age (receive - stamp, robot clock) [ms]: median / p95 / min / max')
+        bad_age = []
+        for tp in sorted(ages):
+            g = ages[tp]
+            if len(g) < 3:
+                continue
+            key = tp.replace(NS + '/', '')
+            exp = EXPECTED_AGE.get(key)
+            med = float(np.median(g))
+            flag = ''
+            if key in AGE_OTHER_CLOCK:
+                print(f'   {key:34s} {1e3 * med:8.1f} {1e3 * np.percentile(g, 95):8.1f} {1e3 * g.min():8.1f} {1e3 * g.max():8.1f}'
+                      '  (stamped on the lab PC: PC - robot clock offset + transport, information)')
+                continue
+            if g.min() < -0.005:
+                flag = '  STAMP AHEAD OF RECEIVE (clock offset)'
+            elif exp and not (exp[0] <= med <= exp[1] and g.max() <= exp[2]):
+                flag = f'  OUTSIDE {1e3 * exp[0]:.0f}-{1e3 * exp[1]:.0f} ms (max {1e3 * exp[2]:.0f})'
+            if flag:
+                bad_age.append(key)
+            print(f'   {key:34s} {1e3 * med:8.1f} {1e3 * np.percentile(g, 95):8.1f} {1e3 * g.min():8.1f} {1e3 * g.max():8.1f}{flag}')
+        summ['age'] = 'ok' if not bad_age else 'CHECK ' + ','.join(bad_age)
+        if bad_age:
+            print(f' WATCH timing: message age outside the expected range: {", ".join(bad_age)}')
     # one-line run summary (copy into the run table)
     pb = locals().get('peak_bs', float('nan'))
     abort = locals().get('bad', None)
     print(f'SUMMARY {os.path.basename(path)} | ctrl {ctrl} | profile {profile} | battery {v_bat[0]:.2f} -> {v_bat[1]:.2f} V | '
           f'belt-start x peak {pb:+.1f} mm | steady v_cmd std {summ["std"]:.1f} mm/s | slip residual std {summ["slip"]:.0f} mm/s'
           f'{" (rough, FTMS)" if not a.belt_speed else ""} | '
-          f'levelling {summ["lev"]:+.1f} mm/(m/s^2) | abort {"ok" if not abort else "EXCEEDED"}')
+          f'levelling {summ["lev"]:+.1f} mm/(m/s^2) | x line 1.2-2.2 Hz {summ.get("tline", float("nan")):.1f} mm | '
+          f'ages {summ.get("age", "n/a")} | abort {"ok" if not abort else "EXCEEDED"}')
 
 
 if __name__ == '__main__':

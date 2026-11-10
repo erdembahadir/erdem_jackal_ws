@@ -6,6 +6,8 @@ teleop (joystick, keyboard, RViz marker) overrides it; records a bag of commands
   ros2 run erdem_treadmill_tools sysid --ros-args -p profile:=linear_steps            # robot: namespace j100_0948
   ros2 run erdem_treadmill_tools sysid --ros-args -p profile:=linear_steps -p dry_run:=true
   ros2 run erdem_treadmill_tools sysid --ros-args -p record_only:=5.0      # recorder test: 5 s bag, NO velocity publisher
+  ros2 run erdem_treadmill_tools sysid --ros-args -p profile:=linear_steps -p step_speeds:="[0.05, 0.08, 0.10, 0.20]" \
+      -p extra_topics:="['sensors/lidar3d_0/points']"                   # floor timing test (analysis/timing_fix)
   ros2 run erdem_treadmill_tools sysid --ros-args -p namespace:=j100_0000 -p profile:=yaw_osc -p battery_override:=true   # sim
 
 Safety: hard caps |v| <= 0.5 m/s, |w| <= 0.8 rad/s (parameters max_v / max_w may only lower them; a profile that
@@ -68,6 +70,9 @@ class Sysid(Node):
         # [0.05, 0.08, 0.10, 0.20]: peak wheel acceleration ~0.7-2 m/s^2 (steps of 0.1 already reach the platform's 2.0)
         self.step_speeds = [float(x) for x in self.declare_parameter('step_speeds', [0.1, 0.2, 0.3, 0.5]).value]
         self.step_hold = float(self.declare_parameter('step_hold', 2.0).value)
+        # extra topics to record (relative to the namespace), e.g. the timing test on the floor (analysis/timing_fix):
+        # extra_topics:="['sensors/lidar3d_0/points']" (raw XT32 cloud, ~30 MB/s)
+        self.extra_topics = [str(x).strip('/') for x in self.declare_parameter('extra_topics', ['']).value if str(x).strip('/')]
         self.battery = None
         self.pub = None if self.record_only > 0 else self.create_publisher(TwistStamped, f'/{self.ns}/cmd_vel', 10)
         latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL, reliability=ReliabilityPolicy.RELIABLE)
@@ -100,7 +105,7 @@ def record_only(node, log):
     stamp = datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
     path = os.path.join(node.out_dir, f'sysid_recordonly_{stamp}')
     os.makedirs(node.out_dir, exist_ok=True)
-    bag = BagRecorder(path, [f'/{node.ns}/{x}' for x in REC_TOPICS], log)
+    bag = BagRecorder(path, [f'/{node.ns}/{x}' for x in REC_TOPICS + node.extra_topics], log)
     try:
         if not bag.start():
             log('recorder did not start')
@@ -172,7 +177,7 @@ def main():
             stamp = datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
             path = os.path.join(node.out_dir, f'sysid_{node.profile}_{stamp}')
             os.makedirs(node.out_dir, exist_ok=True)
-            bag = BagRecorder(path, [f'/{node.ns}/{x}' for x in REC_TOPICS], log)
+            bag = BagRecorder(path, [f'/{node.ns}/{x}' for x in REC_TOPICS + node.extra_topics], log)
             if not bag.start():
                 bag = None
                 log('REFUSED: the recorder did not start (nothing was sent)')
