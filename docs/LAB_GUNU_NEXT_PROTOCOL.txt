@@ -547,13 +547,16 @@ k) SABİT DAHA HIZLI KOŞULAR: 1.5 km/h, SONRA 2.0 km/h (Erdem'in kararı, 11 Ka
   (i)'deki gibi hızlı bakış, iptal yok, supervisor events 0). Her biri bir koşu. Etiketler fast15_<ctrl>_r1, fast20_<ctrl>_r1.
   Koşular g)'deki gibi, --belt-kmh 1.5 (veya 2.0) ile; ANAHTAR yalnızca hız artırır, pencerenin söylediği hıza; OAK-D kilitli
   --exposure / --iso ile. İptal kuralları değişmedi: x 10 cm (ADRC 15 cm), y 2 cm, ÖNCE ANAHTAR.
-  >>> BEKLEMEDE, BU KOŞULARDAN ÖNCE ERDEM'İN KARARI GEREKİR:
-  >>>   - 2.0 km/h: protocol_steps bugün yalnızca 1.0 / 1.5 kabul ediyor (SPEEDS_KMH; araç değişikliği, yapılmadı). Arıza yürüyüşü
-  >>>     zarfı (docs/FAULT_BEHAVIOUR.md, yürüyüş 1.5 s) 0.5 m/s'ye kadar olan bantları kapsar; 0.556 m/s'de kestirim arızasında
-  >>>     alarmdan >= 2.0 s sonra çekilen anahtar robotu arka ucun 2.4 cm ötesine, 0.5 s'de hızlı anahtar rampasıyla (0.8 m/s^2)
-  >>>     kaputa 8 cm götürür; yalnızca alarmdan 1.0-1.5 s sonra çekmek güvenli.
-  >>>   - ADRC 1.5 / 2.0 km/h'de: 9 Kasım kuralı ADRC yalnızca 1.0 km/h. Simülasyon en kötü gecikme durumu: bant başlangıcı
-  >>>     -142 / -144 mm, konsol STOP +143 / +145 mm, 15 cm iptaline karşı (6-8 mm pay; nominal -114 / -116 mm).
+  >>> ERDEM'İN KARARI (11 Kasım):
+  >>>   - 2.0 km/h: KALIYOR. protocol_steps 11 Kasım'dan beri 2.0'ı kabul ediyor (önce robotta araçlar eşitlenip yeniden derlenir).
+  >>>     Arıza yürüyüşü zarfı (yürüyüş 1.5 s) 0.5 m/s'de biter: 0.556 m/s'de kestirim arızasında alarmdan >= 2.0 s sonra çekilen
+  >>>     anahtar robotu arka ucun 2.4 cm ötesine, 0.5 s'de hızlı anahtar rampasıyla kaputa 8 cm götürür (1.0-1.5 s güvenli).
+  >>>     KABUL EDİLDİ, şu koşulla: HER 2.0 km/h KOŞUSUNDA İP TAKILI KALIR ve İKİNCİ BİR KİŞİ robotu kaputta / arkada yakalamaya
+  >>>     hazır bekler.
+  >>>   - ADRC 1.5 / 2.0 km/h'de: KALIYOR (9 Kasım'daki "ADRC yalnızca 1.0 km/h" kuralının yerine geçer): bant başlangıcı tepesi
+  >>>     bant hızına pek bağlı değil ve ADRC bugün 1.0 km/h'de temiz koştu. Simülasyon en kötü gecikme durumu -142 / -144 mm
+  >>>     (nominal -114 / -116), 15 cm iptaline karşı. KOŞUL: fast15_adrc_r1'in hızlı bakış bant başlangıcı tepesi -130 mm'nin
+  >>>     ötesindeyse ADRC 2.0 km/h atlanır.
   Simülasyon (seed 1, nominal / sysid upper; treadmill_matlab design/fast), |v| dışında 1.5 ve 2.0 km/h'de aynı:
                                               ayarlı PID     SMC          ADRC
     Bant başlangıcı x tepesi [mm]             -38 / -50      -55 / -69    -114 / -143
@@ -565,7 +568,7 @@ l) ELLE RASTGELE HIZ DEĞİŞİMLERİ (Erdem'in kararı, 11 Kasım; profile tune
   Erdem bant hızını elle değiştirir, ARTIRARAK VE AZALTARAK, 0.5-2.0 km/h İÇİNDE, her seviyede EN AZ ~10 s, koşu başına
   yaklaşık 2-3 dk. Sıra ayarlı PID, SMC, ADRC; etiketler rand_<ctrl>_r1. KURAL İSTİSNASI, YALNIZCA l): "konsolda yalnızca hız
   artırma" kuralı kalkar (hız azaltmaya izin var). Koşu yine konsol STOP ile biter (asla hız azaltarak değil); diğer tüm
-  kurallar ve iptal kuralları değişmedi: x 10 cm (ADRC 15 cm), y 2 cm, ÖNCE ANAHTAR. k)'deki 2.0 km/h ve ADRC beklemeleri
+  kurallar ve iptal kuralları değişmedi: x 10 cm (ADRC 15 cm), y 2 cm, ÖNCE ANAHTAR. 2.0 km/h'de k)'deki ip ve ikinci kişi
   burada da geçerli.
     1. Robot rec (run_recorder, etiket rand_pid_r1), PC oakd (kilitli pozlama / ISO), PC marks:
        python3 ~/erdem_jackal_ws/analysis/disturbance/mark_events.py --run rand_pid_r1. protocol_steps yok (ayar noktası adımı yok).

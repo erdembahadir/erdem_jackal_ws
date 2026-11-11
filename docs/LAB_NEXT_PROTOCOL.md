@@ -667,13 +667,14 @@ the PID run is clean** (quick-look as in i), no abort, `supervisor events 0`). O
 `fast20_<ctrl>_r1`. Runs as in g), with `--belt-kmh 1.5` (or 2.0); KEY speeds up only, to the speed the window says; OAK-D
 with the locked `--exposure` / `--iso`. Abort rules unchanged: x 10 cm (**ADRC 15 cm**), y 2 cm, KEY first.
 
-> **HOLD, needs Erdem's decision before these runs:**
-> - **2.0 km/h:** `protocol_steps` accepts only 1.0 / 1.5 today (`SPEEDS_KMH`; a tool change, not done). The fault-walk
->   envelope (`docs/FAULT_BEHAVIOUR.md`, walk 1.5 s) covers belts up to 0.5 m/s; at 0.556 m/s an estimate fault with a key
->   pull >= 2.0 s after the alarm ends 2.4 cm past the rear end, and a pull at 0.5 s with a fast key ramp (0.8 m/s²) 8 cm into
->   the hood; safe only for a pull 1.0-1.5 s after the alarm.
-> - **ADRC at 1.5 / 2.0 km/h:** the 9 Nov rule is ADRC at 1.0 km/h only. Sim worst lag case: belt start −142 / −144 mm,
->   console STOP +143 / +145 mm against the 15 cm abort (6-8 mm margin; nominal −114 / −116 mm).
+> **Decided by Erdem (11 Nov):**
+> - **2.0 km/h: kept.** `protocol_steps` accepts 2.0 since 11 Nov (tools synced + rebuilt on the robot first). The fault-walk
+>   envelope (walk 1.5 s) ends at 0.5 m/s: at 0.556 m/s an estimate fault with a key pull >= 2.0 s after the alarm ends 2.4 cm
+>   past the rear end, a pull at 0.5 s with a fast key ramp 8 cm into the hood (safe for 1.0-1.5 s). **Accepted, with: the tether
+>   stays on for every 2.0 km/h run, and a second person stands ready to catch the robot at the hood / rear.**
+> - **ADRC at 1.5 / 2.0 km/h: kept** (supersedes the 9 Nov "ADRC 1.0 km/h only" rule): the belt-start peak barely depends on
+>   belt speed, and ADRC ran clean at 1.0 km/h today. Sim worst lag case −142 / −144 mm (nominal −114 / −116) against the 15 cm
+>   abort. **Condition: if the quick-look belt-start peak of `fast15_adrc_r1` is beyond −130 mm, skip ADRC at 2.0 km/h.**
 
 Sim (seed 1, nominal / sysid upper lag case; `treadmill_matlab design/fast`), the same at 1.5 and 2.0 km/h except |v|:
 
@@ -689,8 +690,8 @@ Sim (seed 1, nominal / sysid upper lag case; `treadmill_matlab design/fast`), th
 Erdem changes the belt speed by hand, **up and down, within 0.5-2.0 km/h**, holding each level **at least ~10 s**, about
 2-3 min per run. Order tuned PID, SMC, ADRC; labels `rand_<ctrl>_r1`. **Rule exception, section l) only:** the "console
 up-steps only" rule is lifted (speed decreases allowed). The run still ends with console **STOP** (never by speeding down),
-and every other rule and the abort rules are unchanged: x 10 cm (**ADRC 15 cm**), y 2 cm, KEY first. The 2.0 km/h and ADRC
-holds of k) apply here too.
+and every other rule and the abort rules are unchanged: x 10 cm (**ADRC 15 cm**), y 2 cm, KEY first. At 2.0 km/h the tether
+and the second person of k) apply here too.
 
 1. Robot `rec` (`run_recorder`, label `rand_pid_r1`), PC `oakd` (locked exposure / ISO), PC `marks`:
    `python3 ~/erdem_jackal_ws/analysis/disturbance/mark_events.py --run rand_pid_r1`. No `protocol_steps` (no setpoint steps).

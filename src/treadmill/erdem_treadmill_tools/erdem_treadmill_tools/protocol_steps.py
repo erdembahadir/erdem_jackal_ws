@@ -45,7 +45,7 @@ STEP_Y = 0.01                         # [m]
 STEP_OFFSETS = (30.0, 50.0, 70.0, 90.0)
 STOP_OFFSET = 110.0
 AFTER_STOP = 15.0
-SPEEDS_KMH = (1.0, 1.5)
+SPEEDS_KMH = (1.0, 1.5, 2.0)          # 2.0 added 11 Nov (lab sheets k) / l), Erdem's decision)
 ABORT_STATES = ('estop',)             # plus any 'fault_*'
 
 
@@ -235,7 +235,7 @@ class ProtocolSteps(Node):
         return code
 
 
-def main():
+def build_parser():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--controller', required=True, help='active controller plugin (label for the logs): pid | smc | adrc | ...')
     p.add_argument('--belt-kmh', type=float, required=True, choices=SPEEDS_KMH)
@@ -243,7 +243,11 @@ def main():
     p.add_argument('--sim-belt', action='store_true', help='Gazebo: start / stop the belt on /treadmill/cmd_speed')
     p.add_argument('--engage-hold', type=float, default=5.0, help='[s] Gazebo: belt start this long after engage')
     p.add_argument('--log-dir', default=os.path.expanduser('~/erdem_jackal_data/protocol'))
-    a = p.parse_args()
+    return p
+
+
+def main():
+    a = build_parser().parse_args()
     rclpy.init()
     n = ProtocolSteps(a)
     try:
