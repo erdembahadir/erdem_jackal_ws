@@ -11,7 +11,7 @@ Runs in the DepthAI venv (no system pip):  ~/venvs/depthai/bin/python docs/groun
 Writes to DIR/<run>_oakd/:
   video.mjpeg       MJPEG stream from the on-device encoder (quality --quality, default 95)
   frames.csv        seq, t_host_mono_s (DepthAI host-synced timestamp), t_wall_s (host wall clock = ROS / bag time base on
-                    this PC), t_device_s, exposure_us
+                    this PC), t_device_s, exposure_us, iso (sensor sensitivity of the frame)
   intrinsics.json   factory calibration of the camera at the recorded resolution (K, distortion, model), device id
   summary.json      requested / achieved fps, dropped frames (sequence gaps), duration
 Stop with Ctrl-C (per protocol run: start before the belt start, stop after the console STOP).
@@ -22,6 +22,10 @@ marker). Recording has priority: every Nth recorded MJPEG packet (about --show-f
 through a one-slot queue without waiting; if the display is behind, that display frame is skipped, never a recorded one.
 No extra USB traffic (the display decodes the packets already recorded). Closing the window does not stop the recording;
 Ctrl-C stops both. OpenCV comes from the system Python if the venv has none (same Python / numpy).
+
+--exposure US --iso N: manual exposure and gain, locked for the whole recording (default: auto). Auto gain reacts to people
+entering the view and can wash out the tag (proto_pid_10_r2, 11 Nov). The exposure must fit in one frame period
+(8333 us at 120 fps); ISO 100-1600.
 """
 import argparse
 import csv
@@ -37,12 +41,14 @@ import time
 import depthai as dai
 
 
-def build(fps, socket, quality):
+def build(fps, socket, quality, exposure=0, iso=100):
     p = dai.Pipeline()
     cam = p.create(dai.node.MonoCamera)
     cam.setBoardSocket(socket)
     cam.setResolution(dai.MonoCameraProperties.SensorResolution.THE_800_P)
     cam.setFps(fps)
+    if exposure > 0:
+        cam.initialControl.setManualExposure(int(exposure), int(iso))
     enc = p.create(dai.node.VideoEncoder)
     enc.setDefaultProfilePreset(fps, dai.VideoEncoderProperties.Profile.MJPEG)
     enc.setQuality(quality)
@@ -149,11 +155,14 @@ class Display:
         self.th.join(timeout=2.0)
 
 
-def record(out, fps, seconds, socket, quality, quiet=False, show=False, label='', show_fps=30.0, tag_size=0.100):
+def record(out, fps, seconds, socket, quality, quiet=False, show=False, label='', show_fps=30.0, tag_size=0.100,
+           exposure=0, iso=100):
+    if exposure > 0 and (exposure > 1e6 / fps or not 100 <= iso <= 1600):
+        raise ValueError(f'manual exposure {exposure} us must be <= {1e6 / fps:.0f} us at {fps:.0f} fps, ISO 100-1600 (got {iso})')
     os.makedirs(out, exist_ok=True)
     stop = {'now': False}
     signal.signal(signal.SIGINT, lambda *_: stop.__setitem__('now', True))
-    with dai.Device(build(fps, socket, quality), maxUsbSpeed=dai.UsbSpeed.SUPER) as dev:
+    with dai.Device(build(fps, socket, quality, exposure, iso), maxUsbSpeed=dai.UsbSpeed.SUPER) as dev:
         usb = str(dev.getUsbSpeed())
         cal = dev.readCalibration()
         K = cal.getCameraIntrinsics(socket, 1280, 800)
@@ -167,7 +176,7 @@ def record(out, fps, seconds, socket, quality, quiet=False, show=False, label=''
         f_video = open(os.path.join(out, 'video.mjpeg'), 'wb')
         f_csv = open(os.path.join(out, 'frames.csv'), 'w', newline='')
         w = csv.writer(f_csv)
-        w.writerow(['seq', 't_host_mono_s', 't_wall_s', 't_device_s', 'exposure_us'])
+        w.writerow(['seq', 't_host_mono_s', 't_wall_s', 't_device_s', 'exposure_us', 'iso'])
         n, seq0, last, drops, t_first, t_last = 0, None, None, 0, None, None
         stats = {'n': 0, 'drops': 0, 'fps': 0.0}
         disp, every, tdq = None, max(1, int(round(fps / show_fps))), []
@@ -190,7 +199,7 @@ def record(out, fps, seconds, socket, quality, quiet=False, show=False, label=''
                 seq0, t_first = seq, th
             t_last = th
             w.writerow([seq, f'{th:.6f}', f'{th + off0:.6f}', f'{td:.6f}', pkt.getExposureTime().total_seconds() * 1e6 if
-                        hasattr(pkt, 'getExposureTime') else ''])
+                        hasattr(pkt, 'getExposureTime') else '', pkt.getSensitivity() if hasattr(pkt, 'getSensitivity') else ''])
             n += 1
             if disp is not None:
                 tdq.append(td); tdq = tdq[-120:]
@@ -203,6 +212,7 @@ def record(out, fps, seconds, socket, quality, quiet=False, show=False, label=''
     S = {'requested_fps': fps, 'frames': n, 'duration_s': round(dur, 3), 'achieved_fps': round((n - 1) / dur, 2) if dur > 0 else 0,
          'dropped_frames': drops, 'usb': usb, 'wall_offset_s': off0, 'wall_offset_end_s': wall_offset(),
          'started': datetime.datetime.fromtimestamp(t_first + off0).isoformat() if t_first else None,
+         'exposure': f'manual {int(exposure)} us ISO {int(iso)}' if exposure > 0 else 'auto',
          'show': bool(show), 'display_every_n': every if show else None, 'display_frames_skipped': disp.skipped if disp else None}
     json.dump(S, open(os.path.join(out, 'summary.json'), 'w'), indent=1)
     if not quiet:
@@ -222,6 +232,8 @@ def main(argv=None):
     ap.add_argument('--show', action='store_true', help='live window while recording (display frames may be skipped, recorded ones never)')
     ap.add_argument('--show-fps', type=float, default=30.0, help='approximate on-screen rate with --show (every Nth frame)')
     ap.add_argument('--tag-size', type=float, default=0.100, help='tag edge [m] for the distance shown with --show')
+    ap.add_argument('--exposure', type=int, default=0, help='manual exposure [us], locked (<= frame period); 0 = auto')
+    ap.add_argument('--iso', type=int, default=100, help='manual ISO 100-1600 with --exposure')
     a = ap.parse_args(argv)
     if not dai.Device.getAllAvailableDevices():
         sys.exit('no OAK device found (USB3 cable / port, power; udev rule for vendor 03e7)')
@@ -235,8 +247,11 @@ def main(argv=None):
                 print(f'highest stable rate: {f:.0f} fps')
                 return 0
         return 1
-    record(os.path.join(a.out, f'{a.run}_oakd'), a.fps, a.seconds, sock, a.quality, show=a.show, label=a.run,
-           show_fps=a.show_fps, tag_size=a.tag_size)
+    try:
+        record(os.path.join(a.out, f'{a.run}_oakd'), a.fps, a.seconds, sock, a.quality, show=a.show, label=a.run,
+               show_fps=a.show_fps, tag_size=a.tag_size, exposure=a.exposure, iso=a.iso)
+    except ValueError as e:
+        sys.exit(str(e))
     return 0
 
 
