@@ -19,6 +19,8 @@ import sys
 
 import numpy as np
 
+_trapz = getattr(np, 'trapezoid', None) or np.trapz   # numpy 2 renamed trapz (removed later); 1.x has only trapz
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from battery_lag import fit  # noqa: E402
 
@@ -80,7 +82,7 @@ def main(arg):
             kb = (imu[:, 0] >= t1 - 0.5) & (imu[:, 0] < t1)
             ki = (imu[:, 0] >= t1) & (imu[:, 0] <= t1 + 0.4)
             bias = np.median(imu[kb, 1]) if kb.any() else 0.0
-            dvi = float(np.trapz(imu[ki, 1] - bias, imu[ki, 0])) if ki.sum() > 2 else float('nan')
+            dvi = float(_trapz(imu[ki, 1] - bias, imu[ki, 0])) if ki.sum() > 2 else float('nan')
         else:
             dvi = float('nan')
         ratio = dvi / dvw if abs(dvw) > 1e-3 else float('nan')
