@@ -542,6 +542,8 @@ j) BOZUCU ETKİ TESTİ: KARTON ŞERİTLER (protokol koşularından sonra; önce 
   görülen salınım, est INVALID, konsol alarmı, COMMAND BUT NO WHEEL MOTION. Ayrıca bir şerit KATLANIRSA, SIKIŞIRSA ya da
   İKİ TEKERİN ALTINDAN GEÇMEZSE iptal. İptalden sonra (PC a) bugün o kontrolcüyle başka şerit yok.
 
+RVIZ TÜM BANT KOŞULARINDA KAPALI (11 Kasım); docs/rviz/belt_runs.rviz yapılandırması sonraki testler içindir.
+
 k) SABİT DAHA HIZLI KOŞULAR: 1.5 km/h, SONRA 2.0 km/h (Erdem'in kararı, 11 Kasım; profile tuned, hiçbir parametre değişmedi)
   Sıra: 1.5 km/h: ayarlı PID, SMC, ADRC; sonra 2.0 km/h aynı sırayla. HER HIZDA ÖNCE PID; YALNIZCA PID KOŞUSU TEMİZSE DEVAM
   (i)'deki gibi hızlı bakış, iptal yok, supervisor events 0). Her biri bir koşu. Etiketler fast15_<ctrl>_r1, fast20_<ctrl>_r1.

@@ -660,6 +660,8 @@ e-stop released, FTMS terminal, battery >= 25.3 V noted):
 oscillation, `est INVALID`, the console alarm, `COMMAND BUT NO WHEEL MOTION`. Also abort if a strip **folds, jams or does
 not pass under both wheels**. After an abort (PC `a`), no further strips with that controller today.
 
+**RViz closed during all belt runs (11 Nov); config `docs/rviz/belt_runs.rviz` is for later tests.**
+
 ## k) Fixed faster runs: 1.5 km/h, then 2.0 km/h (decided by Erdem, 11 Nov; profile tuned, no parameter changed)
 
 Order: **1.5 km/h**: tuned PID, SMC, ADRC; then **2.0 km/h** in the same order. **PID first at each speed; continue only if
