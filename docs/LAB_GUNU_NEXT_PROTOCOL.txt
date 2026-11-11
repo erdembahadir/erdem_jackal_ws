@@ -542,6 +542,45 @@ j) BOZUCU ETKİ TESTİ: KARTON ŞERİTLER (protokol koşularından sonra; önce 
   görülen salınım, est INVALID, konsol alarmı, COMMAND BUT NO WHEEL MOTION. Ayrıca bir şerit KATLANIRSA, SIKIŞIRSA ya da
   İKİ TEKERİN ALTINDAN GEÇMEZSE iptal. İptalden sonra (PC a) bugün o kontrolcüyle başka şerit yok.
 
+k) SABİT DAHA HIZLI KOŞULAR: 1.5 km/h, SONRA 2.0 km/h (Erdem'in kararı, 11 Kasım; profile tuned, hiçbir parametre değişmedi)
+  Sıra: 1.5 km/h: ayarlı PID, SMC, ADRC; sonra 2.0 km/h aynı sırayla. HER HIZDA ÖNCE PID; YALNIZCA PID KOŞUSU TEMİZSE DEVAM
+  (i)'deki gibi hızlı bakış, iptal yok, supervisor events 0). Her biri bir koşu. Etiketler fast15_<ctrl>_r1, fast20_<ctrl>_r1.
+  Koşular g)'deki gibi, --belt-kmh 1.5 (veya 2.0) ile; ANAHTAR yalnızca hız artırır, pencerenin söylediği hıza; OAK-D kilitli
+  --exposure / --iso ile. İptal kuralları değişmedi: x 10 cm (ADRC 15 cm), y 2 cm, ÖNCE ANAHTAR.
+  >>> BEKLEMEDE, BU KOŞULARDAN ÖNCE ERDEM'İN KARARI GEREKİR:
+  >>>   - 2.0 km/h: protocol_steps bugün yalnızca 1.0 / 1.5 kabul ediyor (SPEEDS_KMH; araç değişikliği, yapılmadı). Arıza yürüyüşü
+  >>>     zarfı (docs/FAULT_BEHAVIOUR.md, yürüyüş 1.5 s) 0.5 m/s'ye kadar olan bantları kapsar; 0.556 m/s'de kestirim arızasında
+  >>>     alarmdan >= 2.0 s sonra çekilen anahtar robotu arka ucun 2.4 cm ötesine, 0.5 s'de hızlı anahtar rampasıyla (0.8 m/s^2)
+  >>>     kaputa 8 cm götürür; yalnızca alarmdan 1.0-1.5 s sonra çekmek güvenli.
+  >>>   - ADRC 1.5 / 2.0 km/h'de: 9 Kasım kuralı ADRC yalnızca 1.0 km/h. Simülasyon en kötü gecikme durumu: bant başlangıcı
+  >>>     -142 / -144 mm, konsol STOP +143 / +145 mm, 15 cm iptaline karşı (6-8 mm pay; nominal -114 / -116 mm).
+  Simülasyon (seed 1, nominal / sysid upper; treadmill_matlab design/fast), |v| dışında 1.5 ve 2.0 km/h'de aynı:
+                                              ayarlı PID     SMC          ADRC
+    Bant başlangıcı x tepesi [mm]             -38 / -50      -55 / -69    -114 / -143
+    Konsol STOP x tepesi [mm]                 +38 / +49      +54 / +69    +115 / +145
+    Tepe |v_cmd|, 1.5 / 2.0 km/h [m/s] (1.0)  0.56 / 0.70    0.53 / 0.66  0.54 / 0.68
+    Tepe komut ivmesi [m/s^2] (sınır 1.9)     0.89           0.74         0.33
+
+l) ELLE RASTGELE HIZ DEĞİŞİMLERİ (Erdem'in kararı, 11 Kasım; profile tuned)
+  Erdem bant hızını elle değiştirir, ARTIRARAK VE AZALTARAK, 0.5-2.0 km/h İÇİNDE, her seviyede EN AZ ~10 s, koşu başına
+  yaklaşık 2-3 dk. Sıra ayarlı PID, SMC, ADRC; etiketler rand_<ctrl>_r1. KURAL İSTİSNASI, YALNIZCA l): "konsolda yalnızca hız
+  artırma" kuralı kalkar (hız azaltmaya izin var). Koşu yine konsol STOP ile biter (asla hız azaltarak değil); diğer tüm
+  kurallar ve iptal kuralları değişmedi: x 10 cm (ADRC 15 cm), y 2 cm, ÖNCE ANAHTAR. k)'deki 2.0 km/h ve ADRC beklemeleri
+  burada da geçerli.
+    1. Robot rec (run_recorder, etiket rand_pid_r1), PC oakd (kilitli pozlama / ISO), PC marks:
+       python3 ~/erdem_jackal_ws/analysis/disturbance/mark_events.py --run rand_pid_r1. protocol_steps yok (ayar noktası adımı yok).
+    2. Konsol "e"; ANAHTAR: START ile 1.0 km/h (PC s). Sonra her değişimde PC yeni hızı v<kmh> olarak yazar (örn. v1.5; 10 değil,
+       o 10 mm şerit kısayolu) ve konsola basıldığı an Enter.
+    3. İLK HIZ AZALTMA: AYARLI PID, YALNIZCA 0.5 km/h (örn. 1.5 -> 1.0). Daha büyük azaltmalardan önce x tepesine ve bant hızı
+       kestiriminin eğimine hızlı bakış. Neden: konsolda hız azaltmada bandın yavaşlaması belirsiz: -0.2 m/s^2 (tekerlek +
+       lidar, 28 Ekim) ya da ~-2 m/s^2 (FAULT_BEHAVIOUR.md). Simülasyon, 2.0 -> 0.5 km/h: -0.2'de x tepesi bant başlangıcı
+       tepesine eşit; -2'de +183 / +227 mm (PID), +195 / +239 mm (SMC), +227 / +271 mm (ADRC), x iptalinin ötesinde, komut
+       v_min ve a_max'ta. Azaltma hızlıysa: PID / SMC için azaltmalar <= 0.5 km/h, ADRC için hiç yok.
+    4. Bitiş: konsol STOP (PC x), bant durdu -> "d", rec, oakd, marks'ta Ctrl-C, e-stop AÇIK; i)'deki gibi hızlı bakış.
+  Sonra: bant hızı kayıtta /treadmill/state olarak (FTMS, ~1 Hz, lab PC'sinde damgalı; speed_target ve speed, konsolun rampalı
+  değeri, %11'e kadar düşük ve gecikmeli; yalnızca kayıt, asla girdi değil) ve robotun kendi /treadmill/estimate v_b_hat'i
+  (100 Hz) ile tekerlek hızı olarak var. marks CSV'si her değişimin PC zamanını verir.
+
 BUGÜNÜN SONU
   6 Kasım'daki gibi:
     1. Her yerde Ctrl-C (FTMS ve OAK-D dahil), tmux kill-session -t erdem.

@@ -660,6 +660,53 @@ e-stop released, FTMS terminal, battery >= 25.3 V noted):
 oscillation, `est INVALID`, the console alarm, `COMMAND BUT NO WHEEL MOTION`. Also abort if a strip **folds, jams or does
 not pass under both wheels**. After an abort (PC `a`), no further strips with that controller today.
 
+## k) Fixed faster runs: 1.5 km/h, then 2.0 km/h (decided by Erdem, 11 Nov; profile tuned, no parameter changed)
+
+Order: **1.5 km/h**: tuned PID, SMC, ADRC; then **2.0 km/h** in the same order. **PID first at each speed; continue only if
+the PID run is clean** (quick-look as in i), no abort, `supervisor events 0`). One run each. Labels `fast15_<ctrl>_r1`,
+`fast20_<ctrl>_r1`. Runs as in g), with `--belt-kmh 1.5` (or 2.0); KEY speeds up only, to the speed the window says; OAK-D
+with the locked `--exposure` / `--iso`. Abort rules unchanged: x 10 cm (**ADRC 15 cm**), y 2 cm, KEY first.
+
+> **HOLD, needs Erdem's decision before these runs:**
+> - **2.0 km/h:** `protocol_steps` accepts only 1.0 / 1.5 today (`SPEEDS_KMH`; a tool change, not done). The fault-walk
+>   envelope (`docs/FAULT_BEHAVIOUR.md`, walk 1.5 s) covers belts up to 0.5 m/s; at 0.556 m/s an estimate fault with a key
+>   pull >= 2.0 s after the alarm ends 2.4 cm past the rear end, and a pull at 0.5 s with a fast key ramp (0.8 m/s²) 8 cm into
+>   the hood; safe only for a pull 1.0-1.5 s after the alarm.
+> - **ADRC at 1.5 / 2.0 km/h:** the 9 Nov rule is ADRC at 1.0 km/h only. Sim worst lag case: belt start −142 / −144 mm,
+>   console STOP +143 / +145 mm against the 15 cm abort (6-8 mm margin; nominal −114 / −116 mm).
+
+Sim (seed 1, nominal / sysid upper lag case; `treadmill_matlab design/fast`), the same at 1.5 and 2.0 km/h except |v|:
+
+| | Tuned PID | SMC | ADRC |
+|---|---:|---:|---:|
+| Belt-start x peak [mm] | −38 / −50 | −55 / −69 | −114 / −143 |
+| Console STOP x peak [mm] | +38 / +49 | +54 / +69 | +115 / +145 |
+| Peak \|v_cmd\| at 1.5 / 2.0 km/h [m/s] (limit 1.0) | 0.56 / 0.70 | 0.53 / 0.66 | 0.54 / 0.68 |
+| Peak command acceleration [m/s²] (limit 1.9) | 0.89 | 0.74 | 0.33 |
+
+## l) Random speed changes by hand (decided by Erdem, 11 Nov; profile tuned)
+
+Erdem changes the belt speed by hand, **up and down, within 0.5-2.0 km/h**, holding each level **at least ~10 s**, about
+2-3 min per run. Order tuned PID, SMC, ADRC; labels `rand_<ctrl>_r1`. **Rule exception, section l) only:** the "console
+up-steps only" rule is lifted (speed decreases allowed). The run still ends with console **STOP** (never by speeding down),
+and every other rule and the abort rules are unchanged: x 10 cm (**ADRC 15 cm**), y 2 cm, KEY first. The 2.0 km/h and ADRC
+holds of k) apply here too.
+
+1. Robot `rec` (`run_recorder`, label `rand_pid_r1`), PC `oakd` (locked exposure / ISO), PC `marks`:
+   `python3 ~/erdem_jackal_ws/analysis/disturbance/mark_events.py --run rand_pid_r1`. No `protocol_steps` (no setpoint steps).
+2. Console `e`; KEY: START to 1.0 km/h (PC `s`). Then each change: PC types the new speed as `v<kmh>` (e.g. `v1.5`; not
+   `10`, which is the 10 mm strip shortcut) and Enter when the console is pressed.
+3. **First down-step: tuned PID, only 0.5 km/h** (e.g. 1.5 → 1.0). Quick-look the x peak and the belt-speed estimate slope
+   before larger down-steps. Why: the belt's deceleration on a console decrease is uncertain: −0.2 m/s² (wheels + lidar,
+   28 Oct) or ~−2 m/s² (`FAULT_BEHAVIOUR.md`). Sim, 2.0 → 0.5 km/h: at −0.2 the x peak equals the belt-start peak; at −2 it is
+   **+183 / +227 mm (PID), +195 / +239 mm (SMC), +227 / +271 mm (ADRC)**, past the x abort, with the command at v_min and
+   a_max. If the decrease is fast: down-steps **<= 0.5 km/h** for PID / SMC, **none for ADRC**.
+4. End: console STOP (PC `x`), belt stopped → `d`, Ctrl-C in `rec`, `oakd`, `marks`, e-stop ON; quick-look as in i).
+
+Afterwards: the belt speed is in the bag as **`/treadmill/state`** (FTMS, ~1 Hz, stamped on the lab PC; `speed_target` and
+`speed`, the console's ramped value, up to 11 % low and lagging; recorded only, never an input), and as the robot's own
+**`/treadmill/estimate` v_b_hat** (100 Hz) and the wheel speed. The `marks` CSV gives the PC time of each change.
+
 ## End of today
 
 As on 6 Nov:
