@@ -324,7 +324,9 @@ a) PLATFORM İVME SINIRI (YALNIZCA OKUMA, GÜNÜN İLK ADIMI, ~3 dk)
   tarafından kırpılır ve dönüş yarıçapı ölçeklemesi devreye girer. Üç çıktıyı not edin.
 
 b) ROBOTU BUL, BATARYA (~5 dk)
-  6 Kasım'daki gibi (docs/LAB_20261106.md a): ROBOT_IP'yi bul, ssh robot@$ROBOT_IP, tmux new -s erdem. HER robot penceresinde:
+  6 Kasım'daki gibi (docs/LAB_20261106.md a): ROBOT_IP'yi bul, ssh robot@$ROBOT_IP, tmux new -s erdem. 11 KASIM'DAN BERİ ROBOT
+  YENİ LAB WI-FI'I "aksoy-lab"TA, 192.168.1.110 (DHCP; getent hosts cpr-j100-0948.local ile kontrol edin), yani
+  export ROBOT_IP=192.168.1.110; PC zenoh uç noktası tcp/192.168.1.110:7447. HER robot penceresinde:
     source /etc/clearpath/setup.bash && source ~/erdem_jackal_ws/install/setup.bash && export ROS_LOG_DIR=~/erdem_jackal_data/ros_log
   BATARYA KURALI: >= 25.3 V, robot DURURKEN okunur:
     ros2 topic echo --once /j100_0948/platform/bms/state | grep -E "percentage|voltage"

@@ -44,10 +44,11 @@ enough to stop it before its rear wheels leave the belt).
 
 ## 0. Environment
 
-PC terminals (zenoh client to the robot's router). Find the robot first: it was 192.168.1.6 on 26 Oct and is not there now (robot off):
+PC terminals (zenoh client to the robot's router). Find the robot first: since 11 Nov it is on the lab Wi-Fi "aksoy-lab"
+(NM profile lab-wifi-new) at 192.168.1.110 (DHCP; 192.168.1.6 on the old lab network until 28 Oct):
 
     ping -c 3 cpr-j100-0948 || ping -c 3 cpr-j100-0948.local      # or the router's DHCP list; ssh robot@<ip> hostname -> cpr-j100-0948
-    export ROBOT_IP=192.168.1.6                                    # the address found above
+    export ROBOT_IP=192.168.1.110                                  # the address found above (11 Nov)
     source /opt/ros/jazzy/setup.bash && source ~/erdem_jackal_ws/install/setup.bash
     export RMW_IMPLEMENTATION=rmw_zenoh_cpp ROS_DOMAIN_ID=0
     export ZENOH_CONFIG_OVERRIDE="mode=\"client\";connect/endpoints=[\"tcp/$ROBOT_IP:7447\"]"

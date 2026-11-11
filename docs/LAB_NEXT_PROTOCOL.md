@@ -380,8 +380,9 @@ clipped by the platform, and its turning-radius scaling would act. Note the thre
 
 ## b) Find the robot, battery (~5 min)
 
-As on 6 Nov (`docs/LAB_20261106.md` a): find `ROBOT_IP`, `ssh robot@$ROBOT_IP`, `tmux new -s erdem`. In **every** robot
-window:
+As on 6 Nov (`docs/LAB_20261106.md` a): find `ROBOT_IP`, `ssh robot@$ROBOT_IP`, `tmux new -s erdem`. **Since 11 Nov the robot is
+on the new lab Wi-Fi "aksoy-lab" at `192.168.1.110`** (DHCP; check with `getent hosts cpr-j100-0948.local`), so
+`export ROBOT_IP=192.168.1.110`; the PC zenoh endpoint is `tcp/192.168.1.110:7447`. In **every** robot window:
 
     source /etc/clearpath/setup.bash && source ~/erdem_jackal_ws/install/setup.bash && export ROS_LOG_DIR=~/erdem_jackal_data/ros_log
 

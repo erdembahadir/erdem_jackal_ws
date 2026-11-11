@@ -45,10 +45,11 @@ EMNİYET İPİ takılı olur (konum tutmada robotu çekmeyecek kadar gevşek, ar
 
 0. ORTAM
 --------
-PC terminalleri (robotun zenoh router'ına istemci). Önce robotu bul (26 Ekim'de 192.168.1.6 idi, şu an orada değil, robot kapalı):
+PC terminalleri (robotun zenoh router'ına istemci). Önce robotu bul: 11 Kasım'dan beri lab Wi-Fi'ı "aksoy-lab"ta (NM profili
+lab-wifi-new), 192.168.1.110 (DHCP; eski lab ağında 28 Ekim'e kadar 192.168.1.6):
 
     ping -c 3 cpr-j100-0948 || ping -c 3 cpr-j100-0948.local      # ya da modemin DHCP listesi; ssh robot@<ip> hostname -> cpr-j100-0948
-    export ROBOT_IP=192.168.1.6                                    # yukarıda bulunan adres
+    export ROBOT_IP=192.168.1.110                                  # yukarıda bulunan adres (11 Kasım)
     source /opt/ros/jazzy/setup.bash && source ~/erdem_jackal_ws/install/setup.bash
     export RMW_IMPLEMENTATION=rmw_zenoh_cpp ROS_DOMAIN_ID=0
     export ZENOH_CONFIG_OVERRIDE="mode=\"client\";connect/endpoints=[\"tcp/$ROBOT_IP:7447\"]"
