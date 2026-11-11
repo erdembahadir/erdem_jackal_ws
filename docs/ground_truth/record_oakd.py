@@ -16,14 +16,22 @@ Writes to DIR/<run>_oakd/:
   summary.json      requested / achieved fps, dropped frames (sequence gaps), duration
 Stop with Ctrl-C (per protocol run: start before the belt start, stop after the console STOP).
 The highest stable rate is found with --probe: 120, then 90, 60 fps for 10 s each, reporting the achieved rate and drops.
+
+--show: a live window while recording (tag36h11 outlines and IDs, recorded fps, dropped frames; title "REC <run>", red REC
+marker). Recording has priority: every Nth recorded MJPEG packet (about --show-fps on screen) is handed to a display thread
+through a one-slot queue without waiting; if the display is behind, that display frame is skipped, never a recorded one.
+No extra USB traffic (the display decodes the packets already recorded). Closing the window does not stop the recording;
+Ctrl-C stops both. OpenCV comes from the system Python if the venv has none (same Python / numpy).
 """
 import argparse
 import csv
 import datetime
 import json
 import os
+import queue
 import signal
 import sys
+import threading
 import time
 
 import depthai as dai
@@ -51,7 +59,97 @@ def wall_offset():
     return 0.5 * (a + b) - m
 
 
-def record(out, fps, seconds, socket, quality, quiet=False):
+def load_cv2():
+    try:
+        import cv2
+    except ImportError:
+        sys.path.append('/usr/lib/python3/dist-packages')      # system OpenCV; venv packages keep precedence
+        import cv2
+    return cv2
+
+
+class Display:
+    """Live view in its own thread. offer() never blocks the recorder: a full slot means this display frame is skipped."""
+
+    def __init__(self, label, K, D, tag_size, stats, stop, every):
+        import numpy as np
+        self.np, self.cv2 = np, load_cv2()
+        self.label, self.K, self.D, self.stats, self.stop = label, np.array(K), np.array(D), stats, stop
+        h = tag_size / 2
+        self.obj = np.array([[-h, h, 0], [h, h, 0], [h, -h, 0], [-h, -h, 0]], np.float32)
+        self.tag_size, self.every = tag_size, every
+        self.q = queue.Queue(maxsize=1)
+        self.skipped = 0
+        self.closed = threading.Event()
+        self.th = threading.Thread(target=self.run, daemon=True)
+        self.th.start()
+
+    def offer(self, data):
+        try:
+            self.q.put_nowait(data)
+        except queue.Full:
+            self.skipped += 1
+
+    def run(self):
+        cv2, np = self.cv2, self.np
+        d36 = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_APRILTAG_36h11)
+        if hasattr(cv2.aruco, 'ArucoDetector'):
+            detect = cv2.aruco.ArucoDetector(d36, cv2.aruco.DetectorParameters()).detectMarkers
+        else:                                                    # OpenCV 4.6
+            prm = cv2.aruco.DetectorParameters_create()
+            detect = lambda img: cv2.aruco.detectMarkers(img, d36, parameters=prm)  # noqa: E731
+        win = f'REC {self.label} - OAK-D recording (closing this window does not stop the recording; Ctrl-C does)'
+        cv2.namedWindow(win, cv2.WINDOW_NORMAL)
+        cv2.resizeWindow(win, 960, 600)
+        tw = []
+        while not self.stop['now']:
+            try:
+                data = self.q.get(timeout=0.2)
+            except queue.Empty:
+                cv2.waitKey(1)
+                continue
+            img = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_GRAYSCALE)
+            if img is None:
+                continue
+            tw.append(time.monotonic()); tw = tw[-60:]
+            corners, ids, _ = detect(img)
+            vis = cv2.cvtColor(img, cv2.COLOR_GRAY2BGR)
+            n = 0 if ids is None else len(ids)
+            if n:
+                cv2.aruco.drawDetectedMarkers(vis, corners, ids)
+                for c, i in zip(corners, ids.ravel()):
+                    c = c.reshape(4, 2)
+                    edge = np.mean(np.linalg.norm(np.roll(c, -1, 0) - c, axis=1))
+                    ok, _, tv = cv2.solvePnP(self.obj, c.astype(np.float32), self.K, self.D, flags=cv2.SOLVEPNP_IPPE_SQUARE)
+                    txt = f'ID {i}  {edge:.0f} px' + (f'  {np.linalg.norm(tv):.2f} m' if ok else '')
+                    x, y = c.min(0).astype(int)
+                    cv2.putText(vis, txt, (x, max(110, y - 12)), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 0, 0), 5)
+                    cv2.putText(vis, txt, (x, max(110, y - 12)), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 255, 0), 2)
+            st = self.stats
+            dfps = (len(tw) - 1) / (tw[-1] - tw[0]) if len(tw) > 5 else 0.0
+            l1 = f'{self.label}   recorded {st["fps"]:5.1f} fps   dropped {st["drops"]}   frames {st["n"]}'
+            l2 = f'display {dfps:4.1f} fps (every {self.every}th frame, skipped {self.skipped})   tags {n}   tag {1e3 * self.tag_size:.0f} mm'
+            cv2.rectangle(vis, (0, 0), (vis.shape[1], 80), (0, 0, 0), -1)
+            cv2.circle(vis, (25, 28), 12, (0, 0, 255), -1)
+            cv2.putText(vis, 'REC', (45, 39), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 0, 255), 3)
+            cv2.putText(vis, l1, (130, 36), cv2.FONT_HERSHEY_SIMPLEX, 0.75, (255, 255, 255), 2)
+            cv2.putText(vis, l2, (130, 68), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (220, 220, 220), 2)
+            cv2.imshow(win, vis)
+            cv2.waitKey(1)
+            if cv2.getWindowProperty(win, cv2.WND_PROP_VISIBLE) < 1:
+                print('display window closed; the recording continues (Ctrl-C stops it)', flush=True)
+                break
+        self.closed.set()
+        try:
+            cv2.destroyAllWindows(); cv2.waitKey(1)
+        except Exception:
+            pass
+
+    def finish(self):
+        self.th.join(timeout=2.0)
+
+
+def record(out, fps, seconds, socket, quality, quiet=False, show=False, label='', show_fps=30.0, tag_size=0.100):
     os.makedirs(out, exist_ok=True)
     stop = {'now': False}
     signal.signal(signal.SIGINT, lambda *_: stop.__setitem__('now', True))
@@ -71,10 +169,17 @@ def record(out, fps, seconds, socket, quality, quiet=False):
         w = csv.writer(f_csv)
         w.writerow(['seq', 't_host_mono_s', 't_wall_s', 't_device_s', 'exposure_us'])
         n, seq0, last, drops, t_first, t_last = 0, None, None, 0, None, None
+        stats = {'n': 0, 'drops': 0, 'fps': 0.0}
+        disp, every, tdq = None, max(1, int(round(fps / show_fps))), []
+        if show:
+            disp = Display(label or os.path.basename(out), K, D, tag_size, stats, stop, every)
         t_end = time.monotonic() + seconds if seconds else None
         while not stop['now'] and (t_end is None or time.monotonic() < t_end):
             pkt = q.get()
-            f_video.write(pkt.getData().tobytes())
+            data = pkt.getData().tobytes()
+            f_video.write(data)
+            if disp is not None and n % every == 0 and not disp.closed.is_set():
+                disp.offer(data)
             seq = pkt.getSequenceNum()
             th = pkt.getTimestamp().total_seconds()
             td = pkt.getTimestampDevice().total_seconds()
@@ -87,11 +192,18 @@ def record(out, fps, seconds, socket, quality, quiet=False):
             w.writerow([seq, f'{th:.6f}', f'{th + off0:.6f}', f'{td:.6f}', pkt.getExposureTime().total_seconds() * 1e6 if
                         hasattr(pkt, 'getExposureTime') else ''])
             n += 1
+            if disp is not None:
+                tdq.append(td); tdq = tdq[-120:]
+                stats.update(n=n, drops=drops, fps=(len(tdq) - 1) / (tdq[-1] - tdq[0]) if len(tdq) > 10 else 0.0)
         f_video.close(); f_csv.close()
+        stop['now'] = True                                   # ends the display thread too
+        if disp is not None:
+            disp.finish()
     dur = (t_last - t_first) if n > 1 else 0.0
     S = {'requested_fps': fps, 'frames': n, 'duration_s': round(dur, 3), 'achieved_fps': round((n - 1) / dur, 2) if dur > 0 else 0,
          'dropped_frames': drops, 'usb': usb, 'wall_offset_s': off0, 'wall_offset_end_s': wall_offset(),
-         'started': datetime.datetime.fromtimestamp(t_first + off0).isoformat() if t_first else None}
+         'started': datetime.datetime.fromtimestamp(t_first + off0).isoformat() if t_first else None,
+         'show': bool(show), 'display_every_n': every if show else None, 'display_frames_skipped': disp.skipped if disp else None}
     json.dump(S, open(os.path.join(out, 'summary.json'), 'w'), indent=1)
     if not quiet:
         print(json.dumps(S))
@@ -107,6 +219,9 @@ def main(argv=None):
     ap.add_argument('--camera', choices=['left', 'right'], default='left')
     ap.add_argument('--quality', type=int, default=95)
     ap.add_argument('--probe', action='store_true', help='find the highest stable rate (120 / 90 / 60 fps, 10 s each)')
+    ap.add_argument('--show', action='store_true', help='live window while recording (display frames may be skipped, recorded ones never)')
+    ap.add_argument('--show-fps', type=float, default=30.0, help='approximate on-screen rate with --show (every Nth frame)')
+    ap.add_argument('--tag-size', type=float, default=0.100, help='tag edge [m] for the distance shown with --show')
     a = ap.parse_args(argv)
     if not dai.Device.getAllAvailableDevices():
         sys.exit('no OAK device found (USB3 cable / port, power; udev rule for vendor 03e7)')
@@ -120,7 +235,8 @@ def main(argv=None):
                 print(f'highest stable rate: {f:.0f} fps')
                 return 0
         return 1
-    record(os.path.join(a.out, f'{a.run}_oakd'), a.fps, a.seconds, sock, a.quality)
+    record(os.path.join(a.out, f'{a.run}_oakd'), a.fps, a.seconds, sock, a.quality, show=a.show, label=a.run,
+           show_fps=a.show_fps, tag_size=a.tag_size)
     return 0
 
 

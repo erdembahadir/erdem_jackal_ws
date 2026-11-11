@@ -483,7 +483,7 @@ network.
 5. **Per protocol run:** in a PC window `oakd`, **start before the belt start** and **stop (Ctrl-C) after the console
    STOP**, with the run's label:
 
-       ~/venvs/depthai/bin/python ~/erdem_jackal_ws/docs/ground_truth/record_oakd.py --run <label> --fps <rate>
+       ~/venvs/depthai/bin/python ~/erdem_jackal_ws/docs/ground_truth/record_oakd.py --run <label> --fps <rate> --show
 
    It writes `~/erdem_jackal_data/ground_truth/<label>_oakd/`: video, per-frame host timestamps, factory intrinsics, summary.
    Note the dropped frames from the summary.
@@ -557,7 +557,7 @@ Labels: `proto_<ctrl>_10_r<n>` (`proto_pid_10_r1`, `proto_smc_10_r1`, `proto_adr
 its place in the next round.
 
 1. Robot `rec`: `ros2 run erdem_treadmill_tools run_recorder --ros-args -p label:=proto_pid_10_r1`
-2. PC `oakd`: `record_oakd.py --run proto_pid_10_r1 --fps <rate>`
+2. PC `oakd`: `record_oakd.py --run proto_pid_10_r1 --fps <rate> --show`
 3. Robot `proto`:
 
        ros2 run erdem_treadmill_tools protocol_steps --controller pid --belt-kmh 1.0 --repeat 1
