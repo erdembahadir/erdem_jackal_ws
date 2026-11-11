@@ -52,7 +52,12 @@ class LatencyMonitor(Node):
         line = (f'{len(lat) / self.period:4.1f} Hz | latency mean {lat.mean():5.1f} p95 {np.percentile(lat, 95):5.1f} '
                 f'max {lat.max():5.1f} ms | registration p95 {np.percentile(reg, 95):5.1f} ms | valid {valid:3.0f} % | '
                 f'ZED {"up" if self.zed else "down"}')
-        (self.get_logger().warn if np.percentile(lat, 95) >= 50.0 else self.get_logger().info)(line)
+        # one call site per severity: rclpy raises "Logger severity cannot be changed between calls" if a single call site
+        # logs with both (it did when p95 crossed 50 ms, 11 Nov smoke_pid)
+        if np.percentile(lat, 95) >= 50.0:
+            self.get_logger().warn(line)
+        else:
+            self.get_logger().info(line)
         self.win = []
 
 
