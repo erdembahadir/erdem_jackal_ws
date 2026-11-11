@@ -6,31 +6,46 @@ References:
 - protocol: treadmill_matlab `docs/comparison_protocol.md`;
 - design: treadmill_matlab `design/pid_tuning_amax/pid_tuning_amax.md` (branch `pid-tuner-20261109`);
 - Gazebo checks: `analysis/comparison_gz/results/phase4_tuned_gz.md`;
-- timing fix: `analysis/timing_fix/PTP_PLAN.md` (procedure and rollbacks), `analysis/timing_fix/README.md` (findings).
+- timing fix: `analysis/timing_fix/PTP_PLAN.md` (procedure and rollbacks), `analysis/timing_fix/README.md` (findings),
+  `analysis/timing_fix/belt_interaction.py` (offline OAK-D belt-interaction check).
 
 ## 0. Timing fix (FIRST, right after a)-c); approved by the lab on 10 Nov 2026)
 
 **What and why.**
-- On 28 Oct the lidar poses and the wheel / IMU data were 0.19 s apart on the EKF's time line. That caused the 1.67 Hz limit
-  cycle, which is held off today by the EKF parameter `lidar_time_offset` 0.19.
+- On 28 Oct there was an **effective lag of 0.19 s between wheel-derived and lidar-derived motion** on the EKF's time line
+  (not a confirmed clock offset). Uncompensated, it caused the 1.67 Hz limit cycle, which is held off today by the EKF
+  parameter `lidar_time_offset` 0.19.
 - The lab approved fixing it at the source on **10 Nov 2026**. The approval covers:
   - the lidar's time-source setting (PTP);
   - linuxptp on the robot;
   - the Hesai driver timestamp parameter `use_timestamp_type` (1 receive time → 0 lidar time).
 - Full procedure, background and rollbacks: `analysis/timing_fix/PTP_PLAN.md` and `README.md`.
 
+**Campaign rules (11 Nov 2026; for every belt run of this campaign):**
+1. **The EKF `lidar_time_offset` stays 0.19 s, whatever the floor test gives.** The floor-test result is recorded as a
+   measurement only; there is no "update the EKF value" step in this campaign. Why:
+   - 0.19 s was validated on the belt (G2c on 28 Oct, the 2 Nov runs);
+   - all controller tuning (gains, Ms, Monte Carlo) assumed it;
+   - a lower value could bring back the 1.7 Hz oscillation.
+2. **No PTP and no driver change today, unless BOTH:**
+   - the floor test shows a clear, frequency-independent clock offset of the lidar line: `timing_offset_test.py` prints
+     `SOURCE FIX (campaign gate): OPEN ...` (Q PASS, G < −0.03 s with `cmd->lidar_point` < −0.010 s, pure-delay check PASS);
+   - **and** the lab confirms, today, the driver file in the owner's `~/colcon_ws` (the file F from T1 R2).
+   
+   Any other result, or no confirmation: skip T4-T6. Nothing at the source changes.
+
 **Read this first: the fix may not be needed.**
 - On the robot's own recordings the cloud stamps are already the robot PC's receive time, within ~3 ms of the firing.
   PTP can move them by milliseconds, not by 0.14 s.
 - On 28 Oct the delay implied by the phase depended on frequency, which suggests part of the 0.19 s is belt dynamics.
-- **The floor test T2 decides (gate T3):** apply T4-T6 only if the gate says the lidar chain is wrong. Otherwise go straight to
-  T7.
+- **The floor test T2 decides (gate T3):** apply T4-T6 only if the campaign gate is OPEN and the lab has confirmed the
+  driver file (rule 2 above). Otherwise go straight to T7 (record only).
 
 **Approval scope.**
 - The approval says "in the Clearpath config", but Clearpath 2.9 does not launch the Hesai driver.
 - On this robot the parameter is expected in the driver's YAML under `~/colcon_ws` (the owner's workspace).
-- **If T1 shows the file is under `~/colcon_ws`, confirm with the lab that this file is covered before T5.** Without that
-  confirmation: skip T4-T6 and keep the EKF offset.
+- **The lab must confirm the driver file in `~/colcon_ws` before T4** (campaign rule 2). Without that confirmation, or if the
+  file is somewhere else: skip T4-T6. The EKF stays 0.19 either way.
 
 **Other users.** After the change the robot must work the same for everyone:
 - the system clock is never set by our units (ptp4l master-only, software time stamps);
@@ -41,10 +56,11 @@ Every step below has a rollback. Any failed check: roll back that step and the o
 
 **Every robot change is one entry in `~/CHANGES_BY_ERDEM.md` (template, one per step done):**
 
-    <date -u>: TIMING FIX step <T1|T4.1|T4.2|T4.3|T4.4|T5|T6|T7> - approved by the lab on 10 Nov 2026 (lidar time source, linuxptp,
+    <date -u>: TIMING FIX step <T1|T4.1|T4.2|T4.3|T4.4|T5|T6> - approved by the lab on 10 Nov 2026 (lidar time source, linuxptp,
     Hesai driver timestamp parameter).
       What:     <exact change>
-      Why:      lidar / wheel time offset 0.19 s (28 Oct); floor test before: G = <value> s; <gate decision>
+      Why:      effective lag 0.19 s between wheel-derived and lidar-derived motion (28 Oct); floor test before: G = <value> s;
+                campaign gate <OPEN/CLOSED>; lab confirmation of the driver file: <who, time>
       Backup:   <file.bak-erdem-<date> / photo of the lidar page / none>
       Rollback: <exact command(s), from this section>
       Check:    <result>; other users: system clock untouched, cloud topic / rate / frame unchanged, cloud age <value> ms
@@ -57,7 +73,7 @@ Every step below has a rollback. Any failed check: roll back that step and the o
 | T4-T6, only if the gate asks for them | ~33 |
 | **Total** | **under 1 h** |
 
-T7 runs on the first belt run.
+T7 (record only, no change) runs on the first belt run.
 
 **T1. Read-only checks (robot, ~10 min; no change).**
 
@@ -96,18 +112,21 @@ Commands:
     python3 ~/erdem_jackal_ws/analysis/timing_fix/timing_offset_test.py <the bag the tool printed> --label before
 
 - **Q must PASS.** If it prints INCONCLUSIVE, repeat the steps once.
-- **Note:** G, the S line, and `EKF lidar_time_offset from this run`.
+- **Note:** G, the S line, the `effective lag ... from this run` line (a measurement only: the EKF stays 0.19) and the
+  `SOURCE FIX (campaign gate)` line.
 - This bag also serves d): run `floor_step_check.py` on it instead of a second step run.
 
 **T3. Gate (from `~/erdem_jackal_data/timing_fix/timing_before.txt`).**
+- **First the campaign gate:** T4-T6 only if the file says `SOURCE FIX (campaign gate): OPEN ...` **and** the lab has
+  confirmed the driver file in `~/colcon_ws`. `CLOSED`, or no confirmation: no T4-T6, go to T7. The cases below explain G.
 - **GATE PASS (|G| <= 0.03 s):** the lidar and the wheels agree on the floor. The lidar stamps are right.
   - **Do not do T4-T6. Go to T7.**
   - Log: "T3: gate pass, no source change".
 - **G < -0.03 s and `cmd->lidar_point` < -0.010 s:** the lidar time line is ahead of the command (impossible physically).
-  The lidar chain is wrong. Do T4-T6.
+  The lidar chain is wrong. Do T4-T6 **only with the campaign gate OPEN and the lab's confirmation**; otherwise tell Erdem.
 - **G < -0.03 s, C PASS:**
   - with S PASS and F = `1` (receive time), the wheel / MCU line is late. That is not fixable at the source. Go to T7.
-  - T4-T6 would only remove ~3 ms of jitter: optional, ask Erdem.
+  - T4-T6 would only remove ~3 ms of jitter: **not in this campaign**.
 - **G > +0.03 s:** the lidar is late. Look at the cloud age in T1 first. No PTP; tell Erdem.
 
 **T4. PTP master (robot, sudo; ~15 min).** Each sub-step has its own rollback.
@@ -185,20 +204,17 @@ Pass: Q, C, S and A all PASS.
 
 Rollback: `sudo systemctl disable --now erdem-ptp4l-lidar@<if>`.
 
-**T7. EKF `lidar_time_offset` (our workspace).**
-1. **New value:** `EKF lidar_time_offset from this run` from `timing_after.txt`, or from `timing_before.txt` if the gate
-   stopped at T3. With correct stamps it is about +0.05 s (the header stamp is the scan start), not 0.
-2. **Set it:** in `~/erdem_jackal_ws/src/treadmill/erdem_treadmill_estimator/config/estimator_robot.yaml`, line
-   `lidar_time_offset: 0.19`. Then rebuild the estimator (`colcon build --packages-select erdem_treadmill_estimator`) and log it.
+**T7. EKF `lidar_time_offset`: stays 0.19 s (campaign rule 1; record only, no change).**
+1. **Record** in the run table, as measurements: the floor value (`effective lag ... from this run` in `timing_before.txt`,
+   and `timing_after.txt` if T4-T6 ran). **Do not edit `estimator_robot.yaml`.**
+2. **Check** on the robot, window `chk`: `ros2 param get /treadmill_ekf lidar_time_offset` → `0.19`.
 3. **Belt check (the first tuned-PID run in g):** quick-look `WATCH timing`, the lidar x line at 1.2-2.2 Hz.
    - It must be **<= 5 mm**. Calibration: the 28 Oct cycle gave 9.4 mm; G2c 0.9 mm; 2 Nov 0.7 mm.
    - Also check the belt-speed estimate std <= 15 mm/s.
-   - Cross-check: `python3 ~/erdem_jackal_ws/analysis/timing_fix/timing_offset_test.py <run bag> --lidar pose --windows <steady A:B>`
-     prints the belt value directly.
-4. **If the line is > 5 mm, or the belt value differs from the floor value by > 0.05 s:**
-   1. `ros2 param set /treadmill_ekf lidar_time_offset 0.19` at once, and 0.19 back in the YAML;
-   2. log it;
-   3. repeat the run.
+   - Record the belt value too:
+     `python3 ~/erdem_jackal_ws/analysis/timing_fix/timing_offset_test.py <run bag> --lidar pose --windows <steady A:B>`.
+4. **If the line is > 5 mm:** check that the running node has 0.19 (step 2), note it, and tell Erdem before the next run.
+   Do not try another value today.
 
 Then continue with d) (on the T2 bag), e), f), ...
 
@@ -215,9 +231,10 @@ Then continue with d) (on the T2 bag), e), f), ...
   - a **lateral barrier** that keeps the rotated footprint >= 5 mm from the side edges (it changes only w and never the
     forward command);
   - a 20 ms cap on its acceleration-limit interval.
-- **Timing fix (section 0, approved by the lab on 10 Nov 2026):** read-only checks, a floor timing test, and only if its
-  gate asks for it, PTP on the lidar and the driver timestamp parameter; then the EKF `lidar_time_offset` from the new
-  measurement, confirmed on the first belt run.
+- **Timing fix (section 0, approved by the lab on 10 Nov 2026):** read-only checks and a floor timing test. PTP on the lidar
+  and the driver timestamp parameter only if the floor test shows a clear, frequency-independent offset **and** the lab
+  confirms the driver file in `~/colcon_ws`. The EKF `lidar_time_offset` **stays 0.19 s** for all belt runs (the floor
+  value is recorded only).
 - **Profiles:** gains and limits are switched with one launch argument, `profile:=tuned` (default) or `profile:=baseline`
   (the robot PID and limits until 9 Nov).
 
@@ -388,7 +405,7 @@ PC terminals (zenoh client): as on 6 Nov. **Every PC test or sim script refuses 
 Source = branch **`timing-fix-20261110`** (master + the timing-fix tools; master = the tuned controllers since 10 Nov). PC:
 
     cd ~/erdem_jackal_ws && git fetch && git switch timing-fix-20261110 && git pull --ff-only && git log --oneline -1
-        # expected: "Timing fix prep: lidar stamp findings, PTP plan with rollbacks, floor offset test, message ages in quicklook; lab sheets updated" (or later)
+        # expected: "Campaign rules: EKF lidar_time_offset stays 0.19 s, source-fix gate, effective-lag wording, OAK-D belt-interaction check; lab sheets updated" (or later)
     rsync -avn --exclude=build/ --exclude=install/ --exclude=log/ --exclude=src/third_party/ --exclude=.venv_ftms/ --exclude=.git/ \
           --exclude=__pycache__/ --exclude=analysis/baseline_v1/par_n3/ --exclude=analysis/baseline_v1/par_n4/ ./ robot@$ROBOT_IP:erdem_jackal_ws/
 
@@ -403,7 +420,8 @@ What changes on the robot compared with master:
   - tests;
 - **`erdem_treadmill_tools`:** `sysid` `step_speeds` and `extra_topics` (the raw cloud for the timing test), `belt_video`
   (offline), the sim-environment guard;
-- `analysis/timing_fix` (read-only checks, age probe, floor timing test, PTP config and units: copied, not installed);
+- `analysis/timing_fix` (read-only checks, age probe, floor timing test with the campaign gate line, offline OAK-D
+  belt-interaction check, PTP config and units: copied, not installed);
 - `quicklook.py` (now also message ages and `WATCH timing`), docs, analysis.
 
 Robot, window `build`:
@@ -500,6 +518,7 @@ Robot `chk`:
     ros2 param get /safety_supervisor barrier.lateral_d_min # expected: 0.008 (keeps >= 5 mm to the side edges)
     ros2 param get /safety_supervisor rate_limit_dt_max     # expected: 0.02
     ros2 param get /controller_node margins.x_warn          # expected: 0.1
+    ros2 param get /treadmill_ekf lidar_time_offset         # expected: 0.19  (campaign rule: never changed this campaign)
 
 **Setpoint check** (controller disengaged, nothing moves):
 
@@ -581,7 +600,10 @@ abort) into the run table. **Check before the next run:**
 - `profile tuned` (or `baseline` for the h) runs) and **no `ABOVE THE PROFILE LIMIT`**;
 - `supervisor events 0`. **Any `barrier,...` event = abort without a clear explanation**;
 - `robot e-stop true ... while engaged 0`;
-- `battery: start >= 25.3 V`.
+- `battery: start >= 25.3 V`;
+- **keep the OAK-D recording** of the run (`~/erdem_jackal_data/ground_truth/<label>_oakd/`, never delete or reuse a label):
+  offline, `analysis/timing_fix/belt_interaction.py <bag> --belt-speed <dir>/tag_speed.csv` checks whether the belt speed
+  changes when the robot accelerates (belt start, x steps).
 
 **What to watch** (not abort reasons; note them next to the run):
 - **`WATCH command`, steady v_cmd std.** Sim with realistic noise: tuned PID ~6-8 mm/s, robot PID ~5-6 mm/s (G2c robot:

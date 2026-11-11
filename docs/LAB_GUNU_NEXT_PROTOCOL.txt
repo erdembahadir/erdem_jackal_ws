@@ -5,31 +5,46 @@ Kaynaklar:
   - protokol: treadmill_matlab docs/comparison_protocol.md;
   - tasarım: treadmill_matlab design/pid_tuning_amax/pid_tuning_amax.md (dal pid-tuner-20261109);
   - Gazebo kontrolleri: analysis/comparison_gz/results/phase4_tuned_gz.md;
-  - zamanlama düzeltmesi: analysis/timing_fix/PTP_PLAN.md (yordam ve geri almalar), analysis/timing_fix/README.md (bulgular).
+  - zamanlama düzeltmesi: analysis/timing_fix/PTP_PLAN.md (yordam ve geri almalar), analysis/timing_fix/README.md (bulgular),
+    analysis/timing_fix/belt_interaction.py (çevrimdışı OAK-D bant etkileşimi kontrolü).
 
 0. ZAMANLAMA DÜZELTMESİ (İLK İŞ, a)-c)'den hemen sonra; lab 10 Kasım 2026'da onayladı)
 =====================================================================================
 NE VE NEDEN:
-  - 28 Ekim'de lidar pozları ile tekerlek / IMU verileri EKF'nin zaman çizgisinde 0.19 s kaymıştı. 1.67 Hz'lik limit
-    çevrimine bu yol açtı; bugün EKF parametresi lidar_time_offset 0.19 onu bastırıyor.
+  - 28 Ekim'de EKF'nin zaman çizgisinde TEKERLEKTEN TÜRETİLEN VE LİDARDAN TÜRETİLEN HAREKET ARASINDA 0.19 s'LİK ETKİN BİR
+    GECİKME vardı (doğrulanmış bir saat farkı değil). Telafi edilmediğinde 1.67 Hz'lik limit çevrimine yol açtı; bugün EKF
+    parametresi lidar_time_offset 0.19 onu bastırıyor.
   - Lab, bunun kaynağında düzeltilmesini 10 KASIM 2026'da ONAYLADI. Onayın kapsamı:
       - lidarın zaman kaynağı ayarı (PTP);
       - robota linuxptp;
       - Hesai sürücüsünün zaman damgası parametresi use_timestamp_type (1 alış zamanı -> 0 lidar zamanı).
   - Tam yordam, arka plan ve geri almalar: analysis/timing_fix/PTP_PLAN.md ve README.md.
 
+KAMPANYA KURALLARI (11 Kasım 2026; bu kampanyanın her bant koşusu için):
+  1. EKF lidar_time_offset, ZEMİN TESTİ NE VERİRSE VERSİN 0.19 s KALIR. Zemin testi sonucu yalnızca ölçüm olarak kaydedilir;
+     bu kampanyada "EKF değerini güncelle" adımı yoktur. Neden:
+       - 0.19 s bantta doğrulandı (28 Ekim G2c, 2 Kasım koşuları);
+       - tüm kontrolcü ayarı (kazançlar, Ms, Monte Carlo) bunu varsaydı;
+       - daha düşük bir değer 1.7 Hz salınımını geri getirebilir.
+  2. BUGÜN PTP YOK VE SÜRÜCÜ DEĞİŞİKLİĞİ YOK, MEĞER Kİ İKİSİ DE SAĞLANSIN:
+       - zemin testi lidar çizgisinde açık, frekanstan bağımsız bir saat farkı gösterir: timing_offset_test.py
+         "SOURCE FIX (campaign gate): OPEN ..." yazar (Q GEÇER, G < -0.03 s ve cmd->lidar_point < -0.010 s, saf gecikme
+         kontrolü GEÇER);
+       - VE lab, bugün, robot sahibinin ~/colcon_ws'indeki sürücü dosyasını (T1 R2'deki F dosyası) teyit eder.
+     Başka her sonuçta veya teyit yoksa: T4-T6 atlanır. Kaynakta hiçbir şey değişmez.
+
 ÖNCE BUNU OKUYUN: DÜZELTME GEREKMEYEBİLİR.
   - Robotun kendi kayıtlarında bulut damgaları zaten robot PC'sinin alış zamanıdır; ateşlemeye ~3 ms içinde yakındır.
     PTP onları milisaniyeler kadar kaydırabilir, 0.14 s değil.
   - 28 Ekim'de fazdan çıkan gecikme frekansa bağlıydı; bu da 0.19 s'nin bir kısmının bant dinamiği olduğunu düşündürüyor.
-  - KARARI ZEMİN TESTİ T2 VERİR (T3 kapısı): T4-T6 yalnızca kapı lidar zincirinin yanlış olduğunu söylerse uygulanır.
-    Aksi halde doğrudan T7'ye geçin.
+  - KARARI ZEMİN TESTİ T2 VERİR (T3 kapısı): T4-T6 yalnızca kampanya kapısı OPEN ise ve lab sürücü dosyasını teyit ettiyse
+    uygulanır (yukarıdaki kural 2). Aksi halde doğrudan T7'ye (yalnızca kayıt) geçin.
 
 ONAY KAPSAMI:
   - Onay "Clearpath yapılandırmasında" diyor, ama Clearpath 2.9 Hesai sürücüsünü başlatmaz.
   - Bu robotta parametrenin ~/colcon_ws altındaki sürücü YAML'ında olması bekleniyor (robot sahibinin çalışma alanı).
-  - T1 DOSYANIN ~/colcon_ws ALTINDA OLDUĞUNU GÖSTERİRSE, T5'TEN ÖNCE LAB'LE BU DOSYANIN KAPSAMDA OLDUĞUNU TEYİT EDİN.
-    Teyit yoksa: T4-T6 atlanır, EKF ofseti olduğu gibi kalır.
+  - LAB, T4'TEN ÖNCE ~/colcon_ws'TEKİ SÜRÜCÜ DOSYASINI TEYİT ETMELİ (kampanya kuralı 2). Teyit yoksa ya da dosya başka bir
+    yerdeyse: T4-T6 atlanır. EKF her durumda 0.19 kalır.
 
 DİĞER KULLANICILAR: değişiklikten sonra robot herkes için aynı çalışmalı:
   - sistem saatini bizim birimlerimiz asla ayarlamaz (ptp4l yalnızca master, yazılım zaman damgası);
@@ -38,10 +53,11 @@ DİĞER KULLANICILAR: değişiklikten sonra robot herkes için aynı çalışmal
 Aşağıdaki her adımın bir geri alması var. Başarısız her kontrolde: o adımı ve ondan sonrakileri geri alın.
 
 HER ROBOT DEĞİŞİKLİĞİ ~/CHANGES_BY_ERDEM.md'DE BİR KAYITTIR (şablon, yapılan her adım için bir tane):
-    <date -u>: TIMING FIX step <T1|T4.1|T4.2|T4.3|T4.4|T5|T6|T7> - approved by the lab on 10 Nov 2026 (lidar time source, linuxptp,
+    <date -u>: TIMING FIX step <T1|T4.1|T4.2|T4.3|T4.4|T5|T6> - approved by the lab on 10 Nov 2026 (lidar time source, linuxptp,
     Hesai driver timestamp parameter).
       What:     <tam değişiklik>
-      Why:      lidar / wheel time offset 0.19 s (28 Oct); floor test before: G = <değer> s; <kapı kararı>
+      Why:      effective lag 0.19 s between wheel-derived and lidar-derived motion (28 Oct); floor test before: G = <değer> s;
+                campaign gate <OPEN/CLOSED>; lab confirmation of the driver file: <kim, saat>
       Backup:   <dosya.bak-erdem-<tarih> / lidar sayfasının fotoğrafı / yok>
       Rollback: <bu bölümdeki tam komut(lar)>
       Check:    <sonuç>; other users: system clock untouched, cloud topic / rate / frame unchanged, cloud age <değer> ms
@@ -50,7 +66,7 @@ SÜRE:
   T1 + T2 + T3                                  ~22 dk
   T4-T6, yalnızca kapı isterse                  ~33 dk
   -> TOPLAM 1 SAATİN ALTINDA.
-  T7 ilk bant koşusunda yapılır.
+  T7 (yalnızca kayıt, değişiklik yok) ilk bant koşusunda yapılır.
 
 T1. YALNIZCA OKUMA KONTROLLERİ (robot, ~10 dk; değişiklik yok)
     bash ~/erdem_jackal_ws/analysis/timing_fix/readonly_checks.sh        # rapor: ~/erdem_jackal_data/timing_fix/readonly_<zaman>.txt
@@ -79,18 +95,21 @@ T2. ZEMİN TESTİ "ÖNCE" (robot LAB ZEMİNİNDE, BANTTA DEĞİL, ~10 dk; hareke
         -p extra_topics:="['sensors/lidar3d_0/points']" -p dry_run:=true        # profili okuyun; sonra dry_run olmadan aynısı
     python3 ~/erdem_jackal_ws/analysis/timing_fix/timing_offset_test.py <aracın yazdığı kayıt> --label before
   - Q GEÇMELİ. INCONCLUSIVE yazarsa adımları bir kez tekrarlayın.
-  - Not edin: G, S satırı ve "EKF lidar_time_offset from this run".
+  - Not edin: G, S satırı, "effective lag ... from this run" satırı (yalnızca ölçüm: EKF 0.19 kalır) ve
+    "SOURCE FIX (campaign gate)" satırı.
   - Bu kayıt d)'ye de yarar: ikinci bir adım koşusu yerine floor_step_check.py'yi bunun üzerinde çalıştırın.
 
 T3. KAPI (~/erdem_jackal_data/timing_fix/timing_before.txt'ten)
+  - ÖNCE KAMPANYA KAPISI: T4-T6 yalnızca dosyada "SOURCE FIX (campaign gate): OPEN ..." yazıyorsa VE lab ~/colcon_ws'teki
+    sürücü dosyasını teyit ettiyse. CLOSED ya da teyit yok: T4-T6 yok, T7'ye geçin. Aşağıdaki durumlar G'yi açıklar.
   - GATE PASS (|G| <= 0.03 s): lidar ve tekerlekler zeminde uyuşuyor. Lidar damgaları doğru.
       -> T4-T6 YAPILMAZ. T7'ye geçin.
       -> Kayıt: "T3: gate pass, no source change".
   - G < -0.03 s VE cmd->lidar_point < -0.010 s: lidar zaman çizgisi komutun önünde (fiziksel olarak imkânsız).
-    Lidar zinciri yanlış. T4-T6 yapılır.
+    Lidar zinciri yanlış. T4-T6 YALNIZCA KAMPANYA KAPISI OPEN VE LAB TEYİDİ VARSA yapılır; yoksa Erdem'e söyleyin.
   - G < -0.03 s, C GEÇER:
       - S GEÇER ve F = 1 (alış zamanı) ise geç kalan tekerlek / MCU çizgisidir. Bu kaynağında düzeltilemez. T7'ye geçin.
-      - T4-T6 yalnızca ~3 ms'lik titreşimi giderir: isteğe bağlı, Erdem'e sorun.
+      - T4-T6 yalnızca ~3 ms'lik titreşimi giderir: BU KAMPANYADA YOK.
   - G > +0.03 s: lidar geç. Önce T1'deki bulut yaşına bakın. PTP yok; Erdem'e söyleyin.
 
 T4. PTP MASTER (robot, sudo; ~15 dk). Her alt adımın kendi geri alması var.
@@ -145,21 +164,17 @@ T6. DOĞRULAMA (~13 dk)
        2. T6.3'ü bir kez tekrarlayın.
        Geri alma: sudo systemctl disable --now erdem-ptp4l-lidar@<if>
 
-T7. EKF lidar_time_offset (bizim çalışma alanımız)
-  1. YENİ DEĞER: timing_after.txt'teki "EKF lidar_time_offset from this run"; kapı T3'te durduysa timing_before.txt'teki.
-     Damgalar doğruysa yaklaşık +0.05 s'dir (başlık damgası taramanın başıdır), 0 değil.
-  2. AYARLAYIN: ~/erdem_jackal_ws/src/treadmill/erdem_treadmill_estimator/config/estimator_robot.yaml içindeki
-     "lidar_time_offset: 0.19" satırında. Sonra kestiriciyi yeniden derleyin
-     (colcon build --packages-select erdem_treadmill_estimator) ve kaydedin.
+T7. EKF lidar_time_offset: 0.19 s KALIR (kampanya kuralı 1; yalnızca kayıt, değişiklik yok)
+  1. KAYDEDİN, ölçüm olarak koşu tablosuna: zemin değeri (timing_before.txt'teki "effective lag ... from this run"; T4-T6
+     yapıldıysa timing_after.txt'teki de). estimator_robot.yaml'A DOKUNMAYIN.
+  2. KONTROL, robot "chk" penceresi: ros2 param get /treadmill_ekf lidar_time_offset -> 0.19
   3. BANT KONTROLÜ (g)'deki ilk ayarlı PID koşusu): hızlı bakış "WATCH timing", lidar x çizgisi 1.2-2.2 Hz.
        - <= 5 mm OLMALI. Kalibrasyon: 28 Ekim çevrimi 9.4 mm verdi; G2c 0.9 mm; 2 Kasım 0.7 mm.
        - Ayrıca bant hızı kestiriminin std'si <= 15 mm/s olmalı.
-       - Çapraz kontrol: python3 ~/erdem_jackal_ws/analysis/timing_fix/timing_offset_test.py <koşu kaydı> --lidar pose --windows <kararlı A:B>
-         bant değerini doğrudan yazdırır.
-  4. ÇİZGİ > 5 mm İSE, YA DA BANT DEĞERİ ZEMİN DEĞERİNDEN > 0.05 s FARKLIYSA:
-       1. hemen ros2 param set /treadmill_ekf lidar_time_offset 0.19, ve YAML'a 0.19 geri;
-       2. kaydedin;
-       3. koşuyu tekrarlayın.
+       - Bant değerini de kaydedin:
+         python3 ~/erdem_jackal_ws/analysis/timing_fix/timing_offset_test.py <koşu kaydı> --lidar pose --windows <kararlı A:B>
+  4. ÇİZGİ > 5 mm İSE: çalışan düğümde 0.19 olduğunu kontrol edin (adım 2), not edin ve bir sonraki koşudan önce Erdem'e
+     söyleyin. Bugün başka bir değer denemeyin.
 
 Sonra d) (T2 kaydı üzerinde), e), f), ... ile devam edin.
 
@@ -177,9 +192,10 @@ SON LAB GÜNÜNDEN BU YANA NE DEĞİŞTİ:
       - döndürülmüş ayak izini yan kenarlardan >= 5 mm uzakta tutan bir YANAL BARİYER (yalnızca w'yi değiştirir, ileri
         komutu asla);
       - hız sınırlama aralığına 20 ms üst sınır.
-  - Zamanlama düzeltmesi (bölüm 0, lab 10 Kasım 2026'da onayladı): yalnızca okuma kontrolleri, bir zemin zamanlama testi
-    ve yalnızca kapısı isterse lidarda PTP ile sürücü zaman damgası parametresi; sonra yeni ölçümden EKF lidar_time_offset,
-    ilk bant koşusunda teyit edilir.
+  - Zamanlama düzeltmesi (bölüm 0, lab 10 Kasım 2026'da onayladı): yalnızca okuma kontrolleri ve bir zemin zamanlama testi.
+    Lidarda PTP ve sürücü zaman damgası parametresi yalnızca zemin testi açık, frekanstan bağımsız bir fark gösterirse VE
+    lab ~/colcon_ws'teki sürücü dosyasını teyit ederse. EKF lidar_time_offset tüm bant koşularında 0.19 s KALIR (zemin
+    değeri yalnızca kaydedilir).
   - Profiller: kazançlar ve sınırlar tek bir launch argümanıyla değişir: profile:=tuned (varsayılan) veya
     profile:=baseline (9 Kasım'a kadarki robot PID'i ve sınırları).
 
@@ -324,7 +340,7 @@ b) ROBOTU BUL, BATARYA (~5 dk)
 c) EŞİTLEME VE DERLEME (~15 dk)
   Kaynak = dal timing-fix-20261110 (master + zamanlama düzeltmesi araçları; master 10 Kasım'dan beri ayarlı kontrolcüler). PC:
     cd ~/erdem_jackal_ws && git fetch && git switch timing-fix-20261110 && git pull --ff-only && git log --oneline -1
-        # beklenen: "Timing fix prep: lidar stamp findings, PTP plan with rollbacks, floor offset test, message ages in quicklook; lab sheets updated" (veya sonrası)
+        # beklenen: "Campaign rules: EKF lidar_time_offset stays 0.19 s, source-fix gate, effective-lag wording, OAK-D belt-interaction check; lab sheets updated" (veya sonrası)
     rsync -avn --exclude=build/ --exclude=install/ --exclude=log/ --exclude=src/third_party/ --exclude=.venv_ftms/ --exclude=.git/ \
           --exclude=__pycache__/ --exclude=analysis/baseline_v1/par_n3/ --exclude=analysis/baseline_v1/par_n4/ ./ robot@$ROBOT_IP:erdem_jackal_ws/
   Önce kuru çalıştırma, listeyi okuyun, sonra -n olmadan tekrarlayın. Asla --delete yok.
@@ -338,8 +354,8 @@ c) EŞİTLEME VE DERLEME (~15 dk)
         - testler;
     - erdem_treadmill_tools: sysid step_speeds ve extra_topics (zamanlama testi için ham bulut), belt_video (çevrimdışı),
       simülasyon ortamı koruması;
-    - analysis/timing_fix (yalnızca okuma kontrolleri, yaş ölçer, zemin zamanlama testi, PTP yapılandırması ve birimleri:
-      kopyalanır, kurulmaz);
+    - analysis/timing_fix (yalnızca okuma kontrolleri, yaş ölçer, kampanya kapısı satırıyla zemin zamanlama testi, çevrimdışı
+      OAK-D bant etkileşimi kontrolü, PTP yapılandırması ve birimleri: kopyalanır, kurulmaz);
     - quicklook.py (artık mesaj yaşları ve "WATCH timing" de), belgeler, analiz.
   Robot, "build" penceresi:
     cd ~/erdem_jackal_ws
@@ -412,6 +428,7 @@ YIĞINI BAŞLAT (d'den sonra, robot banda geri)
     ros2 param get /safety_supervisor barrier.lateral_d_min # beklenen: 0.008 (yan kenarlara >= 5 mm)
     ros2 param get /safety_supervisor rate_limit_dt_max     # beklenen: 0.02
     ros2 param get /controller_node margins.x_warn          # beklenen: 0.1
+    ros2 param get /treadmill_ekf lidar_time_offset         # beklenen: 0.19  (kampanya kuralı: bu kampanyada hiç değişmez)
   Ayar noktası kontrolü (kontrolcü bağlı değil, hiçbir şey hareket etmez):
     ros2 service call /controller_node/set_setpoint erdem_treadmill_msgs/srv/SetSetpoint "{x: 0.45, y: 0.0, yaw: 0.0}"
         # beklenen: success=False, mesaj 'refused: footprint ... from the hood ...'
@@ -474,7 +491,10 @@ i) HER KOŞUDAN SONRA HIZLI BAKIŞ (robot, "chk" penceresi, ~15 s)
     - "profile tuned" (h koşularında "baseline") ve "ABOVE THE PROFILE LIMIT" YOK;
     - "supervisor events 0". HERHANGİ BİR "barrier,..." OLAYI = açık nedeni olmayan iptal;
     - "robot e-stop true ... while engaged 0";
-    - "battery: start >= 25.3 V".
+    - "battery: start >= 25.3 V";
+    - koşunun OAK-D KAYDINI SAKLAYIN (~/erdem_jackal_data/ground_truth/<etiket>_oakd/, asla silmeyin, etiketi tekrar
+      kullanmayın): çevrimdışı analysis/timing_fix/belt_interaction.py <kayıt> --belt-speed <dizin>/tag_speed.csv, robot
+      ivmelendiğinde (bant başlangıcı, x adımları) bant hızının değişip değişmediğini kontrol eder.
   İZLENECEKLER (iptal nedeni değil; koşunun yanına not edin):
     - "WATCH command", durağan v_cmd std. Gerçekçi gürültülü simülasyon: ayarlı PID ~6-8 mm/s, robot PID ~5-6 mm/s
       (G2c robotu: 5.8). Robotta baseline PID'inkinin yaklaşık 1.5 katından fazlası = D terimi modelden fazla gürültü

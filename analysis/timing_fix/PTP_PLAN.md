@@ -5,6 +5,17 @@
 - linuxptp on the robot;
 - "the Hesai driver timestamp parameter in the Clearpath config".
 
+**Campaign rules (11 Nov 2026).** The 0.19 s is an effective lag between wheel-derived and lidar-derived motion, not a
+confirmed clock offset.
+- **EKF:** `lidar_time_offset` stays **0.19 s** for every belt run of this campaign, whatever the floor test gives. Step E
+  records the floor value as a measurement only and does not change the EKF. Why: 0.19 s was validated on the belt, all
+  tuning assumed it, and a lower value could bring back the 1.7 Hz oscillation.
+- **Gate for P / D on the lab day:** both are needed, else no PTP and no driver change:
+  1. the floor test shows a clear, frequency-independent offset of the lidar time line: Q PASS, G < −0.03 s with
+     `cmd->lidar_point` < −0.010 s, and the pure-delay check present and PASS (`SOURCE FIX (campaign gate): OPEN ...`);
+  2. the lab confirms the driver file in the owner's `~/colcon_ws` (R2).
+  The optional "PTP only for the ~3 ms jitter" in step G does not apply in this campaign.
+
 **Approval scope check (step R2 decides it).** Clearpath 2.9 does not launch the Hesai driver. In
 `clearpath_config/sensors/types/lidars_3d.py` the Hesai entry is URDF-only (`launch_enabled` is forced `False`), and only
 `frame_id` / `device_ip` / `port` are mapped. On this robot, `pros01_bringup hesai_xt32.launch.py` in `~/colcon_ws` starts
@@ -31,7 +42,7 @@ Every robot change is logged in `~/CHANGES_BY_ERDEM.md` with the template at the
 | Hesai driver time source | `lidar[0].driver.use_timestamp_type` in the YAML the driver loads: `config_path` if the launch passes one, else `<PROJECT_SOURCE_DIR>/config/config.yaml` of the robot's HesaiLidar_ROS_2.0 checkout (R2 prints the path) | `1` (receive time) | `0` (lidar time) |
 | Lidar clock source | XT32 web page, time synchronisation | as found (R5, photo) | PTP: IEEE 1588v2, domain 0, UDP/IPv4, E2E |
 | PTP master | new: `/etc/linuxptp/erdem-lidar-ptp4l.conf`, `/etc/systemd/system/erdem-ptp4l-lidar@.service`, package `linuxptp` | none | ptp4l master on the lidar interface |
-| EKF | `lidar_time_offset` in `~/erdem_jackal_ws/.../estimator_robot.yaml` (our workspace) | 0.19 | measured residual (step E) |
+| EKF | `lidar_time_offset` in `~/erdem_jackal_ws/.../estimator_robot.yaml` (our workspace) | 0.19 | **unchanged, 0.19 in this campaign** (step E records the measurement only) |
 
 **What the stamps mean (HesaiLidar_SDK_2.0, XT32 = protocol 6.1, `udp6_1_parser.h`):**
 - `use_timestamp_type` 0: each packet's time is the lidar's own clock (packet tail, UTC date + microseconds).
@@ -96,7 +107,8 @@ ros2 run erdem_treadmill_tools sysid --ros-args -p profile:=linear_steps -p step
 python3 ~/erdem_jackal_ws/analysis/timing_fix/timing_offset_test.py ~/erdem_jackal_data/bags/sysid_linear_steps_<time> --label before
 ```
 
-Q must PASS (else repeat the steps). Note G, S and the EKF value.
+Q must PASS (else repeat the steps). Note G, S, the effective lag (EKF convention; a measurement only) and the
+`SOURCE FIX (campaign gate)` line.
 
 ## G. Gate: is there anything to fix at the source?
 
@@ -107,10 +119,11 @@ From `timing_before.txt`:
   - **Recommendation: stop here. Do not install PTP for timing reasons** and do not touch the driver.
   - Go to step E with the belt check only.
 - **G < −0.03 s and `cmd->lidar_point` < −0.010 s:** the lidar's time line is ahead of the command. That is impossible
-  physically, so the lidar chain is wrong. Do P, D, V.
+  physically, so the lidar chain is wrong. Do P, D, V **only if the pure-delay check also PASSes (frequency-independent)
+  and the lab has confirmed the driver file** (campaign rules); otherwise stop here and tell Erdem.
 - **G < −0.03 s, C passes:**
   - With S PASS and R2 showing receive-time mode, the lidar is on the PC clock, so the wheel / MCU line is late. That is not fixable at the source; go to E.
-  - If you still want the lidar on PTP (it removes the ~3 ms jitter), P, D, V are safe to do.
+  - PTP only for the ~3 ms jitter: not in this campaign (campaign rules above).
 - **G > +0.03 s:** the lidar is late. Look at the cloud age (R4) and the driver CPU first; no PTP.
 
 ## P. PTP master on the robot (~15 min)
@@ -222,33 +235,37 @@ The driver reads the YAML at start: nothing is rebuilt, and nothing else in `~/c
   Fail: roll back D and P3 (disable).
 - **V4:** enable the ptp4l unit at boot (`sudo systemctl enable erdem-ptp4l-lidar@<if>`), then repeat V3 once.
 
-## E. EKF lidar_time_offset
+## E. EKF lidar_time_offset: stays 0.19 s in this campaign (measurement only)
 
-The EKF needs the offset of the **header stamp**, which is the scan start. With exact stamps that is about +0.05 s (mid-scan), not 0.
+The EKF needs the offset of the **header stamp**, which is the scan start. With exact stamps the floor value would be about
++0.05 s (mid-scan), not 0. **In this campaign the EKF is not changed** (campaign rules at the top): `lidar_time_offset` stays
+**0.19 s** for every belt run, whatever the floor test gives, also after P / D / V.
 
-1. **New value:** `lidar_time_offset_floor` from `timing_after.txt`, or from `timing_before.txt` if the gate stopped before P.
-   Set it on our workspace's `estimator_robot.yaml`, which is our file; log it.
+1. **Record, do not apply:** note the effective lag from `timing_before.txt` (and `timing_after.txt` if P / D / V ran) in the
+   run table as a measurement. Do not edit `estimator_robot.yaml`. Check on the robot:
+   `ros2 param get /treadmill_ekf lidar_time_offset` → 0.19.
 2. **Belt check (first belt run, tuned PID, 1.0 km/h):** quicklook's `WATCH timing` line, the lidar x line at 1.2–2.2 Hz, must stay **≤ 5 mm**.
    - Calibration: G2 on 28 Oct with the 1.67 Hz cycle gave 9.4 mm; G2c 0.9 mm; 2 Nov 0.7 mm.
    - Also check the belt-speed estimate std ≤ 15 mm/s.
-   - **Cross-check:** `timing_offset_test.py <run> --lidar pose --windows <steady part>` gives the belt value directly (the 28 Oct method; it gives +0.187 s on G2).
-3. **If the line is above 5 mm, or the belt value differs from the floor value by > 0.05 s:**
-   - set `lidar_time_offset` back to **0.19** (`ros2 param set /treadmill_ekf lidar_time_offset 0.19` at once, and in the YAML);
-   - log it;
-   - repeat the run.
+   - **Record:** `timing_offset_test.py <run> --lidar pose --windows <steady part>` gives the belt value directly (the 28 Oct
+     method; +0.187 s on G2). A measurement, next to the floor value.
+3. **If the line is above 5 mm with 0.19:** note it, check `lidar_time_offset` is 0.19 on the running node, and tell Erdem
+   before the next run. Do not try other values on the lab day.
 
-   Floor and belt can differ legitimately. On 28 Oct the lidar was ahead of the wheels by −20 to +67 ms at 0.5 Hz but 170–240 ms at 1.75 Hz (cross-spectrum phase), so part of
-   the 0.19 s may be belt dynamics, not a clock offset (README).
+Floor and belt can differ legitimately. On 28 Oct the lidar was ahead of the wheels by −20 to +67 ms at 0.5 Hz but 170–240 ms
+at 1.75 Hz (cross-spectrum phase), so part of the 0.19 s may be belt dynamics, not a clock offset (README). `belt_interaction.py`
+tests that offline on the OAK-D belt speed.
 
 ## Template for ~/CHANGES_BY_ERDEM.md (one entry per step actually done)
 
 ```
-<date -u>: TIMING FIX step <R|P1|P2|P3a|P4|D|V|E> - approved by the lab on 10 Nov 2026 (lidar time source, linuxptp, Hesai
+<date -u>: TIMING FIX step <R|P1|P2|P3a|P4|D|V> - approved by the lab on 10 Nov 2026 (lidar time source, linuxptp, Hesai
 driver timestamp parameter).
   What:     <exact change, e.g. "use_timestamp_type 1 -> 0 in <file F>", "installed linuxptp 4.0-1ubuntu1.1 (offline .deb,
             sha256 4fdcbb6a...)", "erdem-ptp4l-lidar@<if> started / enabled", "lidar web page: time source <old> -> PTP">
-  Why:      the lidar poses and the wheel / IMU data were 0.19 s apart on the EKF's time line (28 Oct); the floor test before
-            the change gave G = <value> s (timing_before.txt); <gate decision>.
+  Why:      effective lag of 0.19 s between wheel-derived and lidar-derived motion on the EKF's time line (28 Oct); the
+            floor test before the change gave G = <value> s (timing_before.txt); campaign gate OPEN and lab confirmation of
+            the driver file: <yes / who>.
   Backup:   <F.bak-erdem-<date> / photo of the lidar page / none needed>
   Rollback: <exact command(s) from PTP_PLAN.md for this step>
   Check:    <age_probe / timing_after / V3 result>; other users: system clock not touched (ptp4l master-only, software time

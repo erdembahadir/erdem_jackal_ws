@@ -47,3 +47,21 @@ def test_windows_merge():
     v = np.where((t > 5) & (t < 9), 0.1, 0.0) + np.where((t > 20) & (t < 22), -0.1, 0.0)
     w = tc.motion_windows(t, v)
     assert len(w) == 2 and w[0][0] == pytest.approx(4.0, abs=0.05)
+
+
+def test_source_fix_gate_campaign():
+    # Nov 2026 campaign gate: closed for correct stamps and for an offset the lidar source cannot fix (lidar not before the command)
+    from timing_offset_test import source_fix_gate
+    for err in (0.0, 0.14):
+        res = analyse(synth.make_run(lidar_stamp_error=err))
+        ok, txt = source_fix_gate(res, criteria(res))
+        assert not ok and txt.startswith('CLOSED')
+    # open (pending lab confirmation) only for a clear, frequency-independent lidar line ahead of the command
+    res = {'lags': {'cmd->wheel': {'lag': 0.15}, 'cmd->lidar_point': {'lag': -0.05}}}
+    crit = {'Q': (True, ''), 'pure_delay (info)': (True, '')}
+    ok, txt = source_fix_gate(res, crit)
+    assert ok and 'lab confirms' in txt
+    crit['pure_delay (info)'] = (False, '')          # frequency-dependent: closed
+    assert not source_fix_gate(res, crit)[0]
+    del crit['pure_delay (info)']                    # not shown: closed
+    assert not source_fix_gate(res, crit)[0]

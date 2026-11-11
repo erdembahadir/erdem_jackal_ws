@@ -11,8 +11,10 @@ Lags (L > 0: the second signal is later; all with the same zero-phase band-pass)
   cmd->wheel, cmd->imu, cmd->lidar(point), cmd->lidar(stamp), wheel->lidar(point), wheel->lidar(stamp), imu->lidar(point)
   lidar(point): pose time-tagged with the mean per-point time of the matched points (what the pose really describes);
   lidar(stamp): the header stamp (first packet of the frame), which the localizer copies and the EKF uses.
-EKF value: lidar_time_offset_floor = -lag(wheel->lidar(stamp)) (convention of analysis/lab_20261028/estimate_lidar_offset.py:
-a pose stamped t describes wheel time t + offset).  With correct stamps this is ~ +0.05 s (mid-scan), not 0.
+Effective lag (measurement only): lidar_time_offset_floor = -lag(wheel->lidar(stamp)), the effective lag between wheel-derived
+and lidar-derived motion in the convention of the EKF parameter lidar_time_offset (analysis/lab_20261028/estimate_lidar_offset.py:
+a pose stamped t describes wheel time t + offset).  With correct stamps this is ~ +0.05 s (mid-scan), not 0.  It is printed as a
+measurement; in the Nov 2026 belt campaign the EKF keeps 0.19 s whatever this gives (lab sheets, section 0).
 
 Criteria (each printed PASS / FAIL):
   Q  quality: corr(cmd->wheel) and corr(wheel->lidar) >= 0.90 overall; >= 4 motion windows; robust spread (1.4826 x MAD) of
@@ -32,6 +34,9 @@ Criteria (each printed PASS / FAIL):
      0.095..0.130 s (a 37 s age = PTP UTC/TAI offset, see PTP_PLAN.md), frame interval std <= 2 ms.
   Pure-delay check (information): delay from the wheel->lidar(point) cross-spectrum phase at 0.3-2.5 Hz (coherence >= 0.8);
      spread <= 0.03 s -> behaves like a pure time offset.
+  SOURCE FIX (campaign gate, Nov 2026): OPEN only for a clear, frequency-independent offset of the lidar time line: Q PASS, G < -0.03 s
+     with cmd->lidar(point) < -0.010 s, and the pure-delay check present and PASS.  Even then PTP / the driver change also need
+     the lab's confirmation of the driver file in the owner's ~/colcon_ws.  Anything else: CLOSED (no PTP, no driver change).
 """
 import argparse
 import json
@@ -131,7 +136,8 @@ def criteria(res, before=None):
     if 'cmd->lidar_point' in L:
         G = g('cmd->lidar_point') - g('cmd->wheel')
         if abs(G) <= 0.03:
-            verdict = 'lidar and wheels agree: lidar stamps are right; the belt 0.14 s is not a lidar clock error -> no PTP for timing'
+            verdict = ('lidar and wheels agree: lidar stamps are right; the effective lag seen on the belt is not a lidar clock '
+                       'error -> no PTP for timing')
         elif G < -0.03 and g('cmd->lidar_point') < -0.010:
             verdict = 'lidar time line EARLY (before the command): the lidar chain is wrong -> apply the source fix'
         elif G < -0.03:
@@ -149,9 +155,35 @@ def criteria(res, before=None):
         bl = before['lags'].get('cmd->lidar_point', {}).get('lag', np.nan)
         dl = g('cmd->lidar_point') - bl
         ok = bool(cc) and 0.095 <= cc['age_median'] <= 0.130 and cc['frame_interval_std'] <= 0.002
-        out['A'] = (ok, f'delta lag(cmd->lidar_point) {dl:+.4f} s; EKF offset before {before.get("lidar_time_offset_floor", np.nan):+.3f}'
+        out['A'] = (ok, f'delta lag(cmd->lidar_point) {dl:+.4f} s; effective lag before {before.get("lidar_time_offset_floor", np.nan):+.3f}'
                         f' -> after {res.get("lidar_time_offset_floor", np.nan):+.3f} s')
     return out
+
+
+def source_fix_gate(res, crit):
+    """Campaign gate (Nov 2026): (open, text).  Open only for a clear, frequency-independent offset of the lidar time line."""
+    L = res['lags']
+    why = []
+    if not crit.get('Q', (False,))[0]:
+        why.append('Q not PASS')
+    if 'cmd->lidar_point' not in L or 'cmd->wheel' not in L:
+        why.append('no lidar point lag')
+    else:
+        G = L['cmd->lidar_point']['lag'] - L['cmd->wheel']['lag']
+        if abs(G) <= 0.03:
+            why.append(f'no clear offset, G {G:+.3f} s')
+        elif not (G < -0.03 and L['cmd->lidar_point']['lag'] < -0.010):
+            why.append(f'G {G:+.3f} s, but the lidar is not ahead of the command (cmd->lidar_point '
+                       f'{L["cmd->lidar_point"]["lag"]:+.3f} s >= -0.010): not a lidar-source error, PTP / driver cannot fix it')
+    pd = crit.get('pure_delay (info)')
+    if pd is None:
+        why.append('pure-delay check missing (too little coherence): frequency independence not shown')
+    elif not pd[0]:
+        why.append('delay depends on frequency (pure-delay check FAIL)')
+    if why:
+        return False, 'CLOSED: no PTP, no driver change today (' + '; '.join(why) + ')'
+    return True, ('OPEN only if the lab confirms the driver file in the owner\'s ~/colcon_ws (T1 R2); without that confirmation: '
+                  'CLOSED, no PTP, no driver change')
 
 
 def report(res, crit, label):
@@ -170,9 +202,12 @@ def report(res, crit, label):
         lines.append('  per window wheel->lidar(stamp) / (point): ' + ', '.join(
             f'{w["wheel->lidar_stamp"]:+.3f}/{w["wheel->lidar_point"]:+.3f}' for w in res['windows']))
     if 'lidar_time_offset_floor' in res:
-        lines.append(f'  EKF lidar_time_offset from this run: {res["lidar_time_offset_floor"]:+.3f} s')
+        lines.append(f'  effective lag wheel->lidar (EKF convention) from this run: {res["lidar_time_offset_floor"]:+.3f} s  '
+                     '(measurement only; the EKF keeps lidar_time_offset 0.19 s for the belt runs of this campaign)')
     for k, (ok, txt) in crit.items():
         lines.append(f'  {k:18s} {"PASS" if ok else "FAIL"}  {txt}')
+    if 'GATE' in crit:
+        lines.append(f'  SOURCE FIX (campaign gate): {source_fix_gate(res, crit)[1]}')
     if 'Q' in crit and not crit['Q'][0]:
         lines.append('  RESULT: INCONCLUSIVE (quality) - repeat the steps')
     return '\n'.join(lines)

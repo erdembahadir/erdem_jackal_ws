@@ -17,8 +17,9 @@ Also (10 Nov, timing fix): message age per topic = bag receive time - header sta
 the robot clock), median / p95 / min / max, checked against EXPECTED_AGE (medians of the 26 Oct - 2 Nov robot bags); a stamp
 ahead of its receive time, or the lidar cloud outside 95-130 ms, is a clock problem (e.g. PTP / UTC-TAI 37 s).  The headers are
 read from the raw bytes (no deserialization), the cloud included (only its header; --no-cloud-age skips the cloud).  WATCH
-timing: the largest x line of the lidar pose at 1.2-2.2 Hz in the steady window (the 1.67 Hz cycle of 28 Oct came from the
-lidar / wheel time alignment; after any change of the EKF lidar_time_offset it must stay small).
+timing: the largest x line of the lidar pose at 1.2-2.2 Hz in the steady window (the 1.67 Hz cycle of 28 Oct came from an
+uncompensated effective lag between wheel-derived and lidar-derived motion, 0.19 s on the belt, not a confirmed clock offset;
+the EKF's lidar_time_offset 0.19 compensates it and the line must stay small).
 The clouds are not deserialized.  Times are seconds from the bag start.
 """
 import argparse
@@ -368,7 +369,8 @@ def main():
                 i_ = int(np.argmax(amp_[kk_]))
                 summ['tline'] = float(amp_[kk_][i_])
                 print(f' WATCH timing: lidar x line 1.2-2.2 Hz, steady: {f_[kk_][i_]:.2f} Hz {amp_[kk_][i_]:.1f} mm'
-                      + (f'  ABOVE {TIMING_LINE_MM:.0f} mm: limit cycle (lidar / wheel time alignment, EKF lidar_time_offset)'
+                      + (f'  ABOVE {TIMING_LINE_MM:.0f} mm: limit cycle (effective lag between wheel-derived and lidar-derived motion not '
+                         f'compensated; EKF lidar_time_offset should be 0.19)'
                          if amp_[kk_][i_] > TIMING_LINE_MM else ''))
     # message ages (stamp vs receive)
     ages = message_ages(path, with_cloud=not a.no_cloud_age)
