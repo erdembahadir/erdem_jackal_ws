@@ -515,6 +515,33 @@ i) HER KOŞUDAN SONRA HIZLI BAKIŞ (robot, "chk" penceresi, ~15 s)
       Gazebo
     Konsol STOP x tepesi [mm], Gazebo               +42                +56                        +98                  +55
 
+j) BOZUCU ETKİ TESTİ: KARTON ŞERİTLER (protokol koşularından sonra; önce ayarlı PID, sonra SMC, sonra ADRC; 1.0 km/h, koşu başına ~4 dk)
+  NE: düz karton şeritler, 3, 6 VE 10 mm KALINLIKTA, bant genişliğinin yaklaşık %80'i (~40 cm), dönen bandın ön kısmına
+  elle konur, böylece İKİ TEKER DE ÜZERİNDEN GEÇER. ASLA 10 mm'DEN YÜKSEK BİR ŞEY YOK. Yalnızca düz karton: bant, zımba,
+  gevşek katman yok.
+  KURAL İSTİSNASI, YALNIZCA BU TEST: YERLEŞTİREN kişi dönen banda dokunabilir, YALNIZCA ön kenara şeridi düz koymak için;
+  eller asla şeridin ön kenarından daha içeri girmez ve robota yaklaşmaz. Diğer herkes: g)'deki gibi. Arkadaki kişi
+  asla banda uzanmaz: şerit yalnızca arka uçtan düştükten sonra alınır.
+  GÖREVLER (ANAHTAR ve PC'ye ek olarak, docs/BRINGUP.md):
+    - YERLEŞTİREN: önde (konsol tarafı), bandın yanında; şeridi ANAHTAR'ın "başla"sıyla koyar.
+    - ARKADAKİ KİŞİ: bandın arkasında (mümkünse OAK-D'nin görüşü dışında): şerit banttan çıkınca "çıktı" der.
+    - PC: her olayda işaretçiye (mark_events.py) basar.
+  ETİKETLER: dist_<ctrl>_r<n>: dist_pid_r1, dist_smc_r1, dist_adrc_r1 (tekrarlanan koşu: sonraki r<n>).
+  HER KOŞU (önce: robot x0'da, kontrolcü seçili ve kontrol edildi, est OK, ip takılı, güvenlik anahtarı takılı ve klipsi
+  ANAHTAR'da, e-stop serbest, FTMS terminali, batarya >= 25.3 V ve not edildi):
+    1. Robot rec: ros2 run erdem_treadmill_tools run_recorder --ros-args -p label:=dist_pid_r1
+    2. PC oakd: record_oakd.py --run dist_pid_r1 --fps 120 --show --exposure <us> --iso <n>   (bugün önizlemede kilitlenen değerler)
+    3. PC marks: python3 ~/erdem_jackal_ws/analysis/disturbance/mark_events.py --run dist_pid_r1
+    4. PC konsolu "e". ANAHTAR: konsol START, yalnızca hız artırarak 1.0 km/h. PC marks: s
+    5. Kararlı hızda 20 s bekleyin.
+    6. 3 mm: ANAHTAR "başla" der, yerleştiren şeridi koyar; şerit banda değdiği an PC 3. Arkadaki kişi "çıktı" -> PC 3o.
+    7. Robot konsolda 5 mm içine dönene kadar ve en az 20 s bekleyin; sonra 6 mm (6 / 6o), aynı bekleme, sonra 10 mm (10 / 10o).
+    8. 10o'dan 20 s sonra: ANAHTAR: konsol STOP (PC x). Bant durdu -> PC "d" -> rec, oakd ve marks'ta Ctrl-C -> e-stop AÇIK.
+    9. i)'deki gibi hızlı bakış (supervisor events, ABORT CHECK).
+  İPTAL KURALLARI DEĞİŞMEDİ (ÖNCE ANAHTAR, sonra yukarıdaki durdurma sırası): |x| > 10 cm (ADRC: 15 cm), |y| > 2 cm, gözle
+  görülen salınım, est INVALID, konsol alarmı, COMMAND BUT NO WHEEL MOTION. Ayrıca bir şerit KATLANIRSA, SIKIŞIRSA ya da
+  İKİ TEKERİN ALTINDAN GEÇMEZSE iptal. İptalden sonra (PC a) bugün o kontrolcüyle başka şerit yok.
+
 BUGÜNÜN SONU
   6 Kasım'daki gibi:
     1. Her yerde Ctrl-C (FTMS ve OAK-D dahil), tmux kill-session -t erdem.

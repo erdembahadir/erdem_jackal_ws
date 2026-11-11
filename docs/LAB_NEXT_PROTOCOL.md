@@ -625,6 +625,41 @@ case):
 | x step overshoot [%], sim nominal / slowest / Gazebo | 26 / 38 / 28 | 9 / 14 / 10 | 0 / 0 / 0 | 22 / 30 / 24 |
 | Console STOP x peak [mm], Gazebo | +42 | +56 | +98 | +55 |
 
+## j) Disturbance test: cardboard strips (after the protocol runs; tuned PID, then SMC, then ADRC; 1.0 km/h, ~4 min per run)
+
+**What:** flat cardboard strips, **3, 6 and 10 mm thick**, about **80 % of the belt width (~40 cm)**, placed by hand at the
+front of the running belt so that **both wheels drive over them**. **Nothing taller than 10 mm, ever.** Plain cardboard only:
+no tape, staples or loose layers.
+
+**Rule exception, this test only:** the **placer** may touch the running belt, **only to lay a strip flat at the front edge**,
+hands never further onto the belt than the strip's front edge and never near the robot. Everyone else: as in g).
+The rear person never reaches onto the belt: a strip is picked up only after it has fallen off the rear end.
+
+**Roles** (in addition to KEY and PC, `docs/BRINGUP.md`):
+- **Placer**, at the front (console end), beside the belt: lays the strip on KEY's "go".
+- **Rear person**, behind the belt (out of the OAK-D's view if possible): calls **"off"** when the strip leaves the belt.
+- **PC** presses the markers (`mark_events.py`) on each event.
+
+**Labels:** `dist_<ctrl>_r<n>`: `dist_pid_r1`, `dist_smc_r1`, `dist_adrc_r1` (a repeated run: next `r<n>`).
+
+**Per run** (before: robot at x0, controller selected and checked, `est OK`, tether, safety key in with its clip on KEY,
+e-stop released, FTMS terminal, battery >= 25.3 V noted):
+1. Robot `rec`: `ros2 run erdem_treadmill_tools run_recorder --ros-args -p label:=dist_pid_r1`
+2. PC `oakd`: `record_oakd.py --run dist_pid_r1 --fps 120 --show --exposure <us> --iso <n>` (the values locked today in the preview)
+3. PC `marks`: `python3 ~/erdem_jackal_ws/analysis/disturbance/mark_events.py --run dist_pid_r1`
+4. PC console `e`. **KEY:** console START, speed up only to 1.0 km/h. PC `marks`: `s`.
+5. Wait **20 s** at steady speed.
+6. **3 mm:** KEY says "go", the placer lays the strip; PC `3` the moment it lies on the belt. Rear person "off" → PC `3o`.
+7. Wait until the robot is back within **5 mm** (console) and at least **20 s**; then **6 mm** (`6` / `6o`), the same wait,
+   then **10 mm** (`10` / `10o`).
+8. 20 s after `10o`: **KEY: console STOP** (PC `x`). Belt stopped → PC `d` → Ctrl-C in `rec`, `oakd` and `marks` →
+   e-stop ON.
+9. Quick-look as in i) (`supervisor events`, `ABORT CHECK`).
+
+**Abort rules: unchanged** (KEY first, then the stop order above): |x| > **10 cm** (**ADRC: 15 cm**), |y| > **2 cm**, visible
+oscillation, `est INVALID`, the console alarm, `COMMAND BUT NO WHEEL MOTION`. Also abort if a strip **folds, jams or does
+not pass under both wheels**. After an abort (PC `a`), no further strips with that controller today.
+
 ## End of today
 
 As on 6 Nov:
