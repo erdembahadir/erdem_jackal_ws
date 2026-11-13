@@ -178,9 +178,12 @@ def main():
     for src, dst in ((os.path.join(WS, 'analysis/lateral/results/lateral_ysteps.csv'), 'ysteps.csv'), (os.path.join(WS, 'analysis/lateral/results/lateral_plant_id.csv'), 'plant_id.csv'),
                      (f'{MATLAB}/design/pid_tuning_amax/results/pid_tuning_amax_table.csv', 'sim_pareto.csv'), (f'{MATLAB}/design/timing/results/lag_linear.csv', 'sim_lag.csv'),
                      (f'{MATLAB}/design/pid_tuning_amax/results/combined_table.csv', 'sim_combined.csv'),
-                     (f'{MATLAB}/design/pid_tuning_amax/robustness/results/noise_check.csv', 'sim_noise_realistic.csv')):
+                     (f'{MATLAB}/design/pid_tuning_amax/robustness/results/noise_check.csv', 'sim_noise_realistic.csv'),
+                     (f'{MATLAB}/design/pid_tuning_amax/robustness/results/noise_check_smc_adrc.csv', 'sim_noise_realistic_smc_adrc.csv'),
+                     (f'{MATLAB}/design/timing/results/lag_linear_smc_adrc.csv', 'sim_lag_smc_adrc.csv')):
         if os.path.isfile(src):
             shutil.copy(src, os.path.join(DATA, dst))
+    write(os.path.join(DATA, 'sim_sweeps_ms1455.csv'), design_sweeps())
     gz = []
     for base, dly in (('protocol_gz_delay0', 0), ('protocol_gz_delay', 100)):
         for d in sorted(glob.glob(os.path.expanduser(f'~/erdem_jackal_data/{base}/*_gz_*'))):
@@ -194,6 +197,32 @@ def main():
                        'ss_x_rms_mm': g('Steady x RMS [mm]'), 'stop_x_peak_mm': g('Console STOP: x peak [mm]')})
     write(os.path.join(DATA, 'gz_delay.csv'), gz)
     print(f'runs.csv {len(rows)} runs, box_hits.csv {len(hit_rows)} hits -> {DATA}')
+
+
+def design_sweeps():
+    """Design sweeps at Ms 1.455, a_max 1.9, design noise model, worst lag case (pid_tuning_amax cell files; tune_smc_adrc): one row per feasible design.
+    PI: ray r; PID: rays (r, Td); SMC: lambda_x (shape); ADRC: wo/wc (shape; grid48 + grid100 merged). chosen = 1 for the design used on the robot."""
+    import scipy.io as sio
+    res = f'{MATLAB}/design/pid_tuning_amax/results'
+    ld = lambda f, k: sio.loadmat(os.path.join(res, f), squeeze_me=True, struct_as_record=False)[k]
+    out = []
+    for c in ('PI', 'PID'):
+        cell = ld(f'cell_a190_ms1455_{c}.mat', 'cell')
+        for x in cell.X:
+            if np.isfinite(x.peak):
+                out.append({'controller': c.lower(), 'param': 'r' if c == 'PI' else 'r;Td', 'value': f'{x.r:.4g}' if c == 'PI' else f'{x.r:.4g};{x.Td:.4g}', 'peak_mm': round(float(x.peak), 3),
+                            'cmd_v_std_mms': round(float(x.std), 4), 'Ms': round(float(x.ms), 4), 'chosen': int(abs(x.r - cell.best.r) < 1e-9 and abs(x.Td - cell.best.Td) < 1e-9)})
+    for c, files, chosen in (('smc', ('SMC_ms1455_a190.mat',), 1.8166), ('adrc', ('ADRC_ms1455_a190_grid48.mat', 'ADRC_ms1455_a190_grid100.mat'), 48)):
+        seen = {}
+        for f in files:
+            for x in ld(f'smc_adrc/{f}', 'T').X:
+                if np.isfinite(x.peak) and round(float(x.shape), 3) not in seen:
+                    seen[round(float(x.shape), 3)] = x
+        for k in sorted(seen):
+            x = seen[k]
+            out.append({'controller': c, 'param': 'lambda_x' if c == 'smc' else 'wo/wc', 'value': f'{x.shape:.4g}', 'peak_mm': round(float(x.peak), 3), 'cmd_v_std_mms': round(float(x.std), 4),
+                        'Ms': round(float(x.ms), 4), 'chosen': int(abs(x.shape - chosen) < 1e-3)})
+    return out
 
 
 if __name__ == '__main__':

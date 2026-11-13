@@ -15,9 +15,20 @@
 
 \begin{document}
 \begin{frontmatter}
-\title{Dynamic positioning of a skid-steer robot on a treadmill: PID, sliding-mode and active-disturbance-rejection control at a common robustness margin}
-\author[a]{\todo{authors}}
-\affiliation[a]{organization={\todo{affiliation}}}
+\title{Dynamic positioning of a skid-steer robot on a treadmill: PID, sliding-mode and active-disturbance-rejection control at a common longitudinal robustness margin}
+\author[a]{Erdem Bahad{\i}r\corref{cor1}}
+\author[b]{Abdulkadir \"{U}nal}
+\cortext[cor1]{Corresponding author. E-mail: \todo{email}.}
+\affiliation[a]{organization={Mechatronics Engineering Programme, Graduate School, Istanbul Technical University},
+            addressline={Maslak},
+            city={Istanbul},
+            postcode={34469},
+            country={T\"{u}rkiye}}
+\affiliation[b]{organization={Faculty of Electrical and Electronics Engineering, Istanbul Technical University},
+            addressline={Maslak},
+            city={Istanbul},
+            postcode={34469},
+            country={T\"{u}rkiye}}
 
 \begin{abstract}
 \todo{abstract}. A Clearpath Jackal holds station on a running treadmill using a lidar scan-to-reference localizer and an EKF. Three controllers (PID with derivative on the measurement, sliding-mode, linear ADRC)
@@ -43,7 +54,7 @@ Fig.~\ref{fig:setup} shows the setup and Fig.~\ref{fig:block} the control archit
 
 \section{Controllers and the common tuning rule}\label{sec:control}
 \todo{laws, the common worst-case Ms rule, the design sweep.} In simulation the tuned PID reaches a belt-start peak of \SimPidPeak{}~mm (slowest lag case). Its command noise (std of $v_{cmd}$ in the 20~s before the first protocol step) is \SimPidCmdStdDesign{}~mm/s with the design noise model of the tuning sweep and \SimPidCmdStdRealWorst{}~mm/s (worst lag case; \SimPidCmdStdRealNominal{}~mm/s nominal) with the realistic noise model; on hardware it is \HwPidCmdStd{}~mm/s, i.e.\ \HwOverRealWorst{}--\HwOverRealNominal{} times the realistic-noise simulation (\HwOverDesign{} times the design-noise value). Fig.~\ref{fig:pareto} compares the three.
-\begin{figure*}[t]\centering\includegraphics{fig3_pareto}\caption{Belt-start peak against command noise: design sweep (design noise model), the same controllers with the realistic noise model, and the hardware protocol runs; one definition of the command noise for all.}\label{fig:pareto}\end{figure*}
+\begin{figure*}[t]\centering\includegraphics{fig3_pareto}\caption{Belt-start peak against command noise (std of $v_{cmd}$ in the 20~s before the first protocol step, one definition for all). \textbf{At matched Ms and matched or lower command noise, neither SMC nor ADRC reaches the PID's belt-start peak:} at the bound Ms~$=1.455$ the best SMC design reaches \SweepSmcBestPeak{}~mm and the best ADRC design \SweepAdrcBestPeak{}~mm, against \SweepPidChosenPeak{}~mm for the PID (design noise model), and with the realistic noise model \RealSmcPeak{} and \RealAdrcPeak{}~mm against \RealPidPeak{}~mm. Curves: design sweeps at worst-case longitudinal Ms~$=1.455$ (slowest lag case, $a_{max}$ 1.9~m/s$^2$, design noise model; PID: lower envelope of the $(r, T_d)$ rays, all rays faint; PI: ray $r$; SMC: $\lambda_x$; ADRC: $\omega_o/\omega_c$); filled: chosen design. Grey: PI and PID at a relaxed bound (Ms 1.6--2.0). Open markers: the chosen designs with the realistic noise model (worst lag case); x: hardware protocol runs at 1.0~km/h. The SMC at this bound behaves as its PI equivalent and coincides with the PI. The tuned PID's hardware command noise (\HwPidCmdStd{}~mm/s, median of the protocol runs) is \HwOverRealWorst{}--\HwOverRealNominal{} times the realistic-noise simulation (\SimPidCmdStdRealWorst{}~mm/s worst lag, \SimPidCmdStdRealNominal{}~mm/s nominal) and \HwOverDesign{} times the design-noise value (\SimPidCmdStdDesign{}~mm/s).}\label{fig:pareto}\end{figure*}
 
 \section{Results}\label{sec:results}
 \subsection{Belt start, steps and speed changes}
@@ -64,7 +75,7 @@ without the run with a late localizer: runs \BoxFaultRunsFastNoSmcFour{} against
 
 \subsection{Lag sensitivity}
 \todo{sim Ms against added delay; Gazebo +100~ms; hardware: localizer latency p95 rose from \LatencyFirst{} to \LatencyLateMax{}~ms over the day; the run with a pose age of \SmcFourAge{}~ms had a belt-start peak of \SmcFourBeltStart{}~mm.} (Fig.~\ref{fig:lag})
-\begin{figure*}[t]\centering\includegraphics{fig8_lag}\caption{Lag sensitivity: simulation, Gazebo with an injected estimate delay, and hardware against the measured pose age.}\label{fig:lag}\end{figure*}
+\begin{figure*}[t]\centering\includegraphics{fig8_lag}\caption{Lag sensitivity: (a) simulated worst-case longitudinal Ms against the added uncompensated delay for the tuned PID, SMC and ADRC and the baseline PID (solid: nominal lag case, dashed: slowest lag case; dotted line: the design bound 1.455; unstable points not drawn), (b) Gazebo with an injected estimate delay, (c) hardware against the measured pose age.}\label{fig:lag}\end{figure*}
 
 \subsection{Lateral loop on hardware}\label{sec:lateral}
 y steps: PID $\omega_n=\LatPidWn$~rad/s, $\zeta=\LatPidZeta$ (design 1.0 / 0.8); ADRC $\omega_n=\LatAdrcWn$~rad/s. Identified yaw-rate gain \PlantK{} and lag \PlantTau{}~s. \todo{text.}
