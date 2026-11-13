@@ -45,19 +45,19 @@ On a synthetic video (`belt_video_synth.py`: perspective camera, blur, noise, 0.
 
 ## Treadmill frame (13 Nov 2026)
 
-Tags: ID 0 robot (side), ID 2 fixed reference on the treadmill CONSOLE, ID 3 on the BELT.
+Tags: ID 0 robot (side), ID 3 fixed reference on the treadmill side rail facing the camera (`--ref-id`, default 3). ID 2 unused; no belt tag.
 
-1. `record_oakd.py --preview`: live window, nothing recorded; the three tags always listed (ID, pose, distance, detection rate; "not visible" when
-   absent). Place the camera so that it sees ID 0 and ID 2 (ID 3 only while it passes).
-2. `calibrate_treadmill.py`: 10 s, camera fixed, belt stopped; averages the ID 2 pose, prints its noise, writes `T_cam_treadmill.json` (x towards the
-   hood, y left, z up). The console face is tilted: pass `--face-tilt DEG` (above vertical, leaning back; inclinometer), `--tag-spin DEG` if the
-   tag is rotated on the face, `--offset X Y Z` (tag-2 centre in the treadmill frame). The static robot check verifies the result.
-3. `record_oakd.py` (json present): also writes `tag_pose_treadmill.csv` (ID 0, ID 2, ID 3 in the treadmill frame; ID 2 jitter; `cam_moved`), beside an
-   unchanged `frames.csv`. The console vibrates with the belt running, so the camera-moved flag needs a SUSTAINED shift of the 1 s mean (> 2 mm or
-   0.2 deg, two evaluations in a row); the jitter is logged and in `summary.json`, never a warning. Poses come from 6 worker processes.
-4. `belt_tag.py <oakd dir>`: belt speed (straight-line fit per pass of ID 3) and belt loop length (time between passes at constant speed x speed);
-   `belt_speed.csv`. Recorded data only. Stopwatch fallback: `analysis/lab_20261113/belt_loop.py`.
-5. `analysis/lab_20261113/static_cal.py`: robot at known x positions; checks the treadmill-frame x direction (angle of the motion from the frame x),
+1. `record_oakd.py --preview`: live window (the GUI runs in the main thread; from a worker thread OpenCV's Qt backend opens no window), nothing recorded;
+   the robot tag and the reference tag always listed (ID, pose, distance, detection rate; "not visible" when absent).
+2. `calibrate_treadmill.py`: 10 s with a live window, camera fixed, belt stopped; averages the reference pose, prints its noise, writes
+   `T_cam_treadmill.json` (x towards the hood, y left, z up). The mounting is required: `--tag-normal X Y Z --tag-top X Y Z` (outward normal and top-edge
+   direction in the treadmill frame), or `--face-tilt DEG` (rear-facing face leaning back) or `--tag-up DIR` (tag flat); `--tag-spin DEG`, `--offset X Y Z`
+   (tag centre in the treadmill frame). The static robot check verifies the result.
+3. `record_oakd.py` (json present): also writes `tag_pose_treadmill.csv` (robot tag and reference in the treadmill frame; reference jitter; `cam_moved`),
+   beside an unchanged `frames.csv`. The rail may vibrate with the belt running, so the camera-moved flag needs a SUSTAINED shift of the 1 s mean
+   (> 2 mm or 0.2 deg, two evaluations in a row); the jitter is logged and in `summary.json`, never a warning. Poses come from 6 worker processes.
+4. `analysis/lab_20261113/static_cal.py`: robot at known x positions; checks the treadmill-frame x direction (angle of the motion from the frame x),
    scale and offset.
 
+Tag size: a 100 mm tag at 2.6 m is ~30 px; on 13 Nov its pose noise was 32 mm in depth and 2.9 deg (10 s). Closer camera or `--tag-size 0.2`.
 Angles are relative to the nominal mounting (tag flat, top edge towards the hood = 0; robot tag: top edge towards the robot's front).

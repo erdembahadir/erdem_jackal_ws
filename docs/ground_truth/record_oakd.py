@@ -28,20 +28,19 @@ the CAMERA frame (x right, y down in the image, z = depth along the optical axis
 TREADMILL frame (x towards the hood, y left, z up). The angles are those of the tag relative to its nominal mounting (camera frame: facing
 the camera upright; treadmill frame: flat, top edge towards the hood): R = Rz Ry Rx. Each listed tag also shows its detection rate over
 the last ~2 s. The text updates at --pose-hz (default 5) so it is readable; outline and axes follow every displayed frame. --tag-id marks
-the robot tag (default 0), --ref-id the console reference tag (default: the calibration's, else 2), --belt-id the belt tag (default 3);
-all three are always listed ("not visible" when absent).
+the robot tag (default 0), --ref-id the fixed reference tag (default: the calibration's, else 3); both are always listed ("not visible" when absent).
 --preview: the same live window WITHOUT recording (no files), to place the camera: all detected tags with ID, pose, distance and detection
 rate. Closing the window or Ctrl-C ends it.
 
-Treadmill frame (calibrate_treadmill.py writes ~/erdem_jackal_data/ground_truth/T_cam_treadmill.json from the reference tag ID 2 fixed on the
-treadmill CONSOLE): if that json exists (--calib to point elsewhere, --no-treadmill-pose to ignore it), recording also writes
+Treadmill frame (calibrate_treadmill.py writes ~/erdem_jackal_data/ground_truth/T_cam_treadmill.json from the fixed reference tag (default ID 3) on the
+treadmill side rail, facing the camera): if that json exists (--calib to point elsewhere, --no-treadmill-pose to ignore it), recording also writes
   tag_pose_treadmill.csv  seq, t_wall_s, then found, x/y/z [mm], roll/pitch/yaw [deg] in the treadmill frame for the robot tag (ID 0), the same with
-                          a ref_ prefix for the console tag (ID 2) and a belt_ prefix for the belt tag (ID 3, when visible), ref_jitter_mm /
-                          ref_jitter_deg (rms scatter of ID 2 about its 1 s mean: console vibration with the belt running; logged, never a warning)
-                          and cam_moved (1 only after a SUSTAINED shift of the 1 s mean of ID 2 above 2 mm or 0.2 deg for 2 consecutive
+                          a ref_ prefix for the reference tag (--ref-id, default 3), ref_jitter_mm /
+                          ref_jitter_deg (rms scatter of the reference about its 1 s mean: vibration with the belt running; logged, never a warning)
+                          and cam_moved (1 only after a SUSTAINED shift of the 1 s mean of the reference tag above 2 mm or 0.2 deg for 2 consecutive
                           evaluations, i.e. the camera was moved), beside an UNCHANGED frames.csv.
 The poses are computed by --pose-workers separate processes fed through a non-blocking queue (a frame that finds the queue full is skipped
-in this CSV only, never in the recording; the count is in summary.json together with the ID 2 jitter and shift statistics), so the
+in this CSV only, never in the recording; the count is in summary.json together with the reference-tag jitter and shift statistics), so the
 recording stays at 120 fps with 0 dropped frames.
 
 --exposure US --iso N: manual exposure and gain, locked for the whole recording (default: auto). Auto gain reacts to people
@@ -105,21 +104,21 @@ def tag_pose(cv2, np, corners, K, D, obj):
 
 
 class Display:
-    """Live view in its own thread. offer() never blocks the recorder: a full slot means this display frame is skipped."""
+    """Live view. run() MUST be called from the MAIN thread (OpenCV's Qt backend opens no window and prints "QObject::killTimer: Timers cannot be
+    stopped from another thread" otherwise); the capture loop runs in a worker thread and calls offer(), which never blocks the recorder: a full
+    slot means this display frame is skipped."""
 
-    def __init__(self, label, K, D, tag_size, stats, stop, every, tag_id=0, pose_hz=5.0, calib=None, ref_id=2, preview=False, belt_id=3):
+    def __init__(self, label, K, D, tag_size, stats, stop, every, tag_id=0, pose_hz=5.0, calib=None, ref_id=2, preview=False):
         import numpy as np
         self.np, self.cv2 = np, load_cv2()
         self.label, self.K, self.D, self.stats, self.stop = label, np.array(K), np.array(D), stats, stop
         self.obj = tp.obj_points(tag_size)
         self.tag_size, self.every = tag_size, every
-        self.tag_id, self.ref_id, self.belt_id, self.calib, self.preview = tag_id, ref_id, belt_id, calib, preview
+        self.tag_id, self.ref_id, self.calib, self.preview = tag_id, ref_id, calib, preview
         self.pose_period = 1.0 / max(pose_hz, 0.1)
         self.q = queue.Queue(maxsize=1)
         self.skipped = 0
         self.closed = threading.Event()
-        self.th = threading.Thread(target=self.run, daemon=True)
-        self.th.start()
 
     def offer(self, data):
         try:
@@ -193,7 +192,7 @@ class Display:
                                 bad_since = bad_since or now
                             else:
                                 bad_since = None
-            expected = [self.tag_id, self.ref_id, self.belt_id]
+            expected = [self.tag_id, self.ref_id]
             rows = expected + sorted(i for i in seen if now - seen[i] < 0.5 and i not in expected)[:3]
             if True:
                 nr = len(rows)
@@ -206,8 +205,8 @@ class Display:
                 for r_, i in enumerate(rows):
                     vis_now = i in seen and now - seen[i] < 0.5 and i in last_txt
                     rate = 100.0 * sum(i in h for h in hist) / max(len(hist), 1)
-                    role = ' (robot)' if i == self.tag_id else ' (ref, console)' if i == self.ref_id else ' (belt)' if i == self.belt_id else ''
-                    col = (0, 255, 255) if i == self.tag_id else (255, 200, 0) if i == self.ref_id else (255, 0, 255) if i == self.belt_id else (0, 255, 0)
+                    role = ' (robot)' if i == self.tag_id else ' (ref)' if i == self.ref_id else ''
+                    col = (0, 255, 255) if i == self.tag_id else (255, 200, 0) if i == self.ref_id else (0, 255, 0)
                     y0 = h0 + 22 + 56 * r_
                     if not vis_now:
                         cv2.putText(vis, f'ID {i}{role}  not visible   det {rate:3.0f} %', (8, y0), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (130, 130, 130), 2)
@@ -253,23 +252,23 @@ class Display:
             pass
 
     def finish(self):
-        self.th.join(timeout=2.0)
+        pass
 
 
 class PoseRecorder:
     """Per-frame tag poses in the treadmill frame, computed in worker PROCESSES. offer() never blocks the recorder (queue full = this frame
     is skipped in the pose CSV only). Writes tag_pose_treadmill.csv beside frames.csv, sorted by seq at the end.
-    Tags: robot (ID 0), reference on the console (ID 2), belt (ID 3). The reference tag is also monitored: over the last ~1 s its mean pose
+    Tags: robot (ID 0) and the fixed reference (default ID 3). The reference tag is also monitored: over the last ~1 s its mean pose
     is compared with the calibration (a SUSTAINED shift above 2 mm / 0.2 deg for 2 consecutive evaluations = 'camera moved?'), and its
     jitter (rms scatter about the 1 s mean: vibration with the belt running) is logged but never a warning."""
     G = ['found', 'x_mm', 'y_mm', 'z_mm', 'roll_deg', 'pitch_deg', 'yaw_deg']
-    COLS = (['seq', 't_wall_s'] + G + ['ref_' + c for c in G] + ['belt_' + c for c in G] + ['ref_jitter_mm', 'ref_jitter_deg', 'cam_moved'])
+    COLS = (['seq', 't_wall_s'] + G + ['ref_' + c for c in G] + ['ref_jitter_mm', 'ref_jitter_deg', 'cam_moved'])
 
-    def __init__(self, out, K, D, tag_size, calib, tag_id, ref_id, workers, belt_id=3):
-        self.path, self.calib, self.tag_id, self.ref_id, self.belt_id = os.path.join(out, 'tag_pose_treadmill.csv'), calib, tag_id, ref_id, belt_id
+    def __init__(self, out, K, D, tag_size, calib, tag_id, ref_id, workers):
+        self.path, self.calib, self.tag_id, self.ref_id = os.path.join(out, 'tag_pose_treadmill.csv'), calib, tag_id, ref_id
         ctx = mp.get_context('spawn')
         self.tq, self.rq = ctx.Queue(maxsize=96), ctx.Queue()
-        self.workers = [ctx.Process(target=_pose_worker, args=(self.tq, self.rq, K, D, tag_size, [tag_id, ref_id, belt_id], calib.d), daemon=True)
+        self.workers = [ctx.Process(target=_pose_worker, args=(self.tq, self.rq, K, D, tag_size, [tag_id, ref_id], calib.d), daemon=True)
                         for _ in range(workers)]
         for w in self.workers:
             w.start()
@@ -309,7 +308,7 @@ class PoseRecorder:
                 done += 1
                 continue
             seq, tw, out = r
-            row = [seq, f'{tw:.6f}'] + self._row_group(out, self.tag_id) + self._row_group(out, self.ref_id) + self._row_group(out, self.belt_id)
+            row = [seq, f'{tw:.6f}'] + self._row_group(out, self.tag_id) + self._row_group(out, self.ref_id)
             if self.ref_id in out:
                 ref.append((out[self.ref_id][0].reshape(3, 3), out[self.ref_id][1]))
                 if len(ref) >= 60 and seq % 60 == 0:             # evaluate about every 0.5 s on the last ~1 s
@@ -367,7 +366,7 @@ def _pose_worker(tq, rq, K, D, tag_size, ids, calib_dict):
 
 
 def record(out, fps, seconds, socket, quality, quiet=False, show=False, label='', show_fps=30.0, tag_size=0.100,
-           exposure=0, iso=100, tag_id=0, pose_hz=5.0, calib=None, ref_id=2, pose_workers=6, belt_id=3):
+           exposure=0, iso=100, tag_id=0, pose_hz=5.0, calib=None, ref_id=2, pose_workers=6):
     if exposure > 0 and (exposure > 1e6 / fps or not 100 <= iso <= 1600):
         raise ValueError(f'manual exposure {exposure} us must be <= {1e6 / fps:.0f} us at {fps:.0f} fps, ISO 100-1600 (got {iso})')
     os.makedirs(out, exist_ok=True)
@@ -384,7 +383,7 @@ def record(out, fps, seconds, socket, quality, quiet=False, show=False, label=''
                    'note': 'factory calibration (DepthAI readCalibration), OpenCV convention'},
                   open(os.path.join(out, 'intrinsics.json'), 'w'), indent=1)
         if calib is not None:
-            pr = PoseRecorder(out, K, D, tag_size, calib, tag_id, ref_id, pose_workers, belt_id)
+            pr = PoseRecorder(out, K, D, tag_size, calib, tag_id, ref_id, pose_workers)
             print(f'treadmill-frame poses: calibration {calib.stamp}, {pose_workers} worker processes -> {pr.path}', flush=True)
         q = dev.getOutputQueue('mjpeg', maxSize=60, blocking=True)
         off0 = wall_offset()
@@ -392,39 +391,51 @@ def record(out, fps, seconds, socket, quality, quiet=False, show=False, label=''
         f_csv = open(os.path.join(out, 'frames.csv'), 'w', newline='')
         w = csv.writer(f_csv)
         w.writerow(['seq', 't_host_mono_s', 't_wall_s', 't_device_s', 'exposure_us', 'iso'])
-        n, seq0, last, drops, t_first, t_last = 0, None, None, 0, None, None
         stats = {'n': 0, 'drops': 0, 'fps': 0.0}
-        disp, every, tdq = None, max(1, int(round(fps / show_fps))), []
+        disp, every = None, max(1, int(round(fps / show_fps)))
         if show:
-            disp = Display(label or os.path.basename(out), K, D, tag_size, stats, stop, every, tag_id, pose_hz, calib, ref_id, belt_id=belt_id)
+            disp = Display(label or os.path.basename(out), K, D, tag_size, stats, stop, every, tag_id, pose_hz, calib, ref_id)
         t_end = time.monotonic() + seconds if seconds else None
-        while not stop['now'] and (t_end is None or time.monotonic() < t_end):
-            pkt = q.get()
-            data = pkt.getData().tobytes()
-            f_video.write(data)
-            if disp is not None and n % every == 0 and not disp.closed.is_set():
-                disp.offer(data)
-            seq = pkt.getSequenceNum()
-            th = pkt.getTimestamp().total_seconds()
-            td = pkt.getTimestampDevice().total_seconds()
-            if last is not None and seq > last + 1:
-                drops += seq - last - 1
-            last = seq
-            if seq0 is None:
-                seq0, t_first = seq, th
-            t_last = th
-            if pr is not None:
-                pr.offer(seq, th + off0, data)
-            w.writerow([seq, f'{th:.6f}', f'{th + off0:.6f}', f'{td:.6f}', pkt.getExposureTime().total_seconds() * 1e6 if
-                        hasattr(pkt, 'getExposureTime') else '', pkt.getSensitivity() if hasattr(pkt, 'getSensitivity') else ''])
-            n += 1
-            if disp is not None:
-                tdq.append(td); tdq = tdq[-120:]
-                stats.update(n=n, drops=drops, fps=(len(tdq) - 1) / (tdq[-1] - tdq[0]) if len(tdq) > 10 else 0.0)
-        f_video.close(); f_csv.close()
-        stop['now'] = True                                   # ends the display thread too
+        st = {'n': 0, 'seq0': None, 'last': None, 'drops': 0, 't_first': None, 't_last': None, 'tdq': []}
+
+        def capture():
+            try:
+                while not stop['now'] and (t_end is None or time.monotonic() < t_end):
+                    pkt = q.get()
+                    data = pkt.getData().tobytes()
+                    f_video.write(data)
+                    if disp is not None and st['n'] % every == 0 and not disp.closed.is_set():
+                        disp.offer(data)
+                    seq = pkt.getSequenceNum()
+                    th = pkt.getTimestamp().total_seconds()
+                    td = pkt.getTimestampDevice().total_seconds()
+                    if st['last'] is not None and seq > st['last'] + 1:
+                        st['drops'] += seq - st['last'] - 1
+                    st['last'] = seq
+                    if st['seq0'] is None:
+                        st['seq0'], st['t_first'] = seq, th
+                    st['t_last'] = th
+                    if pr is not None:
+                        pr.offer(seq, th + off0, data)
+                    w.writerow([seq, f'{th:.6f}', f'{th + off0:.6f}', f'{td:.6f}', pkt.getExposureTime().total_seconds() * 1e6 if
+                                hasattr(pkt, 'getExposureTime') else '', pkt.getSensitivity() if hasattr(pkt, 'getSensitivity') else ''])
+                    st['n'] += 1
+                    if disp is not None:
+                        st['tdq'].append(td); st['tdq'] = st['tdq'][-120:]
+                        tdq = st['tdq']
+                        stats.update(n=st['n'], drops=st['drops'], fps=(len(tdq) - 1) / (tdq[-1] - tdq[0]) if len(tdq) > 10 else 0.0)
+            finally:
+                stop['now'] = True                           # ends the display loop in the main thread too
+
         if disp is not None:
-            disp.finish()
+            cap = threading.Thread(target=capture)
+            cap.start()
+            disp.run()                                       # GUI in the main thread; returns when stop is set or the window is closed
+            cap.join()                                       # window closed: the recording continues until Ctrl-C / --seconds
+        else:
+            capture()
+        f_video.close(); f_csv.close()
+        n, drops, t_first, t_last = st['n'], st['drops'], st['t_first'], st['t_last']
     dur = (t_last - t_first) if n > 1 else 0.0
     S = {'requested_fps': fps, 'frames': n, 'duration_s': round(dur, 3), 'achieved_fps': round((n - 1) / dur, 2) if dur > 0 else 0,
          'dropped_frames': drops, 'usb': usb, 'wall_offset_s': off0, 'wall_offset_end_s': wall_offset(),
@@ -439,7 +450,7 @@ def record(out, fps, seconds, socket, quality, quiet=False, show=False, label=''
     return S
 
 
-def preview(fps, socket, quality, exposure, iso, tag_size, tag_id, ref_id, pose_hz, calib, show_fps=30.0, belt_id=3):
+def preview(fps, socket, quality, exposure, iso, tag_size, tag_id, ref_id, pose_hz, calib, show_fps=30.0):
     """Live positioning window, nothing recorded."""
     stop = {'now': False}
     signal.signal(signal.SIGINT, lambda *_: stop.__setitem__('now', True))
@@ -450,20 +461,28 @@ def preview(fps, socket, quality, exposure, iso, tag_size, tag_id, ref_id, pose_
         q = dev.getOutputQueue('mjpeg', maxSize=8, blocking=False)
         stats = {'n': 0, 'drops': 0, 'fps': 0.0}
         every = max(1, int(round(fps / show_fps)))
-        disp = Display('positioning preview', K, D, tag_size, stats, stop, every, tag_id, pose_hz, calib, ref_id, preview=True, belt_id=belt_id)
-        n, tdq = 0, []
-        while not stop['now'] and not disp.closed.is_set():
-            pkt = q.tryGet()
-            if pkt is None:
-                time.sleep(0.002)
-                continue
-            if n % every == 0:
-                disp.offer(pkt.getData().tobytes())
-            tdq.append(pkt.getTimestampDevice().total_seconds()); tdq = tdq[-120:]
-            n += 1
-            stats.update(n=n, fps=(len(tdq) - 1) / (tdq[-1] - tdq[0]) if len(tdq) > 10 else 0.0)
+        disp = Display('positioning preview', K, D, tag_size, stats, stop, every, tag_id, pose_hz, calib, ref_id, preview=True)
+        def capture():
+            n, tdq = 0, []
+            try:
+                while not stop['now'] and not disp.closed.is_set():
+                    pkt = q.tryGet()
+                    if pkt is None:
+                        time.sleep(0.002)
+                        continue
+                    if n % every == 0:
+                        disp.offer(pkt.getData().tobytes())
+                    tdq.append(pkt.getTimestampDevice().total_seconds()); tdq = tdq[-120:]
+                    n += 1
+                    stats.update(n=n, fps=(len(tdq) - 1) / (tdq[-1] - tdq[0]) if len(tdq) > 10 else 0.0)
+            finally:
+                stop['now'] = True
+
+        cap = threading.Thread(target=capture)
+        cap.start()
+        disp.run()                                           # GUI in the main thread
         stop['now'] = True
-        disp.finish()
+        cap.join()
 
 
 def main(argv=None):
@@ -480,8 +499,7 @@ def main(argv=None):
     ap.add_argument('--show-fps', type=float, default=30.0, help='approximate on-screen rate with --show (every Nth frame)')
     ap.add_argument('--tag-size', type=float, default=0.100, help='tag edge [m]')
     ap.add_argument('--tag-id', type=int, default=0, help='robot tag ID (listed first, yellow)')
-    ap.add_argument('--ref-id', type=int, default=None, help='reference tag ID on the treadmill console (blue; default: the one in the calibration json, else 2)')
-    ap.add_argument('--belt-id', type=int, default=3, help='belt tag ID (magenta; its pose is logged when visible)')
+    ap.add_argument('--ref-id', type=int, default=None, help='fixed reference tag ID (blue; default: the one in the calibration json, else 3)')
     ap.add_argument('--pose-hz', type=float, default=5.0, help='update rate of the pose text with --show / --preview')
     ap.add_argument('--calib', default=tp.CALIB_DEFAULT, help='T_cam_treadmill.json (calibrate_treadmill.py)')
     ap.add_argument('--no-treadmill-pose', action='store_true', help='ignore the calibration: no tag_pose_treadmill.csv, camera frame in the overlay')
@@ -494,7 +512,7 @@ def main(argv=None):
     sock = dai.CameraBoardSocket.LEFT if a.camera == 'left' else dai.CameraBoardSocket.RIGHT
     calib = None if a.no_treadmill_pose else tp.Calib.load(a.calib)
     if a.ref_id is None:
-        a.ref_id = calib.ref_id if calib is not None else 2
+        a.ref_id = calib.ref_id if calib is not None else 3
     if a.probe:
         for f in (120.0, 90.0, 60.0):
             S = record(os.path.join(a.out, f'probe_{a.run}_{int(f)}fps'), f, 10.0, sock, a.quality, quiet=True)
@@ -507,12 +525,12 @@ def main(argv=None):
     if a.exposure > 0 and (a.exposure > 1e6 / a.fps or not 100 <= a.iso <= 1600):
         sys.exit(f'manual exposure {a.exposure} us must be <= {1e6 / a.fps:.0f} us at {a.fps:.0f} fps, ISO 100-1600 (got {a.iso})')
     if a.preview:
-        preview(a.fps, sock, a.quality, a.exposure, a.iso, a.tag_size, a.tag_id, a.ref_id, a.pose_hz, calib, a.show_fps, a.belt_id)
+        preview(a.fps, sock, a.quality, a.exposure, a.iso, a.tag_size, a.tag_id, a.ref_id, a.pose_hz, calib, a.show_fps)
         return 0
     try:
         record(os.path.join(a.out, f'{a.run}_oakd'), a.fps, a.seconds, sock, a.quality, show=a.show, label=a.run,
                show_fps=a.show_fps, tag_size=a.tag_size, exposure=a.exposure, iso=a.iso, tag_id=a.tag_id, pose_hz=a.pose_hz,
-               calib=calib, ref_id=a.ref_id, pose_workers=a.pose_workers, belt_id=a.belt_id)
+               calib=calib, ref_id=a.ref_id, pose_workers=a.pose_workers)
     except ValueError as e:
         sys.exit(str(e))
     return 0

@@ -103,7 +103,6 @@ class Calib:
         self.R = np.array(d['R_cam_treadmill'], float).reshape(3, 3)
         self.t = np.array(d['t_cam_treadmill_m'], float)
         self.ref_id = int(d['ref_tag_id'])
-        self.belt_id = int(d.get('belt_tag_id', 3))
         self.ref_R = np.array(d['ref_tag_cam']['R'], float).reshape(3, 3)
         self.ref_t = np.array(d['ref_tag_cam']['t_m'], float)
         self.stamp = d.get('timestamp_iso', '?')

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Camera extrinsic calibration against the fixed treadmill frame (OFFLINE GROUND TRUTH ONLY, PC, no ROS, no network).
 
-A reference tag (tag36h11 ID 2, 100 mm) is fixed on the treadmill CONSOLE face (tilted, facing the rear; the console may vibrate a little with
+A reference tag (tag36h11, default ID 3, 100 mm) is fixed on the treadmill side rail, facing the camera (--ref-id; the rail may vibrate a little with
 the belt running). With the camera FIXED and the belt STOPPED, the tool records the camera for 10 s (record_oakd pipeline, same exposure
 options), averages the reference-tag pose over the recording, reports its noise and writes T_cam_treadmill.json:
 
@@ -9,9 +9,9 @@ options), averages the reference-tag pose over the recording, reports its noise 
     ~/venvs/depthai/bin/python docs/ground_truth/calibrate_treadmill.py --from ~/erdem_jackal_data/ground_truth/calib_<ts>_oakd   # re-process
 
 Treadmill frame: x along the belt towards the hood, y lateral (left), z up (ROS convention). The frame comes from the reference tag plus a FIXED
-rotation and offset that you measure:
-  --face-tilt DEG   angle of the console face above vertical, leaning back (0 = vertical face looking to the rear, 90 = flat looking up);
-                    default 0 when --tag-up is not given. Measure with an inclinometer / phone level on the console face.
+rotation and offset that you measure (one of the mounting options is REQUIRED):
+  --tag-normal X Y Z --tag-top X Y Z   the tag's outward normal and top-edge direction in the treadmill frame (x hood, y left, z up): the general form
+  --face-tilt DEG   rear-facing face leaning back by DEG above vertical (0 = vertical, looking to the rear; 90 = flat looking up)
   --tag-spin DEG    rotation of the tag about its own normal (0 = top edge up the face, + = counter-clockwise seen from the front)
   --tag-normal X Y Z / --tag-top X Y Z   explicit tag normal and top-edge direction in the treadmill frame (override tilt / spin)
   --tag-up hood|rear|left|right   old flat-tag mode (tag flat, top edge in that direction); used only if --face-tilt is not given
@@ -80,7 +80,8 @@ def main(argv=None):
     ap.add_argument('--seconds', type=float, default=10.0)
     ap.add_argument('--exposure', type=int, default=0); ap.add_argument('--iso', type=int, default=100)
     ap.add_argument('--fps', type=float, default=120.0)
-    ap.add_argument('--ref-id', type=int, default=2); ap.add_argument('--belt-id', type=int, default=3); ap.add_argument('--tag-size', type=float, default=0.100)
+    ap.add_argument('--no-show', action='store_true', help='no live window during the capture')
+    ap.add_argument('--ref-id', type=int, default=3); ap.add_argument('--tag-size', type=float, default=0.100)
     ap.add_argument('--tag-up', choices=list(tp.UP_DIR), default=None, help='flat reference tag: direction of its top edge (old mode)')
     ap.add_argument('--face-tilt', type=float, default=None, help='console face above vertical, leaning back [deg] (0 = vertical, 90 = flat up)')
     ap.add_argument('--tag-spin', type=float, default=0.0, help='tag rotated about its normal [deg]')
@@ -98,20 +99,22 @@ def main(argv=None):
         import depthai as dai
         import record_oakd as ro
         src = os.path.join(a.out_dir, f'calib_{ts}_oakd')
-        S = ro.record(src, a.fps, a.seconds, dai.CameraBoardSocket.LEFT, 95, quiet=True, exposure=a.exposure, iso=a.iso)
+        S = ro.record(src, a.fps, a.seconds, dai.CameraBoardSocket.LEFT, 95, quiet=True, exposure=a.exposure, iso=a.iso,
+                      show=not a.no_show, label=f'calibration, reference tag ID {a.ref_id} (keep the robot still)', tag_id=0, ref_id=a.ref_id)
         print(f'recorded {S["frames"]} frames, {S["achieved_fps"]} fps, dropped {S["dropped_frames"]} -> {src}')
     n, res, cal = detect_ref(src, a.ref_id, a.tag_size)
     if a.tag_normal is not None:
         Rtag, meta = tp.R_tm_tag_face(normal=a.tag_normal, top=a.tag_top or (0, 0, 1), spin_deg=a.tag_spin), {'normal': a.tag_normal, 'top': a.tag_top}
-    elif a.face_tilt is not None or a.tag_up is None:
-        ft = 0.0 if a.face_tilt is None else a.face_tilt
-        Rtag, meta = tp.R_tm_tag_face(ft, a.tag_spin), {'face_tilt_deg': ft, 'tag_spin_deg': a.tag_spin}
-        if a.face_tilt is None:
-            print('NOTE: --face-tilt not given: assuming a VERTICAL console face (0 deg). Measure the tilt and pass --face-tilt.')
-    else:
+    elif a.face_tilt is not None:
+        Rtag, meta = tp.R_tm_tag_face(a.face_tilt, a.tag_spin), {'face_tilt_deg': a.face_tilt, 'tag_spin_deg': a.tag_spin}
+    elif a.tag_up is not None:
         Rtag, meta = tp.R_tm_tag_nominal(a.tag_up), {'tag_up': a.tag_up}
+    else:
+        sys.exit('say how the reference tag is mounted (a wrong guess would give a wrong frame): its outward normal and top-edge direction in the treadmill '
+                 'frame (x hood, y left, z up), e.g.\n  tag on the LEFT rail facing right, top edge up:  --tag-normal 0 -1 0 --tag-top 0 0 1\n'
+                 '  tag on the RIGHT rail facing left, top edge up: --tag-normal 0 1 0 --tag-top 0 0 1\n  tag flat on top of a rail, top edge to the hood: --tag-up hood\n'
+                 '  tag on a rear-facing face leaning back by 25 deg: --face-tilt 25\n(add --tag-spin DEG if the tag is rotated on its face)')
     d = calibrate(res, a.ref_id, Rtag, tuple(a.offset), a.robot_tag_up, meta)
-    d['belt_tag_id'] = a.belt_id
     d.update({'timestamp': time.time(), 'timestamp_iso': datetime.datetime.now().isoformat(timespec='seconds'), 'device': cal.get('device'),
               'tag_size_m': a.tag_size, 'source_recording': src, 'frames': n, 'K': cal['K']})
     ns = d['noise']

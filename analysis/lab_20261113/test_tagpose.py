@@ -47,23 +47,6 @@ def test_calibration_recovers_treadmill_frame():
     assert dm > tp.MOVED_MM and da > tp.MOVED_DEG
 
 
-def test_belt_tag_speed_and_loop():
-    import belt_tag as bt
-    rng = np.random.default_rng(3)
-    L, v = 2.95, 0.2778
-    t = np.arange(0, 80, 1 / 120)
-    pos = (-v * t + 1.0) % L                        # belt moves towards the rear: position decreases, wraps at the loop length
-    s = np.where(np.abs(pos - 1.2) < 0.45, pos - 1.2, np.nan) + 0.001 * rng.standard_normal(len(t))   # visible within +-0.45 m of the view centre
-    R = bt.analyse(t, s)
-    assert len(R['passes']) >= 6
-    assert abs(R['speed_med'] - v) < 0.003
-    assert abs(R['loop_mean'] - L) < 0.03 and R['loop_std'] < 0.02
-    # a missed pass (occluded) must not double the loop length
-    s2 = s.copy(); k = (t > 28) & (t < 40); s2[k] = np.nan
-    R2 = bt.analyse(t, s2)
-    assert abs(R2['loop_mean'] - L) < 0.04
-
-
 def test_tilted_console_face():
     # console tag on a face leaning back by 25 deg, facing the rear; camera behind and above looking forward / down
     Rtag_tm = tp.R_tm_tag_face(25.0, 0.0)
