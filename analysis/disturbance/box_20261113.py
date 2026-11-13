@@ -38,6 +38,11 @@ def load(label, off):
          'imu_t': T(f'{q.NS}/sensors/imu_0/data'), 'az': np.array([m.linear_acceleration.z for _, m in d[f'{q.NS}/sensors/imu_0/data']]),
          'sup_t': T('/treadmill/supervisor_status'), 'sup': np.array([m.data.split(',')[0] for _, m in d['/treadmill/supervisor_status']]),
          'ev': [(t - t0, m.data) for t, m in d['/treadmill/supervisor_event']]}
+    R['cmd_t'] = T('/treadmill/cmd_vel_raw')
+    R['cmd'] = np.array([[m.twist.linear.x, m.twist.angular.z] for _, m in d['/treadmill/cmd_vel_raw']])
+    qq = np.array([[m.orientation.x, m.orientation.y, m.orientation.z, m.orientation.w] for _, m in d[f'{q.NS}/sensors/imu_0/data']])
+    R['imu_rp'] = np.degrees(np.column_stack([np.arctan2(2 * (qq[:, 3] * qq[:, 0] + qq[:, 1] * qq[:, 2]), 1 - 2 * (qq[:, 0] ** 2 + qq[:, 1] ** 2)),
+                                              np.arcsin(np.clip(2 * (qq[:, 3] * qq[:, 1] - qq[:, 2] * qq[:, 0]), -1, 1))]))
     st = [(t - t0, m.speed) for t, m in d['/treadmill/state']]
     on = [t for t, v in st if v > 0.05]
     R['belt'] = (on[0], on[-1])
@@ -49,6 +54,7 @@ def load(label, off):
     R['cam_t'] = tw[f] + off - t0
     R['cam'] = C[f]
     R['cam_found'] = f.mean()
+    R['cam_rp'] = np.array([[float(r['roll_deg']), float(r['pitch_deg'])] for r in rows if r['found'] == '1'])
     return R
 
 
