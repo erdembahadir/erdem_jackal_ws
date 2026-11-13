@@ -45,8 +45,8 @@ ADIMLAR
 -- SARJ DURAGI: 5b + 6 sonrasi 12 kosu = aku ~25.6 V (28.3 - 12 x 0.22): burada sarj et, ~28.3 V'a don. Kosu 25.3 V altinda baslayacaksa daha once sarj et.
 6) Serit bozucu 3 / 6 / 10 mm, ortada, iki tekerlek izi (sira: ADRC, PID, SMC):  dist_adrc_r1, dist_pid_r1, dist_smc_r1
    marks ile; LAB_GUNU_NEXT_PROTOCOL.txt j) proseduru (bant 1.0 km/h, protocol_steps yok).
-7) Kutu blogu: uzun kutu 300x120x25 mm BOYUNA, sag tekerlek izi, SAG bant kenarina dayali (sag tekerlekler uzerinden gecer); kontrolcu basina 2 birakma
-   (sira: ADRC, PID, SMC); referans = box25_pid_r1'in son birakmasi (boyuna, sag):  box25_adrc_r2, box25_pid_r2, box25_smc_r2
+7) Kutu blogu: uzun kutu 300x120x25 mm BOYUNA, SOLDAN birakilir, sol tekerlek izi, SOL bant kenarina dayali (sol tekerlekler uzerinden gecer), her seferinde AYNI nokta;
+   kontrolcu basina 2 birakma, uc kontrolcu (sira: ADRC, PID, SMC); bugunku blok icinde karsilastir (11 Kasim sag birakma artik referans degil):  box25_adrc_r2, box25_pid_r2, box25_smc_r2
    marks ile; bant 1.0 km/h, 20 s bekle, kutuyu koy (b), robot 5 mm icine donene kadar (>= 20 s) bekle, 2. birakma (b), 20 s, STOP.
    Birakmalar arasinda bariyer tetiklenirse: KEY, konsol x, yeniden ortala (r), tekrar engage (e). Yerlestiren sadece on kenarda, j) gibi.
    Sonra: python3 ~/erdem_jackal_ws/analysis/disturbance/box_drops.py --oakd ~/erdem_jackal_data/ground_truth/<L>_oakd --bag ~/erdem_jackal_data/bags/run_<zaman>_<L> --marks ~/erdem_jackal_data/disturbance/<L>_events.csv --clock-offset <s>
