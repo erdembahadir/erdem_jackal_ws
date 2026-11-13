@@ -13,9 +13,14 @@ WS = os.path.dirname(ROOT)
 DATA = os.path.join(ROOT, 'data')
 FIG = os.path.join(ROOT, 'figures')
 MM = 1 / 25.4
-COL = {'pid': '#1f77b4', 'smc': '#2ca02c', 'adrc': '#d62728', 'pidslow': '#9467bd', 'pidbase': '#7f7f7f'}
-NAME = {'pid': 'PID', 'smc': 'SMC', 'adrc': 'ADRC', 'pidslow': 'PID, slow lateral', 'pidbase': 'PID (baseline)'}
-plt.rcParams.update({'font.size': 8, 'axes.titlesize': 8, 'axes.labelsize': 8, 'legend.fontsize': 7, 'xtick.labelsize': 7, 'ytick.labelsize': 7,
+# Elsevier 5p two-column layout (elsarticle [5p,twocolumn]): \textwidth 522 pt = 183.5 mm, \columnwidth 252 pt = 88.6 mm; figures are drawn at these widths and placed at 100 %
+DOUBLE, SINGLE = 183.0, 88.0
+COL = {'pid': '#1f77b4', 'smc': '#2ca02c', 'adrc': '#d62728', 'pidslow': '#9467bd', 'pidbase': '#7f7f7f', 'pi': '#ff7f0e'}
+MRK = {'pid': 'o', 'smc': 's', 'adrc': '^', 'pidslow': 'D', 'pidbase': 'v', 'pi': 'P'}
+NAME = {'pid': 'PID', 'smc': 'SMC', 'adrc': 'ADRC', 'pidslow': 'PID-slow', 'pidbase': 'baseline PID', 'pi': 'PI'}
+# final print size: single column 88 mm, double 183 mm; every font >= 7 pt at that size
+plt.rcParams.update({'font.size': 8, 'axes.titlesize': 8, 'axes.labelsize': 8, 'legend.fontsize': 7, 'xtick.labelsize': 7, 'ytick.labelsize': 7, 'legend.title_fontsize': 7,
+                     'axes.linewidth': 0.6, 'lines.linewidth': 1.0, 'xtick.major.width': 0.6, 'ytick.major.width': 0.6, 'pdf.fonttype': 42,
                      'axes.spines.top': False, 'axes.spines.right': False, 'savefig.dpi': 300, 'font.family': 'serif'})
 
 
@@ -31,9 +36,10 @@ def fl(x):
 
 
 def save(fig, name):
+    """Saved at the drawn size (no tight bbox cropping that would change the print size)."""
     os.makedirs(FIG, exist_ok=True)
     for ext in ('pdf', 'png'):
-        fig.savefig(os.path.join(FIG, f'{name}.{ext}'), bbox_inches='tight')
+        fig.savefig(os.path.join(FIG, f'{name}.{ext}'))
     print('wrote', os.path.join(FIG, name + '.pdf'))
 
 

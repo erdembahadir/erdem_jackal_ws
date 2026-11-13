@@ -91,11 +91,22 @@ def main():
         put(f'Proto{word(c)}N', str(len(rr)))
         fr = [r for r in runs if r['kind'] == 'fast' and r['controller'] == c]
         if fr:
+            put(f'Fast{word(c)}BeltKmh', 3.6 * fl(fr[0]['belt_speed_est_mps']), '{:.2f}')
             put(f'Fast{word(c)}BeltStart', fl(fr[0]['bs_x_peak_mm']), '{:.0f}')
         rn = [r for r in runs if r['kind'] == 'rand' and r['controller'] == c and r['label'].endswith('_r1')]
         if rn:
-            put(f'Rand{word(c)}XRms', fl(rn[0]['rand_x_rms_mm'])); put(f'Rand{word(c)}XPeak', fl(rn[0]['rand_x_peak_mm']), '{:+.0f}')
-            put(f'Rand{word(c)}KmhMax', fl(rn[0]['rand_kmh_max']))
+            r0 = rn[0]                     # same range for all: the part of the speed-change window with the console target <= 2.5 km/h
+            put(f'Rand{word(c)}XRms', fl(r0['rand_le25_x_rms_mm'])); put(f'Rand{word(c)}XPeak', fl(r0['rand_le25_x_peak_mm']), '{:+.0f}')
+            put(f'Rand{word(c)}VcmdStd', fl(r0['rand_le25_vcmd_std_mms']), '{:.0f}'); put(f'Rand{word(c)}Seconds', fl(r0['rand_le25_s']), '{:.0f}')
+            put(f'Rand{word(c)}XRmsAll', fl(r0['rand_x_rms_mm'])); put(f'Rand{word(c)}KmhMaxTarget', fl(r0['rand_kmh_max_target']))
+            if np.isfinite(fl(r0.get('rand_gt25_x_rms_mm'))):
+                put(f'Rand{word(c)}AboveXRms', fl(r0['rand_gt25_x_rms_mm'])); put(f'Rand{word(c)}AboveXPeak', fl(r0['rand_gt25_x_peak_mm']), '{:+.0f}')
+                put(f'Rand{word(c)}AboveSeconds', fl(r0['rand_gt25_s']), '{:.0f}')
+    fb = [3.6 * fl(r['belt_speed_est_mps']) for r in runs if r['kind'] == 'fast']
+    put('FastBeltKmh', float(np.median(fb)), '{:.2f}'); put('FastBeltSetKmh', '1.5')
+    pb = [3.6 * fl(r['belt_speed_est_mps']) for r in runs if r['kind'] == 'protocol' and np.isfinite(fl(r['belt_speed_est_mps']))]
+    put('ProtoBeltKmh', float(np.median(pb)), '{:.2f}')
+    put('RandCapKmh', '2.5')
     # ---- lateral validation
     ys = rd('ysteps.csv')
     for c in ('pid', 'smc', 'adrc'):

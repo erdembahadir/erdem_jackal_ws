@@ -1,5 +1,5 @@
-\documentclass[preprint,12pt,authoryear]{elsarticle}
-% Elsevier elsarticle; the class file is the CTAN version, generated from elsarticle.dtx (paper/tex/elsarticle.cls).
+\documentclass[5p,twocolumn,authoryear]{elsarticle}
+% Elsevier elsarticle, final 5p two-column layout (figures drawn at 183 mm / 88 mm and placed at 100 %); the class file is the CTAN version, generated from elsarticle.dtx (paper/tex/elsarticle.cls).
 \usepackage[T1]{fontenc}
 \usepackage{lmodern}
 \usepackage{amsmath,amssymb}
@@ -38,20 +38,20 @@ The comparison of PID and ADRC follows the observation that linear ADRC tuned by
 
 \section{Experimental setup}\label{sec:setup}
 Fig.~\ref{fig:setup} shows the setup and Fig.~\ref{fig:block} the control architecture. \todo{treadmill, robot, sensors, localizer, EKF, supervisor, OAK-D ground truth, clocks.}
-\begin{figure}[t]\centering\includegraphics[width=\textwidth]{fig1_setup}\caption{Experimental setup: (a) treadmill with the robot and the box, (b) the robot with its tag (ID 0) and the box, (c) the view of the OAK-D ground-truth camera along the belt, (d) schematic top view with the treadmill frame.}\label{fig:setup}\end{figure}
-\begin{figure}[t]\centering\includegraphics[width=\textwidth]{fig2_block}\caption{Control architecture; the camera is offline ground truth only.}\label{fig:block}\end{figure}
+\begin{figure*}[t]\centering\includegraphics{fig1_setup}\caption{Experimental setup: (a) treadmill with the robot and the box, (b) the robot with its tag (ID 0) and the box, (c) the view of the OAK-D ground-truth camera along the belt, (d) schematic top view with the treadmill frame.}\label{fig:setup}\end{figure*}
+\begin{figure*}[t]\centering\includegraphics{fig2_block}\caption{Control architecture; the camera is offline ground truth only.}\label{fig:block}\end{figure*}
 
 \section{Controllers and the common tuning rule}\label{sec:control}
 \todo{laws, the common worst-case Ms rule, the design sweep.} In simulation the tuned PID reaches a belt-start peak of \SimPidPeak{}~mm (slowest lag case). Its command noise (std of $v_{cmd}$ in the 20~s before the first protocol step) is \SimPidCmdStdDesign{}~mm/s with the design noise model of the tuning sweep and \SimPidCmdStdRealWorst{}~mm/s (worst lag case; \SimPidCmdStdRealNominal{}~mm/s nominal) with the realistic noise model; on hardware it is \HwPidCmdStd{}~mm/s, i.e.\ \HwOverRealWorst{}--\HwOverRealNominal{} times the realistic-noise simulation (\HwOverDesign{} times the design-noise value). Fig.~\ref{fig:pareto} compares the three.
-\begin{figure}[t]\centering\includegraphics[width=0.6\textwidth]{fig3_pareto}\caption{Belt-start peak against command noise: design sweep (design noise model), the same controllers with the realistic noise model, and the hardware protocol runs; one definition of the command noise for all.}\label{fig:pareto}\end{figure}
+\begin{figure*}[t]\centering\includegraphics{fig3_pareto}\caption{Belt-start peak against command noise: design sweep (design noise model), the same controllers with the realistic noise model, and the hardware protocol runs; one definition of the command noise for all.}\label{fig:pareto}\end{figure*}
 
 \section{Results}\label{sec:results}
 \subsection{Belt start, steps and speed changes}
 Protocol runs at 1.0~km/h (\NRunsProtocol{} runs): belt-start peak PID \ProtoPidBeltStart{} (\ProtoPidBeltStartMin{} to \ProtoPidBeltStartMax{})~mm, SMC \ProtoSmcBeltStart{}~mm, ADRC \ProtoAdrcBeltStart{}~mm;
-x-step overshoot PID \ProtoPidXOvershoot{}\,\%, SMC \ProtoSmcXOvershoot{}\,\%, ADRC \ProtoAdrcXOvershoot{}\,\%. At 1.5~km/h: PID \FastPidBeltStart{}, SMC \FastSmcBeltStart{}, ADRC \FastAdrcBeltStart{}~mm (Figs.~\ref{fig:beltstart}, \ref{fig:velocity}).
-Random speed changes: x error RMS PID \RandPidXRms{}, SMC \RandSmcXRms{}, ADRC \RandAdrcXRms{}~mm.
-\begin{figure}[t]\centering\includegraphics[width=\textwidth]{fig4_beltstart}\caption{Belt start at 1.5~km/h: lidar pose, EKF estimate and camera ground truth.}\label{fig:beltstart}\end{figure}
-\begin{figure}[t]\centering\includegraphics[width=\textwidth]{fig5_velocity}\caption{Velocity disturbances: belt start at 1.0 and 1.5~km/h and random hand speed changes.}\label{fig:velocity}\end{figure}
+x-step overshoot PID \ProtoPidXOvershoot{}\,\%, SMC \ProtoSmcXOvershoot{}\,\%, ADRC \ProtoAdrcXOvershoot{}\,\%. With the console set to 1.5~km/h (measured \FastBeltKmh{}~km/h, belt-speed estimate): PID \FastPidBeltStart{}, SMC \FastSmcBeltStart{}, ADRC \FastAdrcBeltStart{}~mm (Figs.~\ref{fig:beltstart}, \ref{fig:velocity}).
+Random hand speed changes, compared over the same range (console target up to \RandCapKmh{}~km/h): x error RMS PID \RandPidXRms{}, SMC \RandSmcXRms{}, ADRC \RandAdrcXRms{}~mm (|peak| \RandPidXPeak{}, \RandSmcXPeak{}, \RandAdrcXPeak{}~mm); the SMC run also went above \RandCapKmh{}~km/h (target up to \RandSmcKmhMaxTarget{}~km/h, \RandSmcAboveSeconds{}~s), where its x error RMS was \RandSmcAboveXRms{}~mm (peak \RandSmcAboveXPeak{}~mm).
+\begin{figure*}[t]\centering\includegraphics{fig4_beltstart}\caption{Belt start, console set to 1.5~km/h (measured \FastBeltKmh{}~km/h): lidar pose, EKF estimate and camera ground truth.}\label{fig:beltstart}\end{figure*}
+\begin{figure*}[t]\centering\includegraphics{fig5_velocity}\caption{Velocity disturbances: (a) belt-start peak, console 1.0~km/h and 1.5~km/h (measured \FastBeltKmh{}~km/h); (b, c) random hand speed changes up to \RandCapKmh{}~km/h for all three, SMC's part above \RandCapKmh{}~km/h hatched.}\label{fig:velocity}\end{figure*}
 
 \subsection{Box impacts}
 \BoxHitsFast{} hits in \BoxRunsFast{} lateral-fast runs (tuned PID, SMC) and \BoxHitsSlow{} hits in \BoxRunsSlow{} lateral-slow runs (ADRC, PID with slow lateral loop). Peak yaw-rate command
@@ -59,12 +59,12 @@ Random speed changes: x error RMS PID \RandPidXRms{}, SMC \RandSmcXRms{}, ADRC \
 (ratio \BoxYawRatio{}, \BoxYawRatioLo{}--\BoxYawRatioHi{}). Safety faults: runs \BoxFaultRunsFast{} against \BoxFaultRunsSlow{} ($p=\BoxFaultRunP{}$), hits \BoxFaultHitsFast{} against \BoxFaultHitsSlow{} ($p=\BoxFaultHitP{}$);
 without the run with a late localizer: runs \BoxFaultRunsFastNoSmcFour{} against \BoxFaultRunsSlowNoSmcFour{} ($p=\BoxFaultRunPNoSmcFour{}$), hits $p=\BoxFaultHitPNoSmcFour{}$ (Figs.~\ref{fig:boxframes}, \ref{fig:boxsummary}).
 \todo{lateral validation caveat: hardware lateral loops not at equal Ms; pidslow bandwidth not measured (Section~\ref{sec:lateral}).}
-\begin{figure}[t]\centering\includegraphics[width=\textwidth]{fig6_box_frames}\caption{One box hit, ADRC (top) and tuned PID (middle): camera frames around the front-wheel hit and the lateral position and yaw-rate command.}\label{fig:boxframes}\end{figure}
-\begin{figure}[t]\centering\includegraphics[width=\textwidth]{fig7_box_summary}\caption{Box hits by lateral-bandwidth group: peak yaw-rate command, yaw peak-to-peak and runs with a safety fault.}\label{fig:boxsummary}\end{figure}
+\begin{figure*}[t]\centering\includegraphics{fig6_box_frames}\caption{One box hit, ADRC against tuned PID, aligned at the front-wheel hit: (a) yaw, (b) lateral position (camera ground truth; lidar thin), (c) yaw-rate command. The camera frames are in the supplementary video.}\label{fig:boxframes}\end{figure*}
+\begin{figure*}[t]\centering\includegraphics{fig7_box_summary}\caption{Box hits by lateral-bandwidth group: peak yaw-rate command, yaw peak-to-peak and runs with a safety fault.}\label{fig:boxsummary}\end{figure*}
 
 \subsection{Lag sensitivity}
 \todo{sim Ms against added delay; Gazebo +100~ms; hardware: localizer latency p95 rose from \LatencyFirst{} to \LatencyLateMax{}~ms over the day; the run with a pose age of \SmcFourAge{}~ms had a belt-start peak of \SmcFourBeltStart{}~mm.} (Fig.~\ref{fig:lag})
-\begin{figure}[t]\centering\includegraphics[width=\textwidth]{fig8_lag}\caption{Lag sensitivity: simulation, Gazebo with an injected estimate delay, and hardware against the measured pose age.}\label{fig:lag}\end{figure}
+\begin{figure*}[t]\centering\includegraphics{fig8_lag}\caption{Lag sensitivity: simulation, Gazebo with an injected estimate delay, and hardware against the measured pose age.}\label{fig:lag}\end{figure*}
 
 \subsection{Lateral loop on hardware}\label{sec:lateral}
 y steps: PID $\omega_n=\LatPidWn$~rad/s, $\zeta=\LatPidZeta$ (design 1.0 / 0.8); ADRC $\omega_n=\LatAdrcWn$~rad/s. Identified yaw-rate gain \PlantK{} and lag \PlantTau{}~s. \todo{text.}

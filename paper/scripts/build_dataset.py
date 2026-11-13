@@ -54,6 +54,8 @@ def quicklook(path):
     q = {'battery_start_v': g(r'battery: start ([\d.]+) V'), 'battery_end_v': g(r'end ([\d.]+) V \('), 'bs_x_peak_mm_ql': g(r'belt-start x peak ([+-][\d.]+) mm'),
          'steady_vcmd_std_mms': g(r'steady v_cmd std ([\d.]+) mm/s'), 'latency_p95_ms': g(r'localizer latency_ms p95 all ([\d.]+)'),
          'vcmd_max_mps': g(r'\|v_cmd\| max ([\d.]+) m/s')}
+    q['belt_speed_est_mps'] = g(r'belt-speed estimate, steady: mean ([\d.]+) std') / 1e3
+    q['belt_speed_ftms_mps'] = g(r'FTMS mean ([\d.]+) mm/s') / 1e3
     m = re.search(r'/treadmill/lidar_pose\s+([\d.]+)\s+([\d.]+)\s+[\d.]+\s+[\d.]+(.*)', t)
     q['pose_age_med_ms'], q['pose_age_p95_ms'] = (float(m.group(1)), float(m.group(2))) if m else (np.nan, np.nan)
     q['pose_age_flag'] = ('CHECK' if m and 'OUTSIDE' in m.group(3) else 'ok') if m else ''
@@ -82,6 +84,43 @@ def protocol(path):
     keep = ('vcmd_std_steady_mms', 'ss_x_rms_mm', 'ss_y_rms_mm', 'bs_x_peak_mm', 'bs_x_settle_s', 'x_out_overshoot_pct', 'x_out_settle_s', 'x_back_overshoot_pct', 'y_out_overshoot_pct', 'y_back_overshoot_pct',
             'stop_x_peak_mm', 'eff_v_rms_mms', 'eff_w_rms_mrads', 'tv_v_mms2', 'tv_w_mrads2', 'sat_a_pct')
     return {k: m[k] for k in keep}
+
+
+RAND_CAP_KMH = 2.5
+
+
+def rand_split(path, cap_kmh=RAND_CAP_KMH, after=10.0, sp_x=0.03):
+    """Random-speed run: x error (estimate) and v_cmd over the speed-change window (first change .. last change + 10 s, as the quick-look), split into the part
+    with the console target <= cap_kmh and the part above it (target > cap, plus the 10 s after each such stretch: the transient back belongs to it)."""
+    import quicklook as ql
+    d, cnt, t0, dur = ql.read(path)
+    st = d['/treadmill/state']
+    ts = np.array([t - t0 for t, _ in st]); tg = np.array([m.speed_target for _, m in st]); sp = np.array([m.speed for _, m in st])
+    ch = ql.speed_changes(ts, tg)
+    if not ch:
+        return {}
+    on = ts[sp > 0.05]
+    wa, wb = ch[0][0], min(ch[-1][1] + 10.0, on[-1])
+    es = d['/treadmill/estimate']; te = np.array([t - t0 for t, _ in es]); x = 1e3 * (np.array([m.x for _, m in es]) - sp_x)
+    cm = d[f'{ql.NS}/cmd_vel']; tc = np.array([t - t0 for t, _ in cm]); v = np.array([m.twist.linear.x for _, m in cm])
+    hi = tg > cap_kmh / 3.6 + 1e-3
+    def mask(t):
+        m = np.zeros(len(t), bool)
+        k = np.flatnonzero(np.diff(np.r_[0, hi.astype(int), 0]))
+        for a, b in zip(k[::2], k[1::2]):
+            t_a = ts[a]; t_b = ts[b] if b < len(ts) else ts[-1]
+            m |= (t >= t_a) & (t <= t_b + after)
+        return m
+    out = {}
+    for name, sel in (('le', lambda t: ~mask(t)), ('gt', mask)):
+        kx = (te >= wa) & (te <= wb) & sel(te); kc = (tc >= wa) & (tc <= wb) & sel(tc)
+        if kx.sum() > 20:
+            out[f'rand_{name}{int(cap_kmh * 10)}_s'] = float(kx.sum() * np.median(np.diff(te)))
+            out[f'rand_{name}{int(cap_kmh * 10)}_x_rms_mm'] = float(np.sqrt(np.mean(x[kx] ** 2)))
+            out[f'rand_{name}{int(cap_kmh * 10)}_x_peak_mm'] = float(x[kx][np.argmax(np.abs(x[kx]))])
+            out[f'rand_{name}{int(cap_kmh * 10)}_vcmd_std_mms'] = 1e3 * float(np.std(v[kc])) if kc.sum() > 20 else np.nan
+    out['rand_kmh_max_target'] = float(3.6 * tg.max())
+    return out
 
 
 def zed_state(day, hhmm):
@@ -121,6 +160,8 @@ def main():
         r.update(quicklook(path))
         if kind in ('protocol', 'fast'):
             r.update(protocol(path))
+        if kind == 'rand':
+            r.update(rand_split(path))
         if kind == 'box' and lab in runinfo and day == '2026-11-13':
             hs = hits_by_run.get(lab, [])
             ri = runinfo[lab]
