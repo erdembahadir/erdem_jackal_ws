@@ -135,8 +135,8 @@ class Display:
             prm = cv2.aruco.DetectorParameters_create()
             detect = lambda img: cv2.aruco.detectMarkers(img, d36, parameters=prm)  # noqa: E731
         kind = 'PREVIEW (not recording)' if self.preview else 'REC'
-        win = (f'{kind} {self.label} - OAK-D (closing this window does not stop the recording; Ctrl-C does)' if not self.preview
-               else f'PREVIEW {self.label} - OAK-D, nothing is recorded (close the window or Ctrl-C to end)')
+        win = (f'{kind} {self.label} - OAK-D (press q in this window or Ctrl-C to stop; closing the window does not stop the recording)' if not self.preview
+               else f'PREVIEW {self.label} - OAK-D, nothing is recorded (press q, close the window or Ctrl-C to end)')
         cv2.namedWindow(win, cv2.WINDOW_NORMAL)
         cv2.resizeWindow(win, 960, 600)
         tw = []
@@ -149,7 +149,10 @@ class Display:
             try:
                 data = self.q.get(timeout=0.2)
             except queue.Empty:
-                cv2.waitKey(1)
+                if cv2.waitKey(1) & 0xFF in (ord('q'), 27):
+                    print('q pressed: stopping', flush=True)
+                    self.stop['now'] = True
+                    break
                 continue
             img = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_GRAYSCALE)
             if img is None:
@@ -185,10 +188,10 @@ class Display:
                     if self.calib is not None and i == self.ref_id:
                         refq.append((R, tv.ravel()))
                         if len(refq) >= 20:
-                            Rs = np.array([q_[0] for q_ in refq]); ts_ = np.array([q_[1] for q_ in refq]); Rm = tp.mean_rotation(Rs)
-                            moved = self.calib.moved(Rm, np.median(ts_, axis=0))
-                            jit = (1e3 * float(np.sqrt(np.sum(np.var(ts_, axis=0)))), float(np.sqrt(np.mean([tp.angle_between(Rm, R_) ** 2 for R_ in Rs]))))
-                            if moved[0] > tp.MOVED_MM or moved[1] > tp.MOVED_DEG:
+                            st_ = tp.shift_stats(np.array([q_[0] for q_ in refq]), np.array([q_[1] for q_ in refq]), self.calib)
+                            moved = (st_['dm'], st_['da'], st_['lim_m'], st_['lim_a'])
+                            jit = (st_['jm'], st_['ja'])
+                            if st_['bad']:
                                 bad_since = bad_since or now
                             else:
                                 bad_since = None
@@ -220,7 +223,7 @@ class Display:
                     if moved is None:
                         msg, col = f'calibration {self.calib.stamp}: reference ID {self.ref_id} not seen yet', (0, 165, 255)
                     elif bad_since is not None and now - bad_since >= 1.0:
-                        msg, col = f'CAMERA MOVED? ID {self.ref_id} 1 s mean shifted {moved[0]:.1f} mm {moved[1]:.2f} deg for {now - bad_since:.0f} s (limit 2 mm / 0.2 deg)', (0, 0, 255)
+                        msg, col = f'CAMERA MOVED? ID {self.ref_id} 1 s mean shifted {moved[0]:.1f} mm {moved[1]:.2f} deg for {now - bad_since:.0f} s (limit {moved[2]:.1f} mm / {moved[3]:.2f} deg)', (0, 0, 255)
                     else:
                         msg, col = (f'camera fixed: ID {self.ref_id} shift {moved[0]:.1f} mm {moved[1]:.2f} deg, jitter {jit[0]:.2f} mm {jit[1]:.2f} deg (calib {self.calib.stamp})',
                                     (0, 255, 0))
@@ -239,7 +242,10 @@ class Display:
             cv2.putText(vis, l1, (130, 36), cv2.FONT_HERSHEY_SIMPLEX, 0.75, (255, 255, 255), 2)
             cv2.putText(vis, l2, (130, 68), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (220, 220, 220), 2)
             cv2.imshow(win, vis)
-            cv2.waitKey(1)
+            if cv2.waitKey(1) & 0xFF in (ord('q'), 27):          # q or Esc in the window: stop cleanly (recording: same as one Ctrl-C)
+                print('q pressed: stopping', flush=True)
+                self.stop['now'] = True
+                break
             if cv2.getWindowProperty(win, cv2.WND_PROP_VISIBLE) < 1:
                 print('display window closed' + ('' if self.preview else '; the recording continues (Ctrl-C stops it)'), flush=True)
                 if self.preview:
@@ -303,7 +309,12 @@ class PoseRecorder:
         ref = collections.deque(maxlen=120)
         done = 0
         while done < len(self.workers):
-            r = self.rq.get()
+            try:
+                r = self.rq.get(timeout=1.0)
+            except queue.Empty:
+                if not any(w_.is_alive() for w_ in self.workers) and self.rq.empty():
+                    break                                          # workers gone without sentinels: do not wait forever
+                continue
             if r is None:
                 done += 1
                 continue
@@ -312,20 +323,17 @@ class PoseRecorder:
             if self.ref_id in out:
                 ref.append((out[self.ref_id][0].reshape(3, 3), out[self.ref_id][1]))
                 if len(ref) >= 60 and seq % 60 == 0:             # evaluate about every 0.5 s on the last ~1 s
-                    Rs = np.array([a for a, _ in ref]); ts = np.array([b for _, b in ref])
-                    Rm = tp.mean_rotation(Rs); tm = ts.mean(axis=0)
-                    dm, da = self.calib.moved(Rm, np.median(ts, axis=0))
-                    jm = 1e3 * float(np.sqrt(np.sum(np.var(ts, axis=0))))
-                    ja = float(np.sqrt(np.mean([tp.angle_between(Rm, R) ** 2 for R in Rs])))
+                    st_ = tp.shift_stats(np.array([a for a, _ in ref]), np.array([b for _, b in ref]), self.calib)
+                    dm, da, jm, ja = st_['dm'], st_['da'], st_['jm'], st_['ja']
                     self.jit_now = (f'{jm:.3f}', f'{ja:.3f}'); self.jit.append((jm, ja))
                     self.max_drift = (max(self.max_drift[0], dm), max(self.max_drift[1], da))
-                    bad = dm > tp.MOVED_MM or da > tp.MOVED_DEG
-                    self.bad_evals = self.bad_evals + 1 if bad else 0
-                    flag = int(self.bad_evals >= 2)                # sustained: two evaluations (>= 0.5 s apart) in a row above the limits
+                    self.bad_evals = self.bad_evals + 1 if st_['bad'] else 0
+                    flag = int(self.bad_evals >= 2)                # sustained: two evaluations (>= 0.5 s apart) in a row beyond the limits
                     if flag and not self.moved_flag:
                         self.moved_events += 1
                         print(f'WARNING camera moved? reference ID {self.ref_id}: 1 s mean shifted {dm:.1f} mm / {da:.2f} deg from the calibration '
-                              f'(limit {tp.MOVED_MM:.0f} mm / {tp.MOVED_DEG} deg, sustained; jitter {jm:.2f} mm / {ja:.2f} deg) at frame {seq}', flush=True)
+                              f'(limit {st_["lim_m"]:.1f} mm / {st_["lim_a"]:.2f} deg = max(2 mm / 0.2 deg, 3 x standard error {st_["se_m"]:.1f} mm / '
+                              f'{st_["se_a"]:.2f} deg); jitter {jm:.1f} mm / {ja:.2f} deg) at frame {seq}', flush=True)
                     elif not flag and self.moved_flag:
                         print(f'camera check: reference ID {self.ref_id} back within the limits ({dm:.1f} mm / {da:.2f} deg)', flush=True)
                     self.moved_flag = flag
@@ -337,10 +345,17 @@ class PoseRecorder:
 
     def finish(self):
         for _ in self.workers:
-            self.tq.put(None)
+            try:
+                self.tq.put(None, timeout=5)
+            except queue.Full:
+                pass
         self.th.join(timeout=60)
         for w in self.workers:
             w.join(timeout=5)
+            if w.is_alive():
+                w.terminate(); w.join(timeout=2)
+        for q_ in (self.tq, self.rq):
+            q_.cancel_join_thread(); q_.close()
         rows = list(csv.reader(open(self.path)))
         hdr, body = rows[0], rows[1:]
         body.sort(key=lambda r: int(r[0]))
@@ -371,7 +386,8 @@ def record(out, fps, seconds, socket, quality, quiet=False, show=False, label=''
         raise ValueError(f'manual exposure {exposure} us must be <= {1e6 / fps:.0f} us at {fps:.0f} fps, ISO 100-1600 (got {iso})')
     os.makedirs(out, exist_ok=True)
     stop = {'now': False}
-    signal.signal(signal.SIGINT, lambda *_: stop.__setitem__('now', True))
+    signal.signal(signal.SIGINT, lambda *_: stop.__setitem__('now', True))      # one Ctrl-C (or kill) stops cleanly
+    signal.signal(signal.SIGTERM, lambda *_: stop.__setitem__('now', True))
     pr = None
     with dai.Device(build(fps, socket, quality, exposure, iso), maxUsbSpeed=dai.UsbSpeed.SUPER) as dev:
         usb = str(dev.getUsbSpeed())
@@ -427,14 +443,17 @@ def record(out, fps, seconds, socket, quality, quiet=False, show=False, label=''
             finally:
                 stop['now'] = True                           # ends the display loop in the main thread too
 
-        if disp is not None:
-            cap = threading.Thread(target=capture)
-            cap.start()
-            disp.run()                                       # GUI in the main thread; returns when stop is set or the window is closed
-            cap.join()                                       # window closed: the recording continues until Ctrl-C / --seconds
-        else:
-            capture()
-        f_video.close(); f_csv.close()
+        try:
+            if disp is not None:
+                cap = threading.Thread(target=capture)
+                cap.start()
+                disp.run()                                   # GUI in the main thread; returns when stop is set (q, Ctrl-C, --seconds) or the window is closed
+                cap.join()                                   # window closed: the recording continues until Ctrl-C / --seconds
+            else:
+                capture()
+        finally:
+            stop['now'] = True
+            f_video.close(); f_csv.close()                   # always flushed and closed, whatever ended the recording
         n, drops, t_first, t_last = st['n'], st['drops'], st['t_first'], st['t_last']
     dur = (t_last - t_first) if n > 1 else 0.0
     S = {'requested_fps': fps, 'frames': n, 'duration_s': round(dur, 3), 'achieved_fps': round((n - 1) / dur, 2) if dur > 0 else 0,
@@ -492,7 +511,8 @@ def main(argv=None):
     ap.add_argument('--fps', type=float, default=120.0)
     ap.add_argument('--seconds', type=float, default=0.0, help='0 = until Ctrl-C')
     ap.add_argument('--camera', choices=['left', 'right'], default='left')
-    ap.add_argument('--quality', type=int, default=95)
+    ap.add_argument('--jpeg-quality', '--quality', dest='quality', type=int, default=95,
+                    help='on-device MJPEG quality 1-100 (default 95, unchanged); lower = smaller files (80: see the sheet)')
     ap.add_argument('--probe', action='store_true', help='find the highest stable rate (120 / 90 / 60 fps, 10 s each)')
     ap.add_argument('--show', action='store_true', help='live window while recording (display frames may be skipped, recorded ones never)')
     ap.add_argument('--preview', action='store_true', help='live positioning window, nothing recorded')

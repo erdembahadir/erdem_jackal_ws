@@ -65,3 +65,29 @@ def test_tilted_console_face():
     d2 = ct.calibrate(res, 2, tp.R_tm_tag_face(30.0, 0.0), tuple(ref_tm))
     ang = tp.angle_between(np.array(d2['R_cam_treadmill']), R_ct)
     assert 4.9 < ang < 5.1
+
+
+def _calib_for_ref(Rtag, t):
+    d = {'R_cam_treadmill': np.eye(3).tolist(), 't_cam_treadmill_m': [0, 0, 0], 'ref_tag_id': 3,
+         'ref_tag_cam': {'R': Rtag.tolist(), 't_m': list(t)}}
+    return tp.Calib(d)
+
+
+def test_camera_moved_threshold_follows_jitter():
+    rng = np.random.default_rng(5)
+    Rtag = tp.R_tm_tag_nominal('hood'); t0 = np.array([0.14, -0.58, 2.58])
+    c = _calib_for_ref(Rtag, t0)
+
+    def window(sd_mm, shift_mm=0.0, n=120):
+        ts = t0 + np.array([shift_mm, 0, 0]) * 1e-3 + 1e-3 * sd_mm * rng.standard_normal((n, 3))
+        Rs = np.array([Rtag] * n)
+        return tp.shift_stats(Rs, ts, c)
+    # noisy reference (jitter ~34 mm rms): no move declared over many windows, a 40 mm shift is
+    noisy = [window(20.0)['bad'] for _ in range(200)]
+    assert sum(noisy) <= 2
+    assert window(20.0, shift_mm=40.0)['bad']
+    # quiet reference: the 2 mm floor applies
+    assert not window(0.1, shift_mm=1.0)['bad']
+    assert window(0.1, shift_mm=3.0)['bad']
+    s = window(20.0)
+    assert s['lim_m'] > 2.0 and s['jm'] > 30

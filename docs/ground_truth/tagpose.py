@@ -127,11 +127,34 @@ class Calib:
         return 1e3 * float(np.linalg.norm(np.asarray(t_cam_ref).ravel() - self.ref_t)), angle_between(self.ref_R, R_cam_ref)
 
 
+def shift_stats(Rs, ts, calib):
+    """Camera-moved statistics of the reference tag over a window (rotation matrices Rs [n,3,3], translations ts [n,3] in the camera frame):
+    shift of the window mean against the calibration (dm [mm], da [deg]), jitter (rms scatter about the window mean: jm [mm], ja [deg]), the standard
+    error of the window mean (jitter / sqrt(N_eff), N_eff = N (1 - r1) / (1 + r1) from the lag-1 autocorrelation of the noisiest axis, so correlated
+    vibration counts as fewer independent samples) and the limits: a move is declared only if the shift exceeds max(2 mm / 0.2 deg, 3 x standard error)."""
+    Rs = np.asarray(Rs); ts = np.asarray(ts, float)
+    n = len(ts)
+    Rm = mean_rotation(Rs)
+    dm, da = calib.moved(Rm, ts.mean(axis=0))
+    var = np.var(ts, axis=0)
+    jm = 1e3 * float(np.sqrt(var.sum()))
+    ja = float(np.sqrt(np.mean([angle_between(Rm, R) ** 2 for R in Rs])))
+    x = ts[:, int(np.argmax(var))] - ts[:, int(np.argmax(var))].mean()
+    r1 = float(np.clip(np.dot(x[:-1], x[1:]) / max(np.dot(x, x), 1e-30), 0.0, 0.95))
+    neff = max(1.0, n * (1 - r1) / (1 + r1))
+    se_m, se_a = jm / np.sqrt(neff), ja / np.sqrt(neff)
+    lim_m, lim_a = max(MOVED_MM, 3 * se_m), max(MOVED_DEG, 3 * se_a)
+    return {'dm': dm, 'da': da, 'jm': jm, 'ja': ja, 'se_m': se_m, 'se_a': se_a, 'lim_m': lim_m, 'lim_a': lim_a, 'neff': neff,
+            'bad': bool(dm > lim_m or da > lim_a)}
+
+
 # ---- recording workers (spawned processes): one task = (seq, t_wall, jpeg bytes) -> (seq, t_wall, {id: (R9, t3, tm_pose or None)}) ----
 _W = {}
 
 
 def worker_init(K, D, tag_size, ids, calib_dict):
+    import signal
+    signal.signal(signal.SIGINT, signal.SIG_IGN)       # Ctrl-C goes to the whole process group: the parent stops the workers, they must not die with tracebacks
     cv2 = load_cv2()
     cv2.setNumThreads(1)
     _W['cv2'] = cv2
