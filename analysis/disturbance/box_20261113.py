@@ -21,14 +21,15 @@ sys.path.insert(0, os.path.join(HERE, '..', 'robot_bringup'))
 import drops  # noqa: E402
 import quicklook as q  # noqa: E402
 
-BAGS = os.path.expanduser('~/erdem_jackal_data/robot_copy_20261113/bags')
+BAGDIRS = [os.path.expanduser(f'~/erdem_jackal_data/{d}/bags') for d in ('robot_copy_20261113', 'robot_copy_20261111', 'robot_copy_20261114', 'robot_copy_20261115')] + \
+    [os.path.expanduser('~/erdem_jackal_data/bags')]
 GT = os.path.expanduser('~/erdem_jackal_data/ground_truth')
 RUNS = ['box25_adrc_r2', 'box25_adrc_r3', 'box25_pid_r2', 'box25_pid_r3', 'box25_smc_r2']
 WIN = 10.0
 
 
 def load(label, off):
-    bag = glob.glob(f'{BAGS}/run_*_{label}')[0]
+    bag = [g for dd in BAGDIRS for g in sorted(glob.glob(f'{dd}/run_*_{label}')) if os.path.isfile(os.path.join(g, 'metadata.yaml'))][-1]     # a repeated label: the last bag (earlier ones are false starts)
     d, cnt, t0, dur = q.read(bag)
     T = lambda tp: np.array([t - t0 for t, _ in d[tp]])
     lp, es = d['/treadmill/lidar_pose'], d['/treadmill/estimate']
@@ -47,18 +48,37 @@ def load(label, off):
     on = [t for t, v in st if v > 0.05]
     R['belt'] = (on[0], on[-1])
     # camera, robot time (s from the bag start): robot = PC + off
-    rows = list(csv.DictReader(open(f'{GT}/{label}_oakd/tag_pose_treadmill.csv')))
-    f = np.array([r['found'] == '1' for r in rows])
-    tw = np.array([float(r['t_wall_s']) for r in rows])
-    C = np.array([[float(r['x_mm']), float(r['y_mm']), float(r['yaw_deg'])] if r['found'] == '1' else [np.nan] * 3 for r in rows])
-    R['cam_t'] = tw[f] + off - t0
-    R['cam'] = C[f]
-    R['cam_found'] = f.mean()
-    R['cam_rp'] = np.array([[float(r['roll_deg']), float(r['pitch_deg'])] for r in rows if r['found'] == '1'])
+    csvp = f'{GT}/{label}_oakd/tag_pose_treadmill.csv'
+    if not os.path.isdir(f'{GT}/{label}_oakd') or (not os.path.isfile(csvp) and os.environ.get('BOX_NO_VIDEO')):
+        R['cam_t'] = np.array([0.0, 1.0]); R['cam'] = np.full((2, 3), np.nan); R['cam_rp'] = np.full((2, 2), np.nan)
+        R['cam_src'] = 'none (no OAK-D recording)'; found = np.zeros(2, bool)
+    elif os.path.isfile(csvp):
+        rows = list(csv.DictReader(open(csvp)))
+        f = np.array([r['found'] == '1' for r in rows])
+        tw = np.array([float(r['t_wall_s']) for r in rows])
+        C = np.array([[float(r['x_mm']), float(r['y_mm']), float(r['yaw_deg'])] if r['found'] == '1' else [np.nan] * 3 for r in rows])
+        R['cam_t'] = tw[f] + off - t0
+        R['cam'] = C[f]
+        R['cam_rp'] = np.array([[float(r['roll_deg']), float(r['pitch_deg'])] for r in rows if r['found'] == '1'])
+        R['cam_src'] = 'tag_pose_treadmill.csv (treadmill frame)'
+    else:                                              # 11 Nov: no calibration; detect the tag in the video, camera frame projected on its two principal motion axes
+        import box_drops as bd
+        tw, found, P, X = bd.tag_series(f'{GT}/{label}_oakd')
+        ok = found
+        P = P[ok]; c0 = np.median(P, axis=0)
+        Vt = np.linalg.svd(P - c0, full_matrices=False)[2]
+        R['cam_t'] = tw[ok] + off - t0
+        R['cam'] = np.column_stack([1e3 * (P - c0) @ Vt[0], 1e3 * (P - c0) @ Vt[1], np.zeros(len(P))])
+        R['cam_rp'] = np.full((len(P), 2), np.nan)
+        found = ok
+        R['cam_src'] = 'video, camera frame on the principal axes of the tag motion (no calibration, no yaw / tilt)'
+    R['cam_found'] = 0.0 if R['cam_src'].startswith('none') else (float(np.mean(found)) if not os.path.isfile(csvp) else float(f.mean()))
     return R
 
 
 def axes_from_motion(R):
+    if R['cam_src'].startswith('none'):
+        return np.array([1.0, 0.0]), np.array([0.0, 1.0]), float('nan'), float('nan')
     """Camera horizontal track (treadmill-frame x, y) -> unit vectors u (along the belt) and v (lateral) from the principal direction of its own motion during the belt run,
     signs chosen to agree with the lidar x / y (sign only). The treadmill frame of the calibration is not verified (static check skipped; the robot tag reads yaw -17 deg at rest),
     so x / y of the camera are not used directly; displacements d = |(dx, dy)| are rotation-invariant."""
