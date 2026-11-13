@@ -45,10 +45,15 @@ ADIMLAR
    Sonra (sira SMC, ADRC, PID): rand_smc_r1, rand_adrc_r1, rand_pid_r1; hiz degisimleri marks'ta v<kmh> olarak yazilir.
    Yavaslama hizliysa (~-2 m/s^2): PID / SMC icin asagi adim <= 0.5 km/h, ADRC icin hic.
 9) Istege bagli, zaman kalirsa: gecikme enjeksiyonu +100 ms (sira: ADRC, PID, SMC)
-   Robotta gecikme derlemesi gerekir (rapora bak; estimate_delay_ms). Secimden sonra, devre disiyken:
+   Once robotta gecikme derlemesi gerekir (asagidaki sync + build, sadece erdem_treadmill_control). Secimden sonra, devre disiyken:
    ros2 param set /controller_node estimate_delay_ms 100.0     etiketler: delay100_adrc_r1, delay100_pid_r1, delay100_smc_r1 (protocol_steps ... --belt-kmh 1.0)
    Sonra: ros2 param set /controller_node estimate_delay_ms 0.0. Beklenen: Ms ~1.9'a kadar (PID/SMC), 1.6 (ADRC), kararli. Gorunur salinimda iptal.
 10) Bitis: saat farkini tekrar olc (1). LAB_GUNU_NEXT_PROTOCOL.txt "Bugunun sonu" (sha256, rsync).
 
 AKU (kosu basina ~0.22 V, baslangic ~28.3 V, 25.3 V altinda dur): sarjdan once 4 (3) + 5a (3) + 5b (3, ADRC atlanirsa 2) + 6 (3) = 12 veya 11 kosu
 (~25.6-25.8 V); sarjdan sonra 7 (3) + 8 (4) = 7 kosu (~26.8 V), sonra 9 (3, istege bagli, ~26.1 V). 18-19 cekirdek kosu, bir sarj duragi.
+
+ROBOT SYNC + BUILD for 9) (only erdem_treadmill_control, robot idle on the charger; PC then robot window `build`):
+  PC:    rsync -av ~/erdem_jackal_ws/src/treadmill/erdem_treadmill_control/ robot@192.168.1.110:erdem_jackal_ws/src/treadmill/erdem_treadmill_control/
+  robot: cd ~/erdem_jackal_ws && nice -n 19 colcon build --packages-select erdem_treadmill_control --parallel-workers 2 && source install/setup.bash && echo "$(date): synced + built erdem_treadmill_control (estimate_delay_ms)" >> ~/CHANGES_BY_ERDEM.md
+  then restart `ctl`; check: ros2 param get /controller_node estimate_delay_ms   # expected 0.0

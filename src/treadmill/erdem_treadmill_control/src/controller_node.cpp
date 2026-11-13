@@ -1,5 +1,6 @@
 // Station-keeping controller node: estimate -> (v, w) through a pluginlib controller, 50 Hz.
 // Output goes to the safety supervisor (/treadmill/cmd_vel_raw), not to the robot.
+#include <deque>
 #include <chrono>
 #include <map>
 #include <memory>
@@ -46,6 +47,8 @@ public:
     declare_parameter("limits.w_max", 1.0);
     const auto estimate_topic = declare_parameter<std::string>("estimate_topic", "/treadmill/estimate");
     const auto initial = declare_parameter<std::string>("controller", "pid");
+    // delay injection (test only): the controller gets the estimate this long after it arrived; 0 = no change
+    delay_s_ = 1e-3 * declare_parameter("estimate_delay_ms", 0.0);
     sp_x_ = declare_parameter("setpoint.x", 0.0);
     sp_y_ = declare_parameter("setpoint.y", 0.0);
     sp_yaw_ = declare_parameter("setpoint.yaw", 0.0);
@@ -219,6 +222,20 @@ public:
       [this](const std::vector<rclcpp::Parameter> & ps) {
         for (const auto & p : ps) {
           if (p.get_name() == "estimate_topic") subscribe(p.as_string());
+          if (p.get_name() == "estimate_delay_ms") {
+            if (p.as_double() < 0.0 || p.as_double() > 500.0) {
+              rcl_interfaces::msg::SetParametersResult r;
+              r.successful = false;
+              r.reason = "estimate_delay_ms must be 0..500";
+              return r;
+            }
+            std::lock_guard<std::mutex> l3(mtx_);
+            delay_s_ = 1e-3 * p.as_double();
+            if (delay_s_ <= 0.0) {                // back to no delay: pass on the held estimates in order
+              while (!delay_q_.empty()) {apply_estimate_locked(delay_q_.front().second); delay_q_.pop_front();}
+            }
+            RCLCPP_WARN(get_logger(), "estimate delay injection: %.0f ms (0 = off)", p.as_double());
+          }
           if (p.get_name() == "controller" && !select(p.as_string())) {
             rcl_interfaces::msg::SetParametersResult r;
             r.successful = false;
@@ -252,21 +269,41 @@ private:
     sub_ = create_subscription<msgs::msg::TreadmillEstimate>(
       topic, 10, [this](msgs::msg::TreadmillEstimate::ConstSharedPtr m) {
         std::lock_guard<std::mutex> l2(mtx_);
-        // an estimate that jumps between consecutive messages (lidar correction after an outage) is not
-        // applied at once: the feedback is rate-limited for reentry_time
-        if (have_est_ && m->valid && est_.valid) {
-          const double dyaw = std::remainder(m->yaw - est_.yaw, 2 * M_PI);
-          if (std::hypot(m->x - est_.x, m->y - est_.y) > jump_pos_ || std::abs(dyaw) > jump_yaw_) {
-            jump_count_++;
-            reentry_until_ = now() + rclcpp::Duration::from_seconds(reentry_time_);
-            RCLCPP_INFO(get_logger(), "estimate jump %.1f mm / %.2f deg: rate-limiting feedback for %.1f s",
-              1e3 * std::hypot(m->x - est_.x, m->y - est_.y), std::abs(dyaw) * 180.0 / M_PI, reentry_time_);
-          }
+        if (delay_s_ <= 0.0) {
+          apply_estimate_locked(*m);          // default: no delay, exactly as before
+        } else {
+          delay_q_.emplace_back(now(), *m);   // delay injection: released by release_delayed_locked() in step()
         }
-        est_ = *m;
-        est_time_ = now();
-        have_est_ = true;
       });
+  }
+
+  // mtx_ held.  An estimate that jumps between consecutive messages (lidar correction after an outage) is not
+  // applied at once: the feedback is rate-limited for reentry_time
+  void apply_estimate_locked(const msgs::msg::TreadmillEstimate & m)
+  {
+    if (have_est_ && m.valid && est_.valid) {
+      const double dyaw = std::remainder(m.yaw - est_.yaw, 2 * M_PI);
+      if (std::hypot(m.x - est_.x, m.y - est_.y) > jump_pos_ || std::abs(dyaw) > jump_yaw_) {
+        jump_count_++;
+        reentry_until_ = now() + rclcpp::Duration::from_seconds(reentry_time_);
+        RCLCPP_INFO(get_logger(), "estimate jump %.1f mm / %.2f deg: rate-limiting feedback for %.1f s",
+          1e3 * std::hypot(m.x - est_.x, m.y - est_.y), std::abs(dyaw) * 180.0 / M_PI, reentry_time_);
+      }
+    }
+    est_ = m;
+    est_time_ = now();      // freshness is judged at the time the controller gets it (the injected delay is not an age)
+    have_est_ = true;
+  }
+
+  // mtx_ held.  Delay injection (test, estimate_delay_ms > 0): estimates reach the controller delay_s_ after they arrived
+  // (resolution = the 20 ms control cycle).  The supervisor and the recorder see the undelayed estimate.
+  void release_delayed_locked()
+  {
+    const rclcpp::Time t = now();
+    while (!delay_q_.empty() && (t - delay_q_.front().first).seconds() >= delay_s_) {
+      apply_estimate_locked(delay_q_.front().second);
+      delay_q_.pop_front();
+    }
   }
 
   // mtx_ held
@@ -353,6 +390,7 @@ private:
     uint32_t jumps;
     {
       std::lock_guard<std::mutex> l(mtx_);
+      if (delay_s_ > 0.0) release_delayed_locked();
       e = est_; have = have_est_; t_est = est_time_;
       active = active_; topic = topic_;
       sx = sp_x_; sy = sp_y_; syaw = sp_yaw_;
@@ -494,6 +532,8 @@ private:
   bool estop_monitored_ = false, estop_heard_ = false, estop_active_ = false;
   EstopGate estop_gate_;
   double i_x_ = 0.0, i_y_ = 0.0;     // integrator values of the last control cycle
+  double delay_s_ = 0.0;             // estimate_delay_ms / 1000
+  std::deque<std::pair<rclcpp::Time, msgs::msg::TreadmillEstimate>> delay_q_;
   rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr sub_estop_;
   std::string refusal_;
   rclcpp::Publisher<std_msgs::msg::String>::SharedPtr pub_mode_;

@@ -85,7 +85,7 @@ class Probe:
 
 
 def one_run(a, ctrl, kmh, rep, out):
-    tag = f'{time.strftime("%Y%m%d_%H%M%S")}_gz_{ctrl}{"base" if a.profile == "baseline" else ""}_{kmh:.1f}kmh_r{rep}'
+    tag = f'{time.strftime("%Y%m%d_%H%M%S")}_gz_{ctrl}{"base" if a.profile == "baseline" else ""}{f"_d{a.delay_ms:g}" if a.delay_ms else ""}_{kmh:.1f}kmh_r{rep}'
     d = os.path.join(out, tag)
     os.makedirs(d)
     subprocess.run(['ros2', 'run', 'erdem_treadmill_sim', 'sim_kill'], stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
@@ -111,6 +111,12 @@ def one_run(a, ctrl, kmh, rep, out):
         r = pr.call(pr.setc, SetController.Request(name=ctrl))
         if not r.success:
             raise RuntimeError(f'set_controller {ctrl}: {r.message}')
+        if a.delay_ms:                       # delay injection (controller_node estimate_delay_ms), set before engage
+            rr = subprocess.run(['ros2', 'param', 'set', '/controller_node', 'estimate_delay_ms', str(float(a.delay_ms))],
+                                capture_output=True, text=True)
+            res['delay_ms'] = a.delay_ms; res['delay_set'] = rr.stdout.strip()
+            if 'successful' not in rr.stdout:
+                raise RuntimeError(f'estimate_delay_ms not set: {rr.stdout} {rr.stderr}')
         bag = os.path.join(d, 'bag')
         procs['bag'] = start(['ros2', 'bag', 'record', '-s', 'mcap', '--use-sim-time', '-o', bag] + topics(NS)
                              + ['/treadmill/oracle_estimate', PLATFORM_OUT], os.path.join(d, 'bag.log'))
@@ -155,6 +161,7 @@ def main():
     ap.add_argument('--ctrl', nargs='+', default=['pid', 'smc', 'adrc'])
     ap.add_argument('--kmh', type=float, default=1.0)
     ap.add_argument('--profile', default='tuned', choices=['tuned', 'baseline'], help='control_robot.launch.py profile')
+    ap.add_argument('--delay-ms', type=float, default=0.0, help='estimate delay injected in controller_node [ms] (0 = off)')
     ap.add_argument('--repeats', type=int, default=3)
     ap.add_argument('--belt-ramp', default='', help='sim belt ramp [m/s^2] (sim.launch.py belt_ramp); empty = treadmill.yaml (0.2)')
     ap.add_argument('--first-repeat', type=int, default=1, help='number of the first repeat (to repeat an aborted run)')
