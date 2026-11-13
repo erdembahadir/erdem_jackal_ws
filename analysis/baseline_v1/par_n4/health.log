@@ -1,0 +1,12 @@
+2026-10-24 13:57:21 matrix manager: 4 instance(s), domains 50..53, restart every 30 runs, out /home/erdem/erdem_jackal_ws/analysis/baseline_v1/par_n4
+2026-10-24 13:57:45 [inst1] sim session 1 up (domain 51, pid 150143, 24 s)
+2026-10-24 13:57:55 [inst2] sim session 1 up (domain 52, pid 150925, 25 s)
+2026-10-24 13:58:02 [inst0] sim session 1 up (domain 50, pid 151636, 21 s)
+2026-10-24 13:58:18 [inst3] sim session 1 up (domain 53, pid 152318, 32 s)
+2026-10-24 13:59:35 manager interrupted: stopping all instances
+2026-10-24 14:01:21 [inst1] sim session 1 ended (restart requested)
+2026-10-24 14:02:05 [inst1] sim session 2 up (domain 51, pid 154412, 44 s)
+2026-10-24 14:02:17 [inst3] complete after 1 sim session(s)
+2026-10-24 14:02:17 [inst2] complete after 1 sim session(s)
+2026-10-24 14:02:19 [inst1] complete after 2 sim session(s)
+2026-10-24 13:59:35 [inst1] DISCARD step_0.3_to_0.8_pid_estimate_r2: exception RCLError Failed to publish: publisher's context is invalid, at ./src/rcl/publisher.c:423 (failure 1); restarting the sim and re-queueing

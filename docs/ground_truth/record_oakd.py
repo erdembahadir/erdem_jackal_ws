@@ -24,19 +24,32 @@ No extra USB traffic (the display decodes the packets already recorded). Closing
 Ctrl-C stops both. OpenCV comes from the system Python if the venv has none (same Python / numpy).
 --show also overlays the live tag pose (display only, in the display thread; the recorded stream and files are unchanged): per detected
 tag the outline, the axes (x red, y green, z blue) and a text panel with x, y, z [mm] and roll, pitch, yaw [deg] of the tag centre in
-the CAMERA frame (x right, y down in the image, z = depth along the optical axis; the robot/treadmill mapping depends on the mount
-and is not fixed, so it is not applied: robot_tag.py derives the robot axis from the motion, offline). The angles are those of the tag
-relative to a tag that faces the camera upright (all 0 then): roll about camera x, pitch about y, yaw about z, R = Rz Ry Rx. The
-text updates at --pose-hz (default 5) so it is readable; outline and axes follow every displayed frame. --tag-id marks the robot tag.
+the CAMERA frame (x right, y down in the image, z = depth along the optical axis) or, when the treadmill calibration exists (below), the
+TREADMILL frame (x towards the hood, y left, z up). The angles are those of the tag relative to its nominal mounting (camera frame: facing
+the camera upright; treadmill frame: flat, top edge towards the hood): R = Rz Ry Rx. Each listed tag also shows its detection rate over
+the last ~2 s. The text updates at --pose-hz (default 5) so it is readable; outline and axes follow every displayed frame. --tag-id marks
+the robot tag (default 0), --ref-id the reference tag (default 1).
+--preview: the same live window WITHOUT recording (no files), to place the camera: all detected tags with ID, pose, distance and detection
+rate. Closing the window or Ctrl-C ends it.
+
+Treadmill frame (calibrate_treadmill.py writes ~/erdem_jackal_data/ground_truth/T_cam_treadmill.json from the reference tag ID 1 taped flat on
+the frame rail): if that json exists (--calib to point elsewhere, --no-treadmill-pose to ignore it), recording also writes
+  tag_pose_treadmill.csv  seq, t_wall_s, then for the robot tag (found, x/y/z [mm], roll/pitch/yaw [deg] in the treadmill frame) and for the
+                          reference tag the same with a ref_ prefix, cam_moved (1 while the reference tag has drifted more than 2 mm or 0.2 deg
+                          from the calibration, 1 s average: the camera was moved), beside an UNCHANGED frames.csv.
+The poses are computed by --pose-workers separate processes fed through a non-blocking queue (a frame that finds the queue full is skipped
+in this CSV only, never in the recording; the count is in summary.json), so the recording stays at 120 fps with 0 dropped frames.
 
 --exposure US --iso N: manual exposure and gain, locked for the whole recording (default: auto). Auto gain reacts to people
 entering the view and can wash out the tag (proto_pid_10_r2, 11 Nov). The exposure must fit in one frame period
 (8333 us at 120 fps); ISO 100-1600.
 """
 import argparse
+import collections
 import csv
 import datetime
 import json
+import multiprocessing as mp
 import os
 import queue
 import signal
@@ -46,6 +59,8 @@ import time
 
 import depthai as dai
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import tagpose as tp  # noqa: E402
 
 def build(fps, socket, quality, exposure=0, iso=100):
     p = dai.Pipeline()
@@ -72,42 +87,30 @@ def wall_offset():
 
 
 def load_cv2():
-    try:
-        import cv2
-    except ImportError:
-        sys.path.append('/usr/lib/python3/dist-packages')      # system OpenCV; venv packages keep precedence
-        import cv2
-    return cv2
+    return tp.load_cv2()
 
 
 def tag_pose(cv2, np, corners, K, D, obj):
-    """(ok, rvec, tvec, (x, y, z) [mm], (roll, pitch, yaw) [deg]) of a detected tag in the camera frame (x right, y down, z depth).
-    R_rel = R diag(1, -1, -1): a tag facing the camera upright (marker z toward the camera, y up) gives 0, 0, 0."""
-    c = corners.astype(np.float32)
-    ok, rv, tv = cv2.solvePnP(obj, c, K, D, flags=cv2.SOLVEPNP_IPPE_SQUARE)
+    """(ok, rvec, tvec, (x, y, z) [mm], (roll, pitch, yaw) [deg]) of a detected tag in the camera frame (x right, y down, z depth), angles
+    relative to a tag facing the camera upright (R_rel = R diag(1, -1, -1))."""
+    ok, rv, tv = tp.solve(cv2, corners, K, D, obj)
     if not ok:
         return False, None, None, None, None
-    # IPPE alone gave roll / pitch several degrees off for a near face-on tag with this lens's 8-term distortion (synthetic test);
-    # a few Levenberg-Marquardt iterations on the reprojection error remove it
-    rv, tv = cv2.solvePnPRefineLM(obj, c, K, D, rv, tv)
-    R = cv2.Rodrigues(rv)[0] @ np.diag([1.0, -1.0, -1.0])
-    roll = np.degrees(np.arctan2(R[2, 1], R[2, 2]))
-    pitch = np.degrees(-np.arcsin(np.clip(R[2, 0], -1, 1)))
-    yaw = np.degrees(np.arctan2(R[1, 0], R[0, 0]))
-    return True, rv, tv, tuple(1e3 * tv.ravel()), (roll, pitch, yaw)
+    R = cv2.Rodrigues(rv)[0] @ tp.FACE
+    return True, rv, tv, tuple(1e3 * tv.ravel()), tp.euler_zyx(R)
 
 
 class Display:
     """Live view in its own thread. offer() never blocks the recorder: a full slot means this display frame is skipped."""
 
-    def __init__(self, label, K, D, tag_size, stats, stop, every, tag_id=0, pose_hz=5.0):
+    def __init__(self, label, K, D, tag_size, stats, stop, every, tag_id=0, pose_hz=5.0, calib=None, ref_id=1, preview=False):
         import numpy as np
         self.np, self.cv2 = np, load_cv2()
         self.label, self.K, self.D, self.stats, self.stop = label, np.array(K), np.array(D), stats, stop
-        h = tag_size / 2
-        self.obj = np.array([[-h, h, 0], [h, h, 0], [h, -h, 0], [-h, -h, 0]], np.float32)
+        self.obj = tp.obj_points(tag_size)
         self.tag_size, self.every = tag_size, every
-        self.tag_id, self.pose_period = tag_id, 1.0 / max(pose_hz, 0.1)
+        self.tag_id, self.ref_id, self.calib, self.preview = tag_id, ref_id, calib, preview
+        self.pose_period = 1.0 / max(pose_hz, 0.1)
         self.q = queue.Queue(maxsize=1)
         self.skipped = 0
         self.closed = threading.Event()
@@ -128,11 +131,17 @@ class Display:
         else:                                                    # OpenCV 4.6
             prm = cv2.aruco.DetectorParameters_create()
             detect = lambda img: cv2.aruco.detectMarkers(img, d36, parameters=prm)  # noqa: E731
-        win = f'REC {self.label} - OAK-D recording (closing this window does not stop the recording; Ctrl-C does)'
+        kind = 'PREVIEW (not recording)' if self.preview else 'REC'
+        win = (f'{kind} {self.label} - OAK-D (closing this window does not stop the recording; Ctrl-C does)' if not self.preview
+               else f'PREVIEW {self.label} - OAK-D, nothing is recorded (close the window or Ctrl-C to end)')
         cv2.namedWindow(win, cv2.WINDOW_NORMAL)
         cv2.resizeWindow(win, 960, 600)
         tw = []
         last_txt, seen = {}, {}
+        hist = collections.deque(maxlen=60)                      # ids detected in the last displayed frames (detection rate)
+        refq = collections.deque(maxlen=30)
+        moved = None
+        frame_name = 'TREADMILL frame: x hood, y left, z up' if self.calib else 'CAMERA frame: x right, y down, z depth'
         while not self.stop['now']:
             try:
                 data = self.q.get(timeout=0.2)
@@ -142,56 +151,85 @@ class Display:
             img = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_GRAYSCALE)
             if img is None:
                 continue
-            tw.append(time.monotonic()); tw = tw[-60:]
+            now = time.monotonic()
+            tw.append(now); tw = tw[-60:]
             corners, ids, _ = detect(img)
             vis = cv2.cvtColor(img, cv2.COLOR_GRAY2BGR)
             n = 0 if ids is None else len(ids)
-            now = time.monotonic()
+            hist.append(set() if ids is None else {int(i) for i in ids.ravel()})
             if n:
                 cv2.aruco.drawDetectedMarkers(vis, corners, ids)
                 for c, i in zip(corners, ids.ravel()):
+                    i = int(i)
                     c = c.reshape(4, 2)
                     edge = np.mean(np.linalg.norm(np.roll(c, -1, 0) - c, axis=1))
-                    ok, rv, tv, pos, rpy = tag_pose(cv2, np, c, self.K, self.D, self.obj)
+                    ok, rv, tv = tp.solve(cv2, c, self.K, self.D, self.obj)
                     txt = f'ID {i}  {edge:.0f} px' + (f'  {np.linalg.norm(tv):.2f} m' if ok else '')
                     x, y = c.min(0).astype(int)
                     cv2.putText(vis, txt, (x, max(110, y - 12)), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 0, 0), 5)
                     cv2.putText(vis, txt, (x, max(110, y - 12)), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 255, 0), 2)
-                    if ok:
-                        cv2.drawFrameAxes(vis, self.K, self.D, rv, tv, self.tag_size * 1.0, 3)
-                        if int(i) not in last_txt or now - last_txt[int(i)][0] >= self.pose_period:   # text at the lower rate
-                            last_txt[int(i)] = (now, pos, rpy)
-                        seen[int(i)] = now
+                    if not ok:
+                        continue
+                    cv2.drawFrameAxes(vis, self.K, self.D, rv, tv, self.tag_size * 1.0, 3)
+                    seen[i] = now
+                    R = cv2.Rodrigues(rv)[0]
+                    if self.calib is not None:
+                        pos, rpy = self.calib.pose(R, tv)
+                    else:
+                        pos, rpy = tuple(1e3 * tv.ravel()), tp.euler_zyx(R @ tp.FACE)
+                    if i not in last_txt or now - last_txt[i][0] >= self.pose_period:    # text at the lower rate
+                        last_txt[i] = (now, pos, rpy)
+                    if self.calib is not None and i == self.ref_id:
+                        refq.append((R, tv.ravel()))
+                        if len(refq) >= 10:
+                            moved = self.calib.moved(tp.mean_rotation(np.array([r[0] for r in refq])), np.median([r[1] for r in refq], axis=0))
             rows = sorted((i for i in seen if now - seen[i] < 0.5),
-                          key=lambda i: (i != self.tag_id, i))
+                          key=lambda i: (i != self.tag_id, i != self.ref_id, i))[:6]
             if rows:
-                h0 = vis.shape[0] - 28 - 56 * min(len(rows), 4)
+                nr = len(rows)
+                h0 = vis.shape[0] - 24 - 56 * nr - (30 if self.calib else 0)
                 ov = vis.copy()
-                cv2.rectangle(ov, (0, h0 - 34), (700, vis.shape[0]), (0, 0, 0), -1)
+                cv2.rectangle(ov, (0, h0 - 34), (760, vis.shape[0]), (0, 0, 0), -1)
                 vis = cv2.addWeighted(ov, 0.6, vis, 0.4, 0)
-                cv2.putText(vis, 'tag pose, CAMERA frame: x right, y down, z depth (optical axis); angles about x / y / z',
-                            (8, h0 - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (200, 200, 200), 1)
-                for r_, i in enumerate(rows[:4]):
+                cv2.putText(vis, f'tag pose, {frame_name}; angles about x / y / z vs the nominal mounting', (8, h0 - 10),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.5, (200, 200, 200), 1)
+                for r_, i in enumerate(rows):
                     _, pos, rpy = last_txt[i]
-                    col = (0, 255, 255) if i == self.tag_id else (0, 255, 0)
+                    rate = 100.0 * sum(i in h for h in hist) / max(len(hist), 1)
+                    role = ' (robot)' if i == self.tag_id else ' (ref)' if i == self.ref_id else ''
+                    col = (0, 255, 255) if i == self.tag_id else (255, 200, 0) if i == self.ref_id else (0, 255, 0)
                     y0 = h0 + 22 + 56 * r_
-                    cv2.putText(vis, f'ID {i}{" (robot)" if i == self.tag_id else ""}   x {pos[0]:+8.1f}   y {pos[1]:+8.1f}   z {pos[2]:8.1f} mm',
-                                (8, y0), cv2.FONT_HERSHEY_SIMPLEX, 0.75, col, 2)
-                    cv2.putText(vis, f'      roll {rpy[0]:+7.2f}   pitch {rpy[1]:+7.2f}   yaw {rpy[2]:+7.2f} deg',
-                                (8, y0 + 26), cv2.FONT_HERSHEY_SIMPLEX, 0.75, col, 2)
+                    cv2.putText(vis, f'ID {i}{role}  x {pos[0]:+8.1f}  y {pos[1]:+8.1f}  z {pos[2]:8.1f} mm   det {rate:3.0f} %',
+                                (8, y0), cv2.FONT_HERSHEY_SIMPLEX, 0.7, col, 2)
+                    cv2.putText(vis, f'      roll {rpy[0]:+7.2f}  pitch {rpy[1]:+7.2f}  yaw {rpy[2]:+7.2f} deg',
+                                (8, y0 + 26), cv2.FONT_HERSHEY_SIMPLEX, 0.7, col, 2)
+                if self.calib is not None:
+                    if moved is None:
+                        msg, col = f'calibration {self.calib.stamp}: reference ID {self.ref_id} not seen yet', (0, 165, 255)
+                    elif moved[0] > tp.MOVED_MM or moved[1] > tp.MOVED_DEG:
+                        msg, col = f'CAMERA MOVED? ID {self.ref_id} drift {moved[0]:.1f} mm {moved[1]:.2f} deg (limit 2 mm / 0.2 deg)', (0, 0, 255)
+                    else:
+                        msg, col = f'camera fixed: ID {self.ref_id} drift {moved[0]:.1f} mm {moved[1]:.2f} deg (calib {self.calib.stamp})', (0, 255, 0)
+                    cv2.putText(vis, msg, (8, vis.shape[0] - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.6, col, 2)
             st = self.stats
             dfps = (len(tw) - 1) / (tw[-1] - tw[0]) if len(tw) > 5 else 0.0
-            l1 = f'{self.label}   recorded {st["fps"]:5.1f} fps   dropped {st["drops"]}   frames {st["n"]}'
+            if self.preview:
+                l1 = f'{self.label}   camera {st["fps"]:5.1f} fps   frames {st["n"]}'
+            else:
+                l1 = f'{self.label}   recorded {st["fps"]:5.1f} fps   dropped {st["drops"]}   frames {st["n"]}'
             l2 = f'display {dfps:4.1f} fps (every {self.every}th frame, skipped {self.skipped})   tags {n}   tag {1e3 * self.tag_size:.0f} mm'
             cv2.rectangle(vis, (0, 0), (vis.shape[1], 80), (0, 0, 0), -1)
-            cv2.circle(vis, (25, 28), 12, (0, 0, 255), -1)
-            cv2.putText(vis, 'REC', (45, 39), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 0, 255), 3)
+            cv2.circle(vis, (25, 28), 12, (0, 0, 255) if not self.preview else (0, 200, 255), -1)
+            cv2.putText(vis, 'REC' if not self.preview else 'PRV', (45, 39), cv2.FONT_HERSHEY_SIMPLEX, 1.0,
+                        (0, 0, 255) if not self.preview else (0, 200, 255), 3)
             cv2.putText(vis, l1, (130, 36), cv2.FONT_HERSHEY_SIMPLEX, 0.75, (255, 255, 255), 2)
             cv2.putText(vis, l2, (130, 68), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (220, 220, 220), 2)
             cv2.imshow(win, vis)
             cv2.waitKey(1)
             if cv2.getWindowProperty(win, cv2.WND_PROP_VISIBLE) < 1:
-                print('display window closed; the recording continues (Ctrl-C stops it)', flush=True)
+                print('display window closed' + ('' if self.preview else '; the recording continues (Ctrl-C stops it)'), flush=True)
+                if self.preview:
+                    self.stop['now'] = True
                 break
         self.closed.set()
         try:
@@ -203,13 +241,107 @@ class Display:
         self.th.join(timeout=2.0)
 
 
+class PoseRecorder:
+    """Per-frame tag poses in the treadmill frame, computed in worker PROCESSES. offer() never blocks the recorder (queue full = this frame
+    is skipped in the pose CSV only). Writes tag_pose_treadmill.csv beside frames.csv, sorted by seq at the end."""
+    COLS = ['seq', 't_wall_s', 'found', 'x_mm', 'y_mm', 'z_mm', 'roll_deg', 'pitch_deg', 'yaw_deg', 'ref_found', 'ref_x_mm', 'ref_y_mm',
+            'ref_z_mm', 'ref_roll_deg', 'ref_pitch_deg', 'ref_yaw_deg', 'cam_moved']
+
+    def __init__(self, out, K, D, tag_size, calib, tag_id, ref_id, workers):
+        self.path, self.calib, self.tag_id, self.ref_id = os.path.join(out, 'tag_pose_treadmill.csv'), calib, tag_id, ref_id
+        ctx = mp.get_context('spawn')
+        self.tq, self.rq = ctx.Queue(maxsize=96), ctx.Queue()
+        self.workers = [ctx.Process(target=_pose_worker, args=(self.tq, self.rq, K, D, tag_size, [tag_id, ref_id], calib.d), daemon=True)
+                        for _ in range(workers)]
+        for w in self.workers:
+            w.start()
+        self.skipped = 0
+        self.n_out = 0
+        self.max_drift = (0.0, 0.0)
+        self.moved_flag = 0
+        self.moved_events = 0
+        self.th = threading.Thread(target=self._write, daemon=True)
+        self.th.start()
+
+    def offer(self, seq, tw, data):
+        try:
+            self.tq.put_nowait((seq, tw, data))
+        except queue.Full:
+            self.skipped += 1
+
+    def _write(self):
+        import numpy as np
+        f = open(self.path, 'w', newline='')
+        w = csv.writer(f); w.writerow(self.COLS)
+        ref = collections.deque(maxlen=120)
+        done = 0
+        while done < len(self.workers):
+            r = self.rq.get()
+            if r is None:
+                done += 1
+                continue
+            seq, tw, out = r
+            row = [seq, f'{tw:.6f}']
+            for tid in (self.tag_id, self.ref_id):
+                o = out.get(tid)
+                if o is None or o[2] is None:
+                    row += [0] + [''] * 6
+                else:
+                    (x, y, z), (ro, pi, ya) = o[2]
+                    row += [1, f'{x:.2f}', f'{y:.2f}', f'{z:.2f}', f'{ro:.3f}', f'{pi:.3f}', f'{ya:.3f}']
+            if self.ref_id in out:
+                ref.append((out[self.ref_id][0].reshape(3, 3), out[self.ref_id][1]))
+                if len(ref) >= 30 and seq % 60 == 0:             # evaluate about every 0.5 s on the last ~1 s
+                    R = tp.mean_rotation(np.array([a for a, _ in ref])); t = np.median([b for _, b in ref], axis=0)
+                    dm, da = self.calib.moved(R, t)
+                    self.max_drift = (max(self.max_drift[0], dm), max(self.max_drift[1], da))
+                    flag = int(dm > tp.MOVED_MM or da > tp.MOVED_DEG)
+                    if flag and not self.moved_flag:
+                        self.moved_events += 1
+                        print(f'WARNING camera moved? reference ID {self.ref_id} drifted {dm:.1f} mm / {da:.2f} deg from the calibration '
+                              f'(limit {tp.MOVED_MM:.0f} mm / {tp.MOVED_DEG} deg) at frame {seq}', flush=True)
+                    elif not flag and self.moved_flag:
+                        print(f'camera check: reference ID {self.ref_id} back within the limits ({dm:.1f} mm / {da:.2f} deg)', flush=True)
+                    self.moved_flag = flag
+            row.append(self.moved_flag)
+            w.writerow(row)
+            self.n_out += 1
+        f.close()
+
+    def finish(self):
+        for _ in self.workers:
+            self.tq.put(None)
+        self.th.join(timeout=60)
+        for w in self.workers:
+            w.join(timeout=5)
+        rows = list(csv.reader(open(self.path)))
+        hdr, body = rows[0], rows[1:]
+        body.sort(key=lambda r: int(r[0]))
+        with open(self.path, 'w', newline='') as f:
+            cw = csv.writer(f); cw.writerow(hdr); cw.writerows(body)
+        return {'pose_rows': len(body), 'pose_frames_skipped': self.skipped, 'ref_max_drift_mm': round(self.max_drift[0], 3),
+                'ref_max_drift_deg': round(self.max_drift[1], 3), 'camera_moved_events': self.moved_events,
+                'treadmill_calibration': self.calib.stamp}
+
+
+def _pose_worker(tq, rq, K, D, tag_size, ids, calib_dict):
+    tp.worker_init(K, D, tag_size, ids, calib_dict)
+    while True:
+        t = tq.get()
+        if t is None:
+            rq.put(None)
+            return
+        rq.put(tp.worker_task(t))
+
+
 def record(out, fps, seconds, socket, quality, quiet=False, show=False, label='', show_fps=30.0, tag_size=0.100,
-           exposure=0, iso=100, tag_id=0, pose_hz=5.0):
+           exposure=0, iso=100, tag_id=0, pose_hz=5.0, calib=None, ref_id=1, pose_workers=6):
     if exposure > 0 and (exposure > 1e6 / fps or not 100 <= iso <= 1600):
         raise ValueError(f'manual exposure {exposure} us must be <= {1e6 / fps:.0f} us at {fps:.0f} fps, ISO 100-1600 (got {iso})')
     os.makedirs(out, exist_ok=True)
     stop = {'now': False}
     signal.signal(signal.SIGINT, lambda *_: stop.__setitem__('now', True))
+    pr = None
     with dai.Device(build(fps, socket, quality, exposure, iso), maxUsbSpeed=dai.UsbSpeed.SUPER) as dev:
         usb = str(dev.getUsbSpeed())
         cal = dev.readCalibration()
@@ -219,6 +351,9 @@ def record(out, fps, seconds, socket, quality, quiet=False, show=False, label=''
                    'model': str(cal.getDistortionModel(socket)), 'usb': usb,
                    'note': 'factory calibration (DepthAI readCalibration), OpenCV convention'},
                   open(os.path.join(out, 'intrinsics.json'), 'w'), indent=1)
+        if calib is not None:
+            pr = PoseRecorder(out, K, D, tag_size, calib, tag_id, ref_id, pose_workers)
+            print(f'treadmill-frame poses: calibration {calib.stamp}, {pose_workers} worker processes -> {pr.path}', flush=True)
         q = dev.getOutputQueue('mjpeg', maxSize=60, blocking=True)
         off0 = wall_offset()
         f_video = open(os.path.join(out, 'video.mjpeg'), 'wb')
@@ -229,7 +364,7 @@ def record(out, fps, seconds, socket, quality, quiet=False, show=False, label=''
         stats = {'n': 0, 'drops': 0, 'fps': 0.0}
         disp, every, tdq = None, max(1, int(round(fps / show_fps))), []
         if show:
-            disp = Display(label or os.path.basename(out), K, D, tag_size, stats, stop, every, tag_id, pose_hz)
+            disp = Display(label or os.path.basename(out), K, D, tag_size, stats, stop, every, tag_id, pose_hz, calib, ref_id)
         t_end = time.monotonic() + seconds if seconds else None
         while not stop['now'] and (t_end is None or time.monotonic() < t_end):
             pkt = q.get()
@@ -246,6 +381,8 @@ def record(out, fps, seconds, socket, quality, quiet=False, show=False, label=''
             if seq0 is None:
                 seq0, t_first = seq, th
             t_last = th
+            if pr is not None:
+                pr.offer(seq, th + off0, data)
             w.writerow([seq, f'{th:.6f}', f'{th + off0:.6f}', f'{td:.6f}', pkt.getExposureTime().total_seconds() * 1e6 if
                         hasattr(pkt, 'getExposureTime') else '', pkt.getSensitivity() if hasattr(pkt, 'getSensitivity') else ''])
             n += 1
@@ -262,10 +399,39 @@ def record(out, fps, seconds, socket, quality, quiet=False, show=False, label=''
          'started': datetime.datetime.fromtimestamp(t_first + off0).isoformat() if t_first else None,
          'exposure': f'manual {int(exposure)} us ISO {int(iso)}' if exposure > 0 else 'auto',
          'show': bool(show), 'display_every_n': every if show else None, 'display_frames_skipped': disp.skipped if disp else None}
+    if pr is not None:
+        S.update(pr.finish())
     json.dump(S, open(os.path.join(out, 'summary.json'), 'w'), indent=1)
     if not quiet:
         print(json.dumps(S))
     return S
+
+
+def preview(fps, socket, quality, exposure, iso, tag_size, tag_id, ref_id, pose_hz, calib, show_fps=30.0):
+    """Live positioning window, nothing recorded."""
+    stop = {'now': False}
+    signal.signal(signal.SIGINT, lambda *_: stop.__setitem__('now', True))
+    with dai.Device(build(fps, socket, quality, exposure, iso), maxUsbSpeed=dai.UsbSpeed.SUPER) as dev:
+        cal = dev.readCalibration()
+        K = cal.getCameraIntrinsics(socket, 1280, 800)
+        D = cal.getDistortionCoefficients(socket)
+        q = dev.getOutputQueue('mjpeg', maxSize=8, blocking=False)
+        stats = {'n': 0, 'drops': 0, 'fps': 0.0}
+        every = max(1, int(round(fps / show_fps)))
+        disp = Display('positioning preview', K, D, tag_size, stats, stop, every, tag_id, pose_hz, calib, ref_id, preview=True)
+        n, tdq = 0, []
+        while not stop['now'] and not disp.closed.is_set():
+            pkt = q.tryGet()
+            if pkt is None:
+                time.sleep(0.002)
+                continue
+            if n % every == 0:
+                disp.offer(pkt.getData().tobytes())
+            tdq.append(pkt.getTimestampDevice().total_seconds()); tdq = tdq[-120:]
+            n += 1
+            stats.update(n=n, fps=(len(tdq) - 1) / (tdq[-1] - tdq[0]) if len(tdq) > 10 else 0.0)
+        stop['now'] = True
+        disp.finish()
 
 
 def main(argv=None):
@@ -278,16 +444,22 @@ def main(argv=None):
     ap.add_argument('--quality', type=int, default=95)
     ap.add_argument('--probe', action='store_true', help='find the highest stable rate (120 / 90 / 60 fps, 10 s each)')
     ap.add_argument('--show', action='store_true', help='live window while recording (display frames may be skipped, recorded ones never)')
+    ap.add_argument('--preview', action='store_true', help='live positioning window, nothing recorded')
     ap.add_argument('--show-fps', type=float, default=30.0, help='approximate on-screen rate with --show (every Nth frame)')
-    ap.add_argument('--tag-size', type=float, default=0.100, help='tag edge [m] for the distance shown with --show')
-    ap.add_argument('--tag-id', type=int, default=0, help='robot tag ID: its pose is listed first (yellow) with --show')
-    ap.add_argument('--pose-hz', type=float, default=5.0, help='update rate of the pose text with --show (outline / axes follow every displayed frame)')
+    ap.add_argument('--tag-size', type=float, default=0.100, help='tag edge [m]')
+    ap.add_argument('--tag-id', type=int, default=0, help='robot tag ID (listed first, yellow)')
+    ap.add_argument('--ref-id', type=int, default=1, help='reference tag ID taped on the treadmill frame (blue)')
+    ap.add_argument('--pose-hz', type=float, default=5.0, help='update rate of the pose text with --show / --preview')
+    ap.add_argument('--calib', default=tp.CALIB_DEFAULT, help='T_cam_treadmill.json (calibrate_treadmill.py)')
+    ap.add_argument('--no-treadmill-pose', action='store_true', help='ignore the calibration: no tag_pose_treadmill.csv, camera frame in the overlay')
+    ap.add_argument('--pose-workers', type=int, default=6, help='processes for tag_pose_treadmill.csv')
     ap.add_argument('--exposure', type=int, default=0, help='manual exposure [us], locked (<= frame period); 0 = auto')
     ap.add_argument('--iso', type=int, default=100, help='manual ISO 100-1600 with --exposure')
     a = ap.parse_args(argv)
     if not dai.Device.getAllAvailableDevices():
         sys.exit('no OAK device found (USB3 cable / port, power; udev rule for vendor 03e7)')
     sock = dai.CameraBoardSocket.LEFT if a.camera == 'left' else dai.CameraBoardSocket.RIGHT
+    calib = None if a.no_treadmill_pose else tp.Calib.load(a.calib)
     if a.probe:
         for f in (120.0, 90.0, 60.0):
             S = record(os.path.join(a.out, f'probe_{a.run}_{int(f)}fps'), f, 10.0, sock, a.quality, quiet=True)
@@ -297,9 +469,15 @@ def main(argv=None):
                 print(f'highest stable rate: {f:.0f} fps')
                 return 0
         return 1
+    if a.exposure > 0 and (a.exposure > 1e6 / a.fps or not 100 <= a.iso <= 1600):
+        sys.exit(f'manual exposure {a.exposure} us must be <= {1e6 / a.fps:.0f} us at {a.fps:.0f} fps, ISO 100-1600 (got {a.iso})')
+    if a.preview:
+        preview(a.fps, sock, a.quality, a.exposure, a.iso, a.tag_size, a.tag_id, a.ref_id, a.pose_hz, calib, a.show_fps)
+        return 0
     try:
         record(os.path.join(a.out, f'{a.run}_oakd'), a.fps, a.seconds, sock, a.quality, show=a.show, label=a.run,
-               show_fps=a.show_fps, tag_size=a.tag_size, exposure=a.exposure, iso=a.iso, tag_id=a.tag_id, pose_hz=a.pose_hz)
+               show_fps=a.show_fps, tag_size=a.tag_size, exposure=a.exposure, iso=a.iso, tag_id=a.tag_id, pose_hz=a.pose_hz,
+               calib=calib, ref_id=a.ref_id, pose_workers=a.pose_workers)
     except ValueError as e:
         sys.exit(str(e))
     return 0

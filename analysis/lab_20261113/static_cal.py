@@ -80,7 +80,7 @@ def fit(xs, ys):
     return a, b, ys - (a + b * xs)
 
 
-def analyse(t_cam, P, t_lid, x_lid_mm, ruler_mm, windows, clock_offset=0.0):
+def analyse(t_cam, P, t_lid, x_lid_mm, ruler_mm, windows, clock_offset=0.0, fixed_axis=None):
     """t_cam PC time [s], P tag centre [m] (camera frame), t_lid robot time [s], x_lid_mm lidar x [mm]. Returns the report dict."""
     ruler = np.asarray(ruler_mm, float)
     means, rows = [], []
@@ -91,7 +91,10 @@ def analyse(t_cam, P, t_lid, x_lid_mm, ruler_mm, windows, clock_offset=0.0):
             raise ValueError(f'window {a:.1f}-{b:.1f}: {int(k.sum())} camera frames, {int(l.sum())} lidar poses (too few)')
         means.append(P[k].mean(0))
         rows.append((P[k], x_lid_mm[l]))
-    u, c0 = line_axis(means, ruler)
+    if fixed_axis is not None:                     # treadmill frame: x is the belt axis, origin = the frame origin
+        u, c0 = np.asarray(fixed_axis, float), np.zeros(3)
+    else:
+        u, c0 = line_axis(means, ruler)
     cam = np.array([1e3 * np.dot(m - c0, u) for m in means])
     cam_sd = np.array([1e3 * np.std((r[0] - c0) @ u) for r in rows])
     lid = np.array([r[1].mean() for r in rows]); lid_sd = np.array([r[1].std() for r in rows])
@@ -102,14 +105,16 @@ def analyse(t_cam, P, t_lid, x_lid_mm, ruler_mm, windows, clock_offset=0.0):
 
 
 def report(res):
-    L = ['static calibration: %d positions, camera line direction (camera frame) [%+.3f %+.3f %+.3f]' % ((len(res['ruler']),) + tuple(res['u']))]
+    L = ['static calibration: %d positions, camera line direction [%+.3f %+.3f %+.3f] (%s)' % (
+        (len(res['ruler']),) + tuple(res['u']) + (res.get('frame', 'camera frame, from the motion'),))]
     L.append('  pos  window [s]        ruler [mm]  camera [mm] (std)  lidar [mm] (std)  lidar-fit resid  cam-ruler resid  lidar-ruler resid  off-line [mm]')
     a1, b1, r1 = res['lidar_vs_cam']; a2, b2, r2 = res['cam_vs_ruler']; a3, b3, r3 = res['lidar_vs_ruler']
     for i, (w, r) in enumerate(zip(res['windows'], res['ruler'])):
         L.append(f'  {i + 1:3d}  {w[0]:7.1f}-{w[1]:6.1f}  {r:10.1f}  {res["cam"][i]:9.2f} ({res["cam_sd"][i]:.2f})  {res["lidar"][i]:9.2f} ({res["lidar_sd"][i]:.2f})  '
                  f'{r1[i]:+14.2f}  {r2[i]:+15.2f}  {r3[i]:+17.2f}  {res["off_line"][i]:12.2f}')
     L.append(f'lidar = {a1:+.2f} mm + {b1:.4f} * camera   (camera - lidar offset {a1:+.2f} mm, scale {b1:.4f}, residual RMS {np.sqrt(np.mean(r1 ** 2)):.2f} mm, max {np.abs(r1).max():.2f})')
-    L.append(f'camera = {a2:+.2f} mm + {b2:.4f} * ruler  (camera scale vs ruler {b2:.4f}, residual RMS {np.sqrt(np.mean(r2 ** 2)):.2f} mm)')
+    L.append(f'camera = {a2:+.2f} mm + {b2:.4f} * ruler  (camera scale vs ruler {b2:.4f}, residual RMS {np.sqrt(np.mean(r2 ** 2)):.2f} mm)'
+             + ('   <- CHECK of the treadmill-frame x: scale should be 1.000, offset = the ruler origin in the treadmill frame' if res.get('frame', '').startswith('treadmill') else ''))
     L.append(f'lidar = {a3:+.2f} mm + {b3:.4f} * ruler   (lidar scale vs ruler {b3:.4f}, residual RMS {np.sqrt(np.mean(r3 ** 2)):.2f} mm)')
     if len(res['ruler']) < 4:
         L.append('  note: with 3 points the fit has 1 degree of freedom; 4 positions are better')
@@ -134,6 +139,11 @@ def camera_series(oakd, tag_id, tag_size):
             if r is not None:
                 P[k] = r[0]
     return tw[:n], P
+
+
+def to_treadmill(P, calib):
+    """Tag centres [m] from the camera frame to the treadmill frame: p_tm = R^T (p_cam - t)."""
+    return (P - calib.t) @ calib.R
 
 
 def lidar_series(bag):
@@ -161,6 +171,8 @@ def main(argv=None):
     ap.add_argument('--ruler', required=True, help='comma list of robot x [mm], in the order visited')
     ap.add_argument('--clock-offset', type=float, default=0.0, help='robot - PC [s] (clock_offset.py)')
     ap.add_argument('--windows', help='override: comma list a:b of plateau windows in PC wall seconds from the OAK-D start')
+    ap.add_argument('--calib', default=None, help='T_cam_treadmill.json: report the treadmill-frame x (default: ~/erdem_jackal_data/ground_truth/T_cam_treadmill.json if it exists)')
+    ap.add_argument('--no-calib', action='store_true')
     ap.add_argument('--tag-id', type=int, default=0); ap.add_argument('--tag-size', type=float, default=0.100)
     a = ap.parse_args(argv)
     ruler = [float(v) for v in a.ruler.split(',')]
@@ -186,7 +198,17 @@ def main(argv=None):
     print(f'{len(w)} still plateaus found (tag moves < 3 mm/s for >= 8 s): ' + ', '.join(f'{x - t0:.1f}-{y - t0:.1f} s' for x, y in w))
     if len(w) != len(ruler):
         sys.exit(f'{len(w)} plateaus but {len(ruler)} ruler positions: check the recording or pass --windows a:b,...')
-    res = analyse(tc, P, tl, xl, ruler, w, a.clock_offset)
+    calib = None
+    if not a.no_calib:
+        sys.path.insert(0, GT)
+        import tagpose as tp
+        calib = tp.Calib.load(a.calib or tp.CALIB_DEFAULT)
+    if calib is not None:
+        P = to_treadmill(P, calib)
+        print(f'treadmill frame from {a.calib or tp.CALIB_DEFAULT} (calibrated {calib.stamp})')
+    res = analyse(tc, P, tl, xl, ruler, w, a.clock_offset, fixed_axis=(1, 0, 0) if calib is not None else None)
+    if calib is not None:
+        res['frame'] = 'treadmill frame x'
     res['windows'] = [(x - t0, y - t0) for x, y in w]
     print('\n'.join(report(res)))
     return 0

@@ -73,3 +73,17 @@ def test_quicklook_speed_changes_and_line():
     tt = np.arange(0, 120, 0.1)
     f, a, r = q.line_num(tt, 5 * np.sin(2 * np.pi * 0.3 * tt))
     assert abs(f - 0.3) < 0.02 and abs(a - 5) < 0.5 and r > 10
+
+
+def test_static_cal_treadmill_axis():
+    t, P, tl, xl, wins = synth(cam_scale=1.0, cam_off=0.0)
+    # camera series in "treadmill" coordinates: x along (1, 0, 0) in metres
+    Q = np.full_like(P, np.nan)
+    for k in range(len(t)):
+        if np.isfinite(P[k]).all():
+            Q[k] = np.array([0.001 * 0.0, 0, 0])
+    for (a, b), pos in zip(wins, (0, 100, 200, 300)):
+        k = (t >= a) & (t <= b)
+        Q[k] = np.array([1e-3 * (7.0 + pos), 0.0, 0.0])
+    res = static_cal.analyse(t, Q, tl, xl, [0, 100, 200, 300], static_cal.still_windows(t, Q), 5.0, fixed_axis=(1, 0, 0))
+    assert abs(res['cam_vs_ruler'][1] - 1.0) < 1e-6 and abs(res['cam_vs_ruler'][0] - 7.0) < 1e-6

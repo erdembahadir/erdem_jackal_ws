@@ -42,3 +42,19 @@ On a synthetic video (`belt_video_synth.py`: perspective camera, blur, noise, 0.
 - lap speed exact (< 0.01 %);
 - loop length within 0.5 %;
 - alignment offset within 0.15 s of the known offset plus the estimate lag.
+
+## Treadmill frame (13 Nov 2026)
+
+`apriltag_tag36h11_1_100mm.pdf`: the reference tag, ID 1, one A4 page (`make_apriltag_sheet.py --ids 1`). Tape it flat on the treadmill
+frame rail, top edge towards the hood.
+
+1. `record_oakd.py --preview`: live window, nothing recorded; all detected tags with ID, pose, distance and detection rate. Place the
+   camera so that it sees the robot tag (ID 0) and the reference tag (ID 1).
+2. `calibrate_treadmill.py`: 10 s with the camera fixed, averages the ID 1 pose, prints its noise, writes `T_cam_treadmill.json`
+   (x towards the hood, y left, z up; `--offset X Y Z` if the tag centre is not the origin; `--tag-up` if the tag is turned).
+3. `record_oakd.py` (with the json present): also writes `tag_pose_treadmill.csv` (robot tag and ID 1 in the treadmill frame, per
+   frame; `frames.csv` unchanged), warns if ID 1 drifts more than 2 mm / 0.2 deg (camera moved), overlay in treadmill-frame values.
+   Poses come from 6 worker processes (`--pose-workers`) behind a non-blocking queue.
+4. `analysis/lab_20261113/static_cal.py`: robot at known x positions, now also a check of the treadmill-frame x scale and offset.
+
+Angles are relative to the nominal mounting (tag flat, top edge towards the hood = 0; robot tag: top edge towards the robot's front).
