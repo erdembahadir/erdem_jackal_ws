@@ -1,3 +1,5 @@
+> **Done on 13 Nov 2026 (second box session). The next session sheet is `docs/LAB_NEXT_SHORT.md`.**
+
 # Next lab day (short, ~1 h, full battery): box block only. Turkish copy: `LAB_NEXT_BOX_TR.txt`. Rules, abort limits and stop order: `LAB_NEXT_PROTOCOL.md` / `LAB_13NOV.md` (unchanged).
 
 **What:** long box 300x120x25 mm **lengthwise**, dropped from the **LEFT**, left wheel track, against the LEFT belt edge, the SAME spot every time, belt 1.0 km/h, tuned profile. **2 drops per run, and every impact must start in normal mode:** after ANY barrier / fault reset and re-centre before the next drop (below).

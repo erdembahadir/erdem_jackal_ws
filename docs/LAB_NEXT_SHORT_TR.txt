@@ -1,0 +1,30 @@
+SONRAKI KISA LAB OTURUMU (~1 saat, dolu aku): pidslow lateral kontrolu + kamerayla kaydedilen kutu tekrarlari. Ingilizce kopya: LAB_NEXT_SHORT.md. Kurallar / iptal / durdurma: LAB_GUNU_NEXT_PROTOCOL (degismez).
+PC'de bir kez: export ROBOT_IP=192.168.1.110. pidslow = tuned PID, lateral wn 0.2262 / zeta 1.0 calisirken ayarlanir (dosya degisimi yok, rebuild yok); etiket asla "base" icermez.
+
+1) HER BOOTTAN HEMEN SONRA (13 Kasim'daki iki yeniden baslatmadan sonra geri geldi): ZED body tracking'i kapat ve kaydet:
+   ssh robot@$ROBOT_IP 'bash -ic "ros2 service call /j100_0948/sensors/camera_0/stereolabs_zed/enable_body_trk std_srvs/srv/SetBool \"{data: false}\"; echo \"\$(date): ZED body tracking off at runtime (after boot)\" >> ~/CHANGES_BY_ERDEM.md"'
+   kontrol: ssh robot@$ROBOT_IP 'bash -ic "timeout 5 ros2 topic hz /j100_0948/sensors/camera_0/stereolabs_zed/body_trk/skeletons"'  (mesaj olmamali)
+2) Robottaki 13 Kasim 19:17 ve 19:28 UTC kayitlarini temiz kayitla degistir (once yedek):
+   ssh robot@$ROBOT_IP 'cp ~/CHANGES_BY_ERDEM.md ~/CHANGES_BY_ERDEM.md.bak_20261113 && n=$(grep -n "^Fri Nov 13 07:17:29 PM UTC 2026:" ~/CHANGES_BY_ERDEM.md.bak_20261113 | cut -d: -f1) && head -n $((n-2)) ~/CHANGES_BY_ERDEM.md.bak_20261113 > ~/CHANGES_BY_ERDEM.md' && (echo; echo "$(date -u) (13 Nov clean entry, replaces 19:17 / 19:28 UTC):"; cat ~/erdem_jackal_data/robot_CHANGES_entry_20261113_clean.txt) | ssh robot@$ROBOT_IP 'cat >> ~/CHANGES_BY_ERDEM.md; tail -14 ~/CHANGES_BY_ERDEM.md'
+3) Saat farki (basta ve sonda): python3 ~/erdem_jackal_ws/analysis/lab_20261113/clock_offset.py robot@192.168.1.110
+4) Stack + 5 dk STATIK KAMERA KONTROLU (bant duruk, robot devre disi, x0): stack LAB_NEXT_PROTOCOL "Start the stack" (profile:=tuned);
+   ~/venvs/depthai/bin/python ~/erdem_jackal_ws/docs/ground_truth/record_oakd.py --preview --exposure 6000 --iso 1000   (ID 0 ve 3)
+   rec etiket cal_static3 + oakd --run cal_static3, robot elle x = -200, -100, 0, +100 mm (her biri >= 10 s);
+   python3 ~/erdem_jackal_ws/analysis/lab_20261113/static_cal.py --oakd ~/erdem_jackal_data/ground_truth/cal_static3_oakd --bag ~/erdem_jackal_data/bags/run_<zaman>_cal_static3 --ruler=-200,-100,0,100 --clock-offset <s>
+5) Her kosu: rec: ros2 run erdem_treadmill_tools run_recorder --ros-args -p label:=<L>
+   oakd: ~/venvs/depthai/bin/python ~/erdem_jackal_ws/docs/ground_truth/record_oakd.py --run <L> --fps 120 --show --exposure 6000 --iso 1000 --jpeg-quality 80
+   secim (devre disi): ros2 service call /controller_node/set_controller erdem_treadmill_msgs/srv/SetController "{name: <pid|adrc>}"
+   quick-look: B=~/erdem_jackal_data/bags/run_<zaman>_<L>; nice -n 19 python3 ~/erdem_jackal_ws/analysis/robot_bringup/quicklook.py $B --loop-length 3.29 | tee $B.quicklook.txt
+6) pidslow ac / kapa (devre disi, bant duruk): ac: ros2 param set /controller_node pid.wn 0.2262; ros2 param set /controller_node pid.zeta 1.0
+   kapa: ros2 param set /controller_node pid.wn 1.0; ros2 param set /controller_node pid.zeta 0.8 ; kontrol: ros2 param get /controller_node pid.wn ; her ac/kapa saatini not et
+7) Kutu kosusu 1: box25_pid_r5 (tuned)
+8) pidslow PROTOKOL KOSUSU y adimiyla (lateral dogrulama gerekli dedi): pidslow ACIK, proto_pidslow_10_r1; zaman kalirsa ikinci proto_pidslow_10_r2:
+   ros2 run erdem_treadmill_tools protocol_steps --controller pid --belt-kmh 1.0 --repeat 1
+9) Kutu kosulari 2-3: box25_pidslow_r3, box25_pidslow_r4 (pidslow hala ACIK); sonra pidslow KAPA (6), 1.0 / 0.8 kontrol
+10) Kutu kosulari 4-6: box25_adrc_r5, box25_pid_r6, box25_adrc_r6 (rastgele sira); her kosudan once kontrolcuyu sec
+11) Bitis: saat farki (3); pidslow KAPALI dogrula; sha256 + rsync (LAB_NEXT_PROTOCOL "Bugunun sonu")
+KUTU PROSEDURU (300x120x25 mm, BOYUNA, SOLDAN, sol tekerlek izi, SOL kenara dayali, ayni nokta, 1.0 km/h): marks: python3 ~/erdem_jackal_ws/analysis/disturbance/mark_events.py --run <L>;
+ konsol e, KEY START (s), 20 s; birakma 1 (kutu bantta: b); 5 mm icine ve >= 20 s; ros2 topic echo --once /treadmill/supervisor_status = normal; birakma 2 (b); 20 s; KEY STOP (x); bant durunca d; Ctrl-C rec, oakd, marks.
+ HER bariyer / hatadan sonra: KEY anahtari ceker (k), bant durur, konsol x sifirla, ortala (r), tekrar engage (e), START, 20 s, sonra birak (b): her darbe normal modda baslar.
+AKU: kosu basina ~0.22 V; baslangic >= 28.0 V; 7-8 kosu ~1.6-1.8 V. SARJ DURAGI: herhangi bir kosu basinda aku 26.0 V'un altindaysa (7-8. kosu civari) dur ve sarj et; 25.3 V altinda asla baslama.
+ZAMAN: boot / ZED / kayit / stack 10 dk, statik kontrol 5, 7-8 kosu x ~6 dk = 45, bitis 5.

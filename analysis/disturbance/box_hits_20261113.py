@@ -256,7 +256,9 @@ def collect():
                       'drift': float(sl), 'yaw_rms': float(np.std(ww_)), 'n': int(w.sum())}
         else:
             steady = None
-        runs.append({'fault_any': any(t_ for t_, m_ in R['ev'] if m_.split(',')[0] in FAULT_STATES), 'n_barrier': sum(1 for t_, m_ in R['ev'] if m_.startswith('barrier')),
+        runs.append({'pre_impact_events': [(round(t_, 1), m_) for t_, m_ in R['ev'] if (m_.startswith('barrier') or m_.split(',')[0] in FAULT_STATES) and t_ < (min(min(h['lay'] + [h['hit']]) for h in hits) if hits else 1e9)],
+                     'impact_fault': any(any(min(h['lay'] + [h['hit']]) <= t_ <= h['hit'] + W_OSC for h in hits) for t_, m_ in R['ev'] if m_.split(',')[0] in FAULT_STATES),
+                     'fault_any': any(t_ for t_, m_ in R['ev'] if m_.split(',')[0] in FAULT_STATES), 'n_barrier': sum(1 for t_, m_ in R['ev'] if m_.startswith('barrier')),
                      'barrier_pre': [round(t_, 1) for t_, m_ in R['ev'] if m_.startswith('barrier') and t_ < (min(ev) if ev else 1e9)], 'q': qinfo(lab), 'steady': steady, 'lab': lab, 'ctrl': ctrl_of(lab), 'ev': ev, 'hits': [h['hit'] for h in hits], 'belt': R['belt'], 'src': R['cam_src'], 'found': R['cam_found'], 'ru': ru, 'rv': rv})
         for i, h in enumerate(hits):
             nxt = hits[i + 1]['hit'] if i + 1 < len(hits) else None
@@ -269,7 +271,8 @@ def collect():
             lay0 = min(h['lay']) if h['lay'] else th
             k0 = (R['sup_t'] >= lay0 - 2) & (R['sup_t'] <= lay0)
             normal_lay = (sorted(set(R['sup'][k0])) == ['normal'] if k0.any() else False) and not any(f < lay0 for f in ft)
-            M.update(normal_lay=normal_lay, barrier_d=any(lay0 <= t <= th + W_OSC for t in bt), fault_d=any(lay0 <= t <= th + W_OSC for t in ft))
+            M.update(normal_lay=normal_lay, barrier_d=any(lay0 <= t <= th + W_OSC for t in bt), fault_d=any(lay0 <= t <= th + W_OSC for t in ft),
+                     pre_events=[round(t, 1) for t in bt + ft if (hits[i - 1]['hit'] + W_OSC if i else R['belt'][0]) <= t < lay0])
             M.update(run=lab, ctrl=ctrl_of(lab), normal=normal, states=','.join(states),
                      barrier10=any(th <= t <= th + W_OSC for t in bt), hold10=any(th <= t <= th + W_OSC for t in ht), fault10=any(th <= t <= th + W_OSC for t in ft),
                      pre=any(prev <= t < th for t in bt + ft), lay=[round(e, 1) for e in h['lay']], k=i + 1)
@@ -280,9 +283,9 @@ def collect():
 CONCLUSION = '''
 ## Conclusion (13 Nov, hit-based timing; 11 box runs: lateral-fast = tuned PID r2-r4 + SMC r2-r4, lateral-slow = ADRC r2-r4 + pidslow r1-r2)
 
-1. **Faults follow the lateral bandwidth, not ADRC.** Safety fault (estop / fault_*) in 5 of 6 lateral-fast runs (SMC r3 is the clean one) against 0 of 5 lateral-slow runs: run-level Fisher p = 0.015 (6/7 against 0/5 with the 11 Nov box25_pid_r1 as a 7th fast run: also 0.015).
+1. **Faults follow the lateral-bandwidth grouping, not ADRC** (pidslow's bandwidth is ADRC's by design and in the model with the identified plant, but not measured on hardware: `analysis/lateral/results/lateral_validation.md`). Safety fault (estop / fault_*) in 5 of 6 lateral-fast runs (SMC r3 is the clean one) against 0 of 5 lateral-slow runs: run-level Fisher p = 0.015 (6/7 against 0/5 with the 11 Nov box25_pid_r1 as a 7th fast run: also 0.015).
    **Without box25_smc_r4 (late localizer): 4/5 against 0/5, p = 0.048; per hit 4/10 against 0/10, p = 0.087** (all hits: 5/12 against 0/10, p = 0.040): borderline, the run-level result does not hold up at the hit level once SMC r4 is out. pidslow (the same tuned PID, only wn 0.226 / zeta 1.0) had no fault in 2 runs.
-2. **Quiet steering and small yaw are the same bandwidth effect:** w_cmd peak 0.084 against 0.008 rad/s (without SMC r4 0.092 against 0.008; RMS 0.033 against 0.004), yaw peak-to-peak 2.2 (2.3) against 0.9 deg, p < 0.001 in both versions; v_cmd peak 0.20 (0.22) against 0.13 m/s, p = 0.04 (0.03).
+2. **Quiet steering and small yaw are the same grouping effect (primary evidence, see the final statistics above):** w_cmd peak 0.084 against 0.008 rad/s (without SMC r4 0.092 against 0.008; RMS 0.033 against 0.004), yaw peak-to-peak 2.2 (2.3) against 0.9 deg, p < 0.001 in both versions; v_cmd peak 0.20 (0.22) against 0.13 m/s, p = 0.04 (0.03).
    **Not shown:** the lateral excursion itself (lidar peak-to-peak 33 against 29 mm, p = 0.58 / 0.63, tilt artefact; camera 23 against 17 mm exists only for r2-r3, 6 against 4 hits, p = 0.17), tilt, settling in x or y (about 13 s / 8 s for both groups), barrier touches.
 3. **Cost of the slow lateral loop (steady state):** it does not keep the centre line. pidslow sat 5.6 / 7.1 mm off to one side over the first steady stretch (max |y| 8.8 / 12.3 mm against 4.6-6.1 for ADRC / PID / SMC) and r2 drifted into the side barrier at 44.2 s before any box;
    ADRC is as quiet and stays centred (y mean about 0 at 1.0 km/h, one 1.5 km/h run -4.4 mm; std 1.5 mm): the observer, not the bandwidth, holds the centre line.
@@ -308,6 +311,72 @@ READING = '''
 - Parameter timeline (local): slow 22:04 for pidslow_r1, restored 1.0 / 0.8 at 22:10, slow again at ~22:12 for pidslow_r2 (live check 22:13:50 read 0.2262 / 1.0), restored and confirmed 1.0 / 0.8 at 22:16 before pid_r4.
 - The hit time has an uncertainty of 1-2 s (the barrier / fault often precedes the IMU z hit: the box probably touches sideways first); the tests ignore clustering by run; camera axes come from the camera's own motion; camera yaw is not used.
 '''
+
+
+def cliffs_delta(a, b):
+    a, b = np.asarray(a), np.asarray(b)
+    return float((np.sign(a[:, None] - b[None, :])).mean())
+
+
+def wilson(k, n, z=1.96):
+    if n == 0:
+        return (np.nan, np.nan)
+    p = k / n; d = 1 + z * z / n
+    c = (p + z * z / (2 * n)) / d; h = z * np.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d
+    return (max(0.0, c - h), min(1.0, c + h))
+
+
+def cluster_boot(hits_f, hits_s, key, B=20000, seed=1):
+    """Run-clustered bootstrap: resample runs (with their hits) within each group; returns (diff, CI), (ratio, CI) of the hit means fast / slow."""
+    rng = np.random.default_rng(seed)
+    rf = {}; rs = {}
+    for m in hits_f:
+        rf.setdefault(m['run'], []).append(m[key])
+    for m in hits_s:
+        rs.setdefault(m['run'], []).append(m[key])
+    Fr, Sr = list(rf.values()), list(rs.values())
+    mf = np.mean([v for r in Fr for v in r]); ms_ = np.mean([v for r in Sr for v in r])
+    D, Q = [], []
+    for _ in range(B):
+        a = [v for i in rng.integers(0, len(Fr), len(Fr)) for v in Fr[i]]; b = [v for i in rng.integers(0, len(Sr), len(Sr)) for v in Sr[i]]
+        D.append(np.mean(a) - np.mean(b)); Q.append(np.mean(a) / max(np.mean(b), 1e-12))
+    return (mf - ms_, np.percentile(D, [2.5, 97.5])), (mf / ms_, np.percentile(Q, [2.5, 97.5])), mf, ms_
+
+
+def paper_section(rows, runs):
+    """Final form for the paper: steering / yaw first (effect sizes, CIs), faults second."""
+    out = ['\n## Final statistics for the paper (13 Nov box block; lateral-fast = tuned PID r2-r4 + SMC r2-r4, lateral-slow = ADRC r2-r4 + pidslow r1-r2; hit-based timing)\n']
+    out.append('Effect sizes on all hits; 95 % CIs by a run-clustered bootstrap (runs resampled with their hits, 20 000 draws: the hits of one run are not independent); Cliff\'s delta on hits (1 = every fast hit above every slow hit); '
+               'Mann-Whitney exact p on hits and on the per-run means. Each version with and without box25_smc_r4 (localizer +160 ms).\n')
+    for excl in (None, 'box25_smc_r4'):
+        gh = [m for m in rows if group_of(m['run']) and m['run'] != excl]
+        F = [m for m in gh if group_of(m['run']) == 'fast']; S = [m for m in gh if group_of(m['run']) == 'slow']
+        tag = 'all 11 runs' if excl is None else 'without box25_smc_r4'
+        out.append(f'\n### Primary: steering and yaw ({tag}; hits fast {len(F)} in {len({m["run"] for m in F})} runs, slow {len(S)} in {len({m["run"] for m in S})} runs)\n')
+        out.append('| metric | fast mean | slow mean | difference fast - slow [95 % CI] | ratio fast / slow [95 % CI] | Cliff\'s delta | p (hits) | p (run means) |')
+        out.append('|---|---:|---:|---|---|---:|---:|---:|')
+        for key, nm, f_ in (('w_pk', 'w_cmd peak, 5 s after the hit [rad/s]', '{:.3f}'), ('w_rms', 'w_cmd RMS, 5 s [rad/s]', '{:.3f}'), ('yaw_p2p', 'yaw peak-to-peak, 0.3-10 s, lidar [deg]', '{:.2f}'),
+                            ('v_pk', 'v_cmd peak deviation, 5 s [m/s]', '{:.3f}')):
+            (d, dci), (q_, qci), mf, ms_ = cluster_boot(F, S, key)
+            a = [m[key] for m in F]; b = [m[key] for m in S]
+            ra = [np.mean([m[key] for m in F if m['run'] == r]) for r in {m['run'] for m in F}]; rb = [np.mean([m[key] for m in S if m['run'] == r]) for r in {m['run'] for m in S}]
+            p_h = float(mannwhitneyu(a, b, alternative='two-sided', method='exact').pvalue); p_r = float(mannwhitneyu(ra, rb, alternative='two-sided', method='exact').pvalue)
+            out.append(f'| {nm} | {f_.format(mf)} | {f_.format(ms_)} | {f_.format(d)} [{f_.format(dci[0])} .. {f_.format(dci[1])}] | {q_:.1f} [{qci[0]:.1f} .. {qci[1]:.1f}] | {cliffs_delta(a, b):+.2f} | {fmtp(p_h)[2:] if p_h >= 0.001 else "< 0.001"} | {fmtp(p_r)[2:] if p_r >= 0.001 else "< 0.001"} |')
+        fr = [r for r in runs if group_of(r['lab']) == 'fast' and r['lab'] != excl]; sr = [r for r in runs if group_of(r['lab']) == 'slow']
+        out.append(f'\n**Secondary: safety faults ({tag})** (estop / fault_*; impact-related = in [laying, hit + 10 s] of a drop; pre-impact = before the first laying event of the run; Wilson 95 % intervals):\n')
+        out.append('| level | definition | lateral-fast | lateral-slow | Fisher p |')
+        out.append('|---|---|---|---|---:|')
+        for lvl, defn, fk, sk in (('run', 'any fault in the run', sum(r['fault_any'] for r in fr), sum(r['fault_any'] for r in sr)),
+                                  ('run', 'impact-related fault', sum(r['impact_fault'] for r in fr), sum(r['impact_fault'] for r in sr))):
+            wf, ws = wilson(fk, len(fr)), wilson(sk, len(sr))
+            out.append(f'| {lvl} | {defn} | {fk}/{len(fr)} ({wf[0]:.2f}-{wf[1]:.2f}) | {sk}/{len(sr)} ({ws[0]:.2f}-{ws[1]:.2f}) | {fisher_two_sided(fk, len(fr), sk, len(sr)):.3f} |')
+        fh, sh = sum(m['fault_d'] for m in F), sum(m['fault_d'] for m in S)
+        wf, ws = wilson(fh, len(F)), wilson(sh, len(S))
+        out.append(f'| hit | fault in [laying, hit + 10 s] | {fh}/{len(F)} ({wf[0]:.2f}-{wf[1]:.2f}) | {sh}/{len(S)} ({ws[0]:.2f}-{ws[1]:.2f}) | {fisher_two_sided(fh, len(F), sh, len(S)):.3f} |')
+        pre = [(r['lab'], r['pre_impact_events']) for r in fr + sr if r['pre_impact_events']]
+        out.append('\nPre-impact events (before the first laying event; not counted as impact-related): ' + ('; '.join(f'{l}: ' + ', '.join(f'{t} {m}' for t, m in e) for l, e in pre) if pre else 'none') + '.')
+    out.append('\n**Latency / ZED confound (one line):** 3 of 5 slow runs and 3 of 6 fast runs ran after the 18:26 / 19:01 UTC reboots with ZED body tracking on and localizer latency p95 108-124 ms; faults occurred in the fast group before and after the reboots and in the slow group in neither, so latency does not explain the fault difference, but it is not controlled.\n')
+    return out
 
 
 def main():
@@ -472,7 +541,7 @@ def main():
     old_txt = open(old).read()
     os.remove(old)
     old_body = old_txt.split('\n', 1)[1] if old_txt.startswith('# ') else old_txt
-    final = ('# Box block 13 Nov 2026 (and 11 Nov): OAK-D (ground truth), lidar pose, EKF estimate; hit-based\n' + CONCLUSION + WHAT_CHANGED + res + '\n' + READING +
+    final = ('# Box block 13 Nov 2026 (and 11 Nov): OAK-D (ground truth), lidar pose, EKF estimate; hit-based\n' + '\n'.join(paper_section(rows, runs)) + '\n' + CONCLUSION + WHAT_CHANGED + res + '\n' + READING +
              '\n\n# SUPERSEDED: the event-based analysis (laying events counted as impacts), kept for reference\n' + old_body)
     open(a.out, 'w').write(final)
     print(res)
