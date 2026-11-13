@@ -45,16 +45,19 @@ On a synthetic video (`belt_video_synth.py`: perspective camera, blur, noise, 0.
 
 ## Treadmill frame (13 Nov 2026)
 
-`apriltag_tag36h11_1_100mm.pdf`: the reference tag, ID 1, one A4 page (`make_apriltag_sheet.py --ids 1`). Tape it flat on the treadmill
-frame rail, top edge towards the hood.
+Tags: ID 0 robot (side), ID 2 fixed reference on the treadmill CONSOLE, ID 3 on the BELT.
 
-1. `record_oakd.py --preview`: live window, nothing recorded; all detected tags with ID, pose, distance and detection rate. Place the
-   camera so that it sees the robot tag (ID 0) and the reference tag (ID 1).
-2. `calibrate_treadmill.py`: 10 s with the camera fixed, averages the ID 1 pose, prints its noise, writes `T_cam_treadmill.json`
-   (x towards the hood, y left, z up; `--offset X Y Z` if the tag centre is not the origin; `--tag-up` if the tag is turned).
-3. `record_oakd.py` (with the json present): also writes `tag_pose_treadmill.csv` (robot tag and ID 1 in the treadmill frame, per
-   frame; `frames.csv` unchanged), warns if ID 1 drifts more than 2 mm / 0.2 deg (camera moved), overlay in treadmill-frame values.
-   Poses come from 6 worker processes (`--pose-workers`) behind a non-blocking queue.
-4. `analysis/lab_20261113/static_cal.py`: robot at known x positions, now also a check of the treadmill-frame x scale and offset.
+1. `record_oakd.py --preview`: live window, nothing recorded; the three tags always listed (ID, pose, distance, detection rate; "not visible" when
+   absent). Place the camera so that it sees ID 0 and ID 2 (ID 3 only while it passes).
+2. `calibrate_treadmill.py`: 10 s, camera fixed, belt stopped; averages the ID 2 pose, prints its noise, writes `T_cam_treadmill.json` (x towards the
+   hood, y left, z up). The console face is tilted: pass `--face-tilt DEG` (above vertical, leaning back; inclinometer), `--tag-spin DEG` if the
+   tag is rotated on the face, `--offset X Y Z` (tag-2 centre in the treadmill frame). The static robot check verifies the result.
+3. `record_oakd.py` (json present): also writes `tag_pose_treadmill.csv` (ID 0, ID 2, ID 3 in the treadmill frame; ID 2 jitter; `cam_moved`), beside an
+   unchanged `frames.csv`. The console vibrates with the belt running, so the camera-moved flag needs a SUSTAINED shift of the 1 s mean (> 2 mm or
+   0.2 deg, two evaluations in a row); the jitter is logged and in `summary.json`, never a warning. Poses come from 6 worker processes.
+4. `belt_tag.py <oakd dir>`: belt speed (straight-line fit per pass of ID 3) and belt loop length (time between passes at constant speed x speed);
+   `belt_speed.csv`. Recorded data only. Stopwatch fallback: `analysis/lab_20261113/belt_loop.py`.
+5. `analysis/lab_20261113/static_cal.py`: robot at known x positions; checks the treadmill-frame x direction (angle of the motion from the frame x),
+   scale and offset.
 
 Angles are relative to the nominal mounting (tag flat, top edge towards the hood = 0; robot tag: top edge towards the robot's front).

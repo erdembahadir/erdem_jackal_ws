@@ -91,6 +91,7 @@ def analyse(t_cam, P, t_lid, x_lid_mm, ruler_mm, windows, clock_offset=0.0, fixe
             raise ValueError(f'window {a:.1f}-{b:.1f}: {int(k.sum())} camera frames, {int(l.sum())} lidar poses (too few)')
         means.append(P[k].mean(0))
         rows.append((P[k], x_lid_mm[l]))
+    u_meas, _ = line_axis(means, ruler)              # direction the robot actually moved (the points are on a line)
     if fixed_axis is not None:                     # treadmill frame: x is the belt axis, origin = the frame origin
         u, c0 = np.asarray(fixed_axis, float), np.zeros(3)
     else:
@@ -100,6 +101,7 @@ def analyse(t_cam, P, t_lid, x_lid_mm, ruler_mm, windows, clock_offset=0.0, fixe
     lid = np.array([r[1].mean() for r in rows]); lid_sd = np.array([r[1].std() for r in rows])
     off_line = np.array([1e3 * np.linalg.norm((m - c0) - np.dot(m - c0, u) * u) for m in means])
     res = {'u': u, 'ruler': ruler, 'cam': cam, 'cam_sd': cam_sd, 'lidar': lid, 'lidar_sd': lid_sd, 'off_line': off_line,
+           'u_meas': u_meas, 'dir_angle_deg': float(np.degrees(np.arccos(np.clip(abs(np.dot(u_meas, u)), -1, 1)))),
            'lidar_vs_cam': fit(cam, lid), 'cam_vs_ruler': fit(ruler, cam), 'lidar_vs_ruler': fit(ruler, lid), 'windows': list(windows)}
     return res
 
@@ -116,6 +118,12 @@ def report(res):
     L.append(f'camera = {a2:+.2f} mm + {b2:.4f} * ruler  (camera scale vs ruler {b2:.4f}, residual RMS {np.sqrt(np.mean(r2 ** 2)):.2f} mm)'
              + ('   <- CHECK of the treadmill-frame x: scale should be 1.000, offset = the ruler origin in the treadmill frame' if res.get('frame', '').startswith('treadmill') else ''))
     L.append(f'lidar = {a3:+.2f} mm + {b3:.4f} * ruler   (lidar scale vs ruler {b3:.4f}, residual RMS {np.sqrt(np.mean(r3 ** 2)):.2f} mm)')
+    if res.get('frame', '').startswith('treadmill'):
+        um = res['u_meas']
+        L.append(f'direction the robot moved, in the treadmill frame [{um[0]:+.3f} {um[1]:+.3f} {um[2]:+.3f}]: {res["dir_angle_deg"]:.2f} deg from the frame x axis '
+                 f'(z part {np.degrees(np.arcsin(np.clip(um[2], -1, 1))):+.2f} deg = console tilt / camera-frame error or the belt not level; y part '
+                 f'{np.degrees(np.arcsin(np.clip(um[1], -1, 1))):+.2f} deg = tag spin / yaw error or the robot not pushed straight; it costs only cos = '
+                 f'{np.cos(np.radians(res["dir_angle_deg"])):.4f} in the x scale, so look at the angle, not only at the scale)')
     if len(res['ruler']) < 4:
         L.append('  note: with 3 points the fit has 1 degree of freedom; 4 positions are better')
     return L

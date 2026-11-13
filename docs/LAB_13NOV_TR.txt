@@ -17,22 +17,26 @@ HER KOSU ICIN KOMUTLAR
 ADIMLAR
 1) Saat farki robot-PC (basta; sonda tekrar):
    python3 ~/erdem_jackal_ws/analysis/lab_20261113/clock_offset.py robot@192.168.1.110      (robot = PC + offset; ikisini de kaydet)
-2) Bant cevrim uzunlugu, robot BANTTA DEGIL:
-   Banda bant isareti; KEY: konsol START 1.0 km/h, sabit hiza bekle. 5 tur kronometre (3 olcum):
+2) Bant cevrim uzunlugu + bant hizi, robot BANTTA DEGIL (banttaki ID 3 etiketi):
+   Once kamerayi yerlestir (3a). KEY: konsol START 1.0 km/h, sabit hiza bekle.
+   ~/venvs/depthai/bin/python ~/erdem_jackal_ws/docs/ground_truth/record_oakd.py --run belt_loop --fps 120 --show --exposure 6000 --iso 1000   (>= 60 s, >= 5 gecis), Ctrl-C, konsol STOP.
+   python3 ~/erdem_jackal_ws/docs/ground_truth/belt_tag.py ~/erdem_jackal_data/ground_truth/belt_loop_oakd --nominal 0.278   -> bant hizi ve gecisler arasi sureden cevrim uzunlugu.
+   Yedek, kronometre: bant isaretinin 5 turu, 3 olcum:
    python3 ~/erdem_jackal_ws/analysis/lab_20261113/belt_loop.py t1 t2 t3 --revs 5 --speed 0.278 --tape <m>      (uzunluk = 0.278 x t/5)
-   Konsol STOP. Uzunluk her quick-look'a girer.
-3) Kamera: yerlestir, kalibre et, kontrol et (bant DURUK, robot bantta x0'da, est calisiyor):
-   a) Yerlestir: ID 1 etiketini (docs/ground_truth/apriltag_tag36h11_1_100mm.pdf, %100 yazdir) trediminin cerceve rayina yatay yapistir, ust kenar
-      kaputa (hood) bakacak. ~/venvs/depthai/bin/python ~/erdem_jackal_ws/docs/ground_truth/record_oakd.py --preview --exposure 6000 --iso 1000
-      (kayit yok): robot etiketi ID 0 ve ID 1 listede, tespit ~%100; sonra kameraya dokunma.
-   b) Kalibre et (10 s, kamera sabit, robot hareketsiz):
-      ~/venvs/depthai/bin/python ~/erdem_jackal_ws/docs/ground_truth/calibrate_treadmill.py --exposure 6000 --iso 1000
-      -> T_cam_treadmill.json, ID 1 gurultusu yazdirilir (hedef < 1 mm, < 0.1 derece). Bundan sonra her record_oakd.py kosusu tag_pose_treadmill.csv de yazar
-      ve kamera oynarsa (> 2 mm / 0.2 derece) uyarir.
+   Uzunluk her quick-look'a girer (--loop-length).
+3) Kamera: yerlestir, kalibre et, kontrol et (bant DURUK, robot bantta x0'da, est calisiyor). Etiketler: ID 0 robot, ID 2 konsolda referans, ID 3 bantta:
+   a) Yerlestir: ~/venvs/depthai/bin/python ~/erdem_jackal_ws/docs/ground_truth/record_oakd.py --preview --exposure 6000 --iso 1000   (kayit yok):
+      ID 0, 2, 3 poz ve tespit oraniyla listelenir (3 sadece gecerken gorunur); ID 0 ve ID 2 ~%100, sonra kameraya dokunma.
+   b) Kalibre et (10 s, bant duruk, kamera sabit, robot hareketsiz):
+      ~/venvs/depthai/bin/python ~/erdem_jackal_ws/docs/ground_truth/calibrate_treadmill.py --exposure 6000 --iso 1000 --face-tilt <derece> --offset <x> <y> <z>
+      (<derece> = konsol yuzunun dikeyden geriye egimi, egim olcerle; --offset = ID 2 merkezinin cerceve orijininden metre cinsinden konumu: x kaputa dogru, y sol, z yukari;
+      etiket yuzde donukse --tag-spin <derece>) -> T_cam_treadmill.json, ID 2 gurultusu yazdirilir (hedef < 1 mm, < 0.1 derece). Bundan sonra her record_oakd.py kosusu
+      tag_pose_treadmill.csv yazar (robot, ID 2, ID 3) ve ID 2 titresimini kaydeder; sadece ID 2'nin surekli kaymasinda (1 s boyunca > 2 mm / 0.2 derece) uyarir, titresimde degil.
    c) Statik kontrol, robot devre disi: rec etiket cal_static; oakd --run cal_static; robotu elle x = -200, -100, 0, +100 mm (x0'dan, cetvel, + = ileri),
       her birinde >= 10 s hareketsiz, arada yavas tasi; ikisini Ctrl-C. PC:
       python3 ~/erdem_jackal_ws/analysis/lab_20261113/static_cal.py --oakd ~/erdem_jackal_data/ground_truth/cal_static_oakd --bag ~/erdem_jackal_data/bags/run_<zaman>_cal_static --ruler=-200,-100,0,100 --clock-offset <1'den s>
-      -> tredmil-cercevesi x olcegi (hedef 1.000) ve ofset, kamera-lidar ofset, olcek, her konumda artik. Kamera sonradan oynarsa: a) b) tekrar.
+      -> tredmil x yonunu (robot hareketinin x ekseninden acisi), olcegi (hedef 1.000) ve ofseti dogrular; kamera-lidar ofset, olcek, artik. Yanlissa --face-tilt / --tag-spin duzelt, b) tekrar.
+      Kamera sonradan oynarsa: a) b) tekrar.
 4) 1.0 km/h, r4 (sira: SMC, ADRC, PID):  proto_smc_10_r4, proto_adrc_10_r4, proto_pid_10_r4
    ros2 run erdem_treadmill_tools protocol_steps --controller <c> --belt-kmh 1.0 --repeat 1
 5a) fast15 (sira: ADRC, SMC, PID):  fast15_adrc_r1, fast15_smc_r1, fast15_pid_r1

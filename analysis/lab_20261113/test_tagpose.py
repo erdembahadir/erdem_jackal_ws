@@ -35,7 +35,7 @@ def test_calibration_recovers_treadmill_frame():
     Rtag0 = R_ct @ (rot('z', yaw) @ tp.R_tm_tag_nominal('hood')); t0 = R_ct @ robot_tm + t_ct
     rng = np.random.default_rng(0)
     res = [(k, 0.0, {1: (Rtag1.ravel(), t1 + 1e-4 * rng.standard_normal(3), None)}) for k in range(50)]
-    d = ct.calibrate(res, 1, 'hood', tuple(ref_tm))      # origin = reference tag minus its offset
+    d = ct.calibrate(res, 1, tp.R_tm_tag_nominal('hood'), tuple(ref_tm))      # origin = reference tag minus its offset
     assert d['noise']['pos_std_mm_cam_xyz'][0] < 0.2
     c = tp.Calib(d)
     assert np.allclose(c.R, R_ct, atol=1e-6) and np.allclose(c.t, t_ct, atol=2e-4)
@@ -45,3 +45,40 @@ def test_calibration_recovers_treadmill_frame():
     assert dm < 0.2 and da < 1e-6
     dm, da = c.moved(rot('z', 0.5) @ Rtag1, t1 + [0.003, 0, 0])
     assert dm > tp.MOVED_MM and da > tp.MOVED_DEG
+
+
+def test_belt_tag_speed_and_loop():
+    import belt_tag as bt
+    rng = np.random.default_rng(3)
+    L, v = 2.95, 0.2778
+    t = np.arange(0, 80, 1 / 120)
+    pos = (-v * t + 1.0) % L                        # belt moves towards the rear: position decreases, wraps at the loop length
+    s = np.where(np.abs(pos - 1.2) < 0.45, pos - 1.2, np.nan) + 0.001 * rng.standard_normal(len(t))   # visible within +-0.45 m of the view centre
+    R = bt.analyse(t, s)
+    assert len(R['passes']) >= 6
+    assert abs(R['speed_med'] - v) < 0.003
+    assert abs(R['loop_mean'] - L) < 0.03 and R['loop_std'] < 0.02
+    # a missed pass (occluded) must not double the loop length
+    s2 = s.copy(); k = (t > 28) & (t < 40); s2[k] = np.nan
+    R2 = bt.analyse(t, s2)
+    assert abs(R2['loop_mean'] - L) < 0.04
+
+
+def test_tilted_console_face():
+    # console tag on a face leaning back by 25 deg, facing the rear; camera behind and above looking forward / down
+    Rtag_tm = tp.R_tm_tag_face(25.0, 0.0)
+    assert np.allclose(Rtag_tm[:, 2], [-np.cos(np.radians(25)), 0, np.sin(np.radians(25))])       # normal: rear and up
+    assert np.isclose(np.linalg.det(Rtag_tm), 1) and np.allclose(Rtag_tm[:, 1] @ Rtag_tm[:, 2], 0)
+    assert np.allclose(tp.R_tm_tag_face(90.0), tp.R_tm_tag_nominal('hood'), atol=1e-12)           # flat = the old mode
+    R_ct = rot('x', -110) @ rot('z', 180)
+    t_ct = np.array([0.0, 0.1, 2.5])
+    ref_tm = np.array([2.2, 0.0, 1.0])
+    Rc = R_ct @ Rtag_tm; tc = R_ct @ ref_tm + t_ct
+    res = [(k, 0.0, {2: (Rc.ravel(), tc, None)}) for k in range(40)]
+    d = ct.calibrate(res, 2, Rtag_tm, tuple(ref_tm))
+    c = tp.Calib(d)
+    assert np.allclose(c.R, R_ct, atol=1e-9) and np.allclose(c.t, t_ct, atol=1e-9)
+    # a wrong tilt of 5 deg tilts the recovered x axis: the error that the static robot check has to reveal
+    d2 = ct.calibrate(res, 2, tp.R_tm_tag_face(30.0, 0.0), tuple(ref_tm))
+    ang = tp.angle_between(np.array(d2['R_cam_treadmill']), R_ct)
+    assert 4.9 < ang < 5.1

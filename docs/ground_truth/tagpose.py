@@ -75,6 +75,26 @@ def R_tm_tag_nominal(up='hood'):
     return np.column_stack([np.cross(y, z), y, z])
 
 
+def R_tm_tag_face(face_tilt_deg=0.0, spin_deg=0.0, normal=None, top=None):
+    """Rotation of a tag mounted on a tilted face (e.g. the treadmill console, facing the rear) in the treadmill frame (x hood, y left, z up).
+    face_tilt_deg: angle of the tag normal above the horizontal rear direction: 0 = vertical face looking to the rear (normal -x, top edge up),
+    90 = flat face looking up (normal +z, top edge to the hood); positive = face leans back (looks up). spin_deg: rotation of the tag about its
+    own normal (counter-clockwise seen from the front; 0 = top edge up the face). normal / top (3-vectors in the treadmill frame) override
+    both: the tag's outward normal and the direction of its top edge (made perpendicular to the normal)."""
+    if normal is None:
+        t = np.radians(face_tilt_deg)
+        normal = np.array([-np.cos(t), 0.0, np.sin(t)])
+        top = np.array([np.sin(t), 0.0, np.cos(t)])
+    z = np.asarray(normal, float); z = z / np.linalg.norm(z)
+    y = np.asarray(top, float); y = y - np.dot(y, z) * z; y = y / np.linalg.norm(y)
+    x = np.cross(y, z)
+    R = np.column_stack([x, y, z])
+    if spin_deg:
+        a = np.radians(spin_deg); c, s_ = np.cos(a), np.sin(a)
+        R = R @ np.array([[c, -s_, 0], [s_, c, 0], [0, 0, 1]])
+    return R
+
+
 class Calib:
     """T_cam_treadmill.json: treadmill -> camera, p_cam = R p_tm + t."""
 
@@ -83,6 +103,7 @@ class Calib:
         self.R = np.array(d['R_cam_treadmill'], float).reshape(3, 3)
         self.t = np.array(d['t_cam_treadmill_m'], float)
         self.ref_id = int(d['ref_tag_id'])
+        self.belt_id = int(d.get('belt_tag_id', 3))
         self.ref_R = np.array(d['ref_tag_cam']['R'], float).reshape(3, 3)
         self.ref_t = np.array(d['ref_tag_cam']['t_m'], float)
         self.stamp = d.get('timestamp_iso', '?')
