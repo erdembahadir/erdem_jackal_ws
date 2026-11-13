@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+"""tex/numbers.tex from paper/data/*.csv: every number in the text comes from here (\\newcommand macros; no hand-copied numbers).
+
+    python3 paper/scripts/make_numbers.py
+"""
+import csv
+import os
+from math import comb
+
+import numpy as np
+from scipy.stats import mannwhitneyu
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DATA = os.path.join(ROOT, 'data')
+N = {}
+
+
+def rd(name):
+    return list(csv.DictReader(open(os.path.join(DATA, name))))
+
+
+def fl(x):
+    try:
+        return float(x)
+    except (TypeError, ValueError):
+        return np.nan
+
+
+def put(name, value, fmt='{:.1f}'):
+    assert name.isalpha(), name
+    N[name] = value if isinstance(value, str) else fmt.format(value)
+
+
+def fisher(a, na, b, nb):
+    tot = a + b; n = na + nb
+    pr = lambda k: comb(na, k) * comb(nb, tot - k) / comb(n, tot)
+    p0 = pr(a)
+    return sum(pr(k) for k in range(max(0, tot - nb), min(na, tot) + 1) if pr(k) <= p0 + 1e-12)
+
+
+def cluster_boot(F, S, key, B=20000, seed=1):
+    rng = np.random.default_rng(seed)
+    grp = lambda H: [[fl(h[key]) for h in H if h['run'] == r] for r in sorted({h['run'] for h in H})]
+    Fr, Sr = grp(F), grp(S)
+    mf, ms = np.mean(sum(Fr, [])), np.mean(sum(Sr, []))
+    Q = []
+    for _ in range(B):
+        a = sum((Fr[i] for i in rng.integers(0, len(Fr), len(Fr))), []); b = sum((Sr[i] for i in rng.integers(0, len(Sr), len(Sr))), [])
+        Q.append(np.mean(a) / max(np.mean(b), 1e-12))
+    lo, hi = np.percentile(Q, [2.5, 97.5])
+    return mf, ms, mf / ms, lo, hi
+
+
+def word(s):
+    return ''.join(c for c in s.title() if c.isalpha())
+
+
+def main():
+    runs = rd('runs.csv'); hits = [h for h in rd('box_hits.csv') if h['group'] in ('fast', 'slow')]
+    # ---- counts
+    put('NRunsTotal', str(len(runs))); put('NRunsBox', str(sum(1 for r in runs if r['kind'] == 'box' and r['date'] == '2026-11-13')))
+    put('NRunsProtocol', str(sum(1 for r in runs if r['kind'] == 'protocol'))); put('NRunsRand', str(sum(1 for r in runs if r['kind'] == 'rand')))
+    # ---- box block: primary (steering / yaw), with and without smc_r4
+    for suffix, excl in (('', None), ('NoSmcFour', 'box25_smc_r4')):
+        F = [h for h in hits if h['group'] == 'fast' and h['run'] != excl]; S = [h for h in hits if h['group'] == 'slow']
+        put('BoxHitsFast' + suffix, str(len(F))); put('BoxHitsSlow' + suffix, str(len(S)))
+        put('BoxRunsFast' + suffix, str(len({h['run'] for h in F}))); put('BoxRunsSlow' + suffix, str(len({h['run'] for h in S})))
+        for key, nm, f_ in (('w_pk', 'Wpk', '{:.3f}'), ('w_rms', 'Wrms', '{:.3f}'), ('yaw_p2p', 'Yaw', '{:.2f}'), ('v_pk', 'Vpk', '{:.3f}')):
+            mf, ms, q, lo, hi = cluster_boot(F, S, key)
+            a = [fl(h[key]) for h in F]; b = [fl(h[key]) for h in S]
+            put(f'Box{nm}Fast{suffix}', mf, f_); put(f'Box{nm}Slow{suffix}', ms, f_)
+            put(f'Box{nm}Ratio{suffix}', q); put(f'Box{nm}RatioLo{suffix}', lo); put(f'Box{nm}RatioHi{suffix}', hi)
+            put(f'Box{nm}Cliff{suffix}', float(np.mean(np.sign(np.subtract.outer(a, b)))), '{:+.2f}')
+            p = float(mannwhitneyu(a, b, alternative='two-sided', method='exact').pvalue)
+            put(f'Box{nm}P{suffix}', '<0.001' if p < 0.001 else f'{p:.3f}')
+        rf = {h['run'] for h in F}; rs = {h['run'] for h in S}
+        rr = {r['label']: r for r in runs if r['date'] == '2026-11-13'}
+        fk = sum(int(rr[x]['box_fault_run']) for x in rf); sk = sum(int(rr[x]['box_fault_run']) for x in rs)
+        put('BoxFaultRunsFast' + suffix, f'{fk}/{len(rf)}'); put('BoxFaultRunsSlow' + suffix, f'{sk}/{len(rs)}'); put('BoxFaultRunP' + suffix, fisher(fk, len(rf), sk, len(rs)), '{:.3f}')
+        fh = sum(int(h['fault_d']) for h in F); sh = sum(int(h['fault_d']) for h in S)
+        put('BoxFaultHitsFast' + suffix, f'{fh}/{len(F)}'); put('BoxFaultHitsSlow' + suffix, f'{sh}/{len(S)}'); put('BoxFaultHitP' + suffix, fisher(fh, len(F), sh, len(S)), '{:.3f}')
+    # ---- protocol runs at 1.0 km/h (tuned profile), per controller: medians
+    for c in ('pid', 'smc', 'adrc', 'pidbase'):
+        rr = [r for r in runs if r['kind'] == 'protocol' and r['controller'] == c]
+        for key, nm, f_ in (('bs_x_peak_mm', 'BeltStart', '{:.0f}'), ('x_out_overshoot_pct', 'XOvershoot', '{:.0f}'), ('stop_x_peak_mm', 'Stop', '{:.0f}'),
+                            ('ss_x_rms_mm', 'SteadyX', '{:.1f}'), ('steady_vcmd_std_mms', 'VcmdStd', '{:.1f}'), ('y_out_overshoot_pct', 'YOvershootOut', '{:.0f}'),
+                            ('y_back_overshoot_pct', 'YOvershootBack', '{:.0f}')):
+            v = [fl(r[key]) for r in rr if np.isfinite(fl(r.get(key)))]
+            if v:
+                put(f'Proto{word(c)}{nm}', float(np.median(v)), f_); put(f'Proto{word(c)}{nm}Min', min(v), f_); put(f'Proto{word(c)}{nm}Max', max(v), f_)
+        put(f'Proto{word(c)}N', str(len(rr)))
+        fr = [r for r in runs if r['kind'] == 'fast' and r['controller'] == c]
+        if fr:
+            put(f'Fast{word(c)}BeltStart', fl(fr[0]['bs_x_peak_mm']), '{:.0f}')
+        rn = [r for r in runs if r['kind'] == 'rand' and r['controller'] == c and r['label'].endswith('_r1')]
+        if rn:
+            put(f'Rand{word(c)}XRms', fl(rn[0]['rand_x_rms_mm'])); put(f'Rand{word(c)}XPeak', fl(rn[0]['rand_x_peak_mm']), '{:+.0f}')
+            put(f'Rand{word(c)}KmhMax', fl(rn[0]['rand_kmh_max']))
+    # ---- lateral validation
+    ys = rd('ysteps.csv')
+    for c in ('pid', 'smc', 'adrc'):
+        rr = [r for r in ys if r['group'] == c]
+        put(f'Lat{word(c)}Wn', float(np.median([fl(r['out_wn']) for r in rr] + [fl(r['back_wn']) for r in rr])), '{:.2f}')
+        put(f'Lat{word(c)}Zeta', float(np.median([fl(r['out_zeta']) for r in rr] + [fl(r['back_zeta']) for r in rr])), '{:.2f}')
+    pi = [r for r in rd('plant_id.csv') if r['group'] in ('pid', 'pidbase', 'smc') and r['label'].startswith('proto')]
+    put('PlantK', float(np.median([fl(r['k']) for r in pi])), '{:.2f}'); put('PlantTau', float(np.median([fl(r['tau']) for r in pi])), '{:.2f}')
+    # ---- localizer timing over 13 Nov
+    d13 = [r for r in runs if r['date'] == '2026-11-13' and np.isfinite(fl(r['latency_p95_ms']))]
+    put('LatencyFirst', fl(sorted(d13, key=lambda r: r['time_utc'])[0]['latency_p95_ms']), '{:.0f}')
+    put('LatencyLateMax', max(fl(r['latency_p95_ms']) for r in d13 if r['zed_body_tracking'].startswith('ON')), '{:.0f}')
+    sm4 = [r for r in runs if r['label'] == 'box25_smc_r4'][0]
+    put('SmcFourAge', fl(sm4['pose_age_med_ms']), '{:.0f}'); put('SmcFourBeltStart', fl(sm4['bs_x_peak_ql'] if 'bs_x_peak_ql' in sm4 else sm4['bs_x_peak_mm_ql']), '{:.0f}')
+    # ---- simulation (design): tuned PID row of the Pareto table (Ms 1.455, a_max 1.9)
+    sp = [r for r in rd('sim_pareto.csv') if r['controller'] == 'PID' and r['a_max'] == '1.90' and r['Ms_limit'] == '1.455']
+    if sp:
+        put('SimPidPeak', fl(sp[0]['peak_mm_10']), '{:.1f}'); put('SimPidCmdStd', fl(sp[0]['cmd_v_std_mms']), '{:.2f}')
+    with open(os.path.join(ROOT, 'tex', 'numbers.tex'), 'w') as f:
+        f.write('% generated by paper/scripts/make_numbers.py from paper/data/*.csv -- do not edit by hand\n')
+        for k in sorted(N):
+            f.write(f'\\newcommand{{\\{k}}}{{{N[k]}}}\n')
+    print(f'{len(N)} macros -> tex/numbers.tex')
+
+
+if __name__ == '__main__':
+    main()
