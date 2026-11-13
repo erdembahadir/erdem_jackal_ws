@@ -1,0 +1,16 @@
+SONRAKI LAB GUNU (kisa, ~1 saat, dolu aku): SADECE KUTU BLOGU. Ingilizce kopya: LAB_NEXT_BOX.md. Kurallar, iptal limitleri, durdurma sirasi: LAB_NEXT_PROTOCOL / LAB_13NOV (degismez).
+Ne: uzun kutu 300x120x25 mm BOYUNA, SOLDAN, sol tekerlek izi, SOL bant kenarina dayali, HER SEFERINDE AYNI nokta, bant 1.0 km/h, tuned profil. Kosu basina 2 birakma; HER darbe normal modda baslamali:
+bariyer / hata olursa sifirla ve yeniden ortala, sonra birak.
+Kosular (rastgele sira): 1 box25_pid_r4, 2 box25_smc_r3, 3 box25_adrc_r4, 4 box25_smc_r4 (box25_pid_r3 ve box25_adrc_r3 13 Kasim'da var, tekrar kullanilmaz). Her kosu basinda aku >= 25.3 V.
+Komutlar EN sayfadakiyle ayni (tek satir): 0 senkron (rsync, sadece analysis/docs), 1 saat farki clock_offset.py, 2 ZED body tracking kapat (enable_body_trk false; ZED zaten kapaliysa sorun degil),
+3 stack (est/ctl, profile:=tuned), 4 STATIK KAMERA KONTROLU ONCE (~5 dk): record_oakd.py --preview; sonra rec + oakd --run cal_static2 (x = -200, -100, 0, +100 mm, her birinde >= 10 s); static_cal.py ...cal_static2_oakd --ruler=-200,-100,0,100
+  (hareket tredmil x'ine ~2 derece icinde, olcek ~1.000; degilse kosulardan once Erdem'e soyle).
+Kosu: rec: ros2 run erdem_treadmill_tools run_recorder --ros-args -p label:=<L> ; secim: ros2 service call /controller_node/set_controller erdem_treadmill_msgs/srv/SetController "{name: <c>}" ;
+ oakd: ~/venvs/depthai/bin/python ~/erdem_jackal_ws/docs/ground_truth/record_oakd.py --run <L> --fps 120 --show --exposure 6000 --iso 1000 --jpeg-quality 80 ;
+ marks: python3 ~/erdem_jackal_ws/analysis/disturbance/mark_events.py --run <L>  (tuslar: s baslat, b kutu konuldu = HER birakma, k anahtar, r ortalandi, e tekrar engage, x durdur).
+ Konsol e; KEY START 1.0 km/h (s); 20 s bekle; 1. birakma (b); robot 5 mm icine donene kadar >= 20 s; 2. birakmadan once normal mod kontrolu: ros2 topic echo --once /treadmill/supervisor_status = normal, est OK, |y| < 3 mm, |yaw| < 0.3 derece; 2. birakma (b); 20 s sonra KEY konsol STOP (x), bant durunca d, Ctrl-C rec/oakd/marks, e-stop.
+HER bariyer / hatadan sonra: KEY anahtari ceker (k); robot bant inene kadar izler; bant durunca konsol x ile hatayi sifirla, robotu elle x0'a ortala (r), |y| < 3 mm / |yaw| < 0.3 ve normal kontrol et, tekrar engage (e),
+ KEY 1.0 km/h'e baslat, 20 s bekle, SONRA birak (b). Normal modda baslamayan birakma sayilmaz, ayni etiketle tekrarlanir (not al).
+Quick-look: B=~/erdem_jackal_data/bags/run_<zaman>_<L>; nice -n 19 python3 ~/erdem_jackal_ws/analysis/robot_bringup/quicklook.py $B --loop-length 3.29 | tee $B.quicklook.txt
+Sonra (PC): python3 ~/erdem_jackal_ws/analysis/disturbance/box_drops.py --oakd ~/erdem_jackal_data/ground_truth/<L>_oakd --bag ~/erdem_jackal_data/bags/run_<zaman>_<L> --marks ~/erdem_jackal_data/disturbance/<L>_events.csv --clock-offset <s>
+Bitis: saat farki tekrar; sha256 + rsync (LAB_NEXT_PROTOCOL "Bugunun sonu"). Zaman: senkron + stack 10, statik kontrol 5, 4 kosu x ~7 = 28, sifirlama / yedek 10, bitis 5 dk.
