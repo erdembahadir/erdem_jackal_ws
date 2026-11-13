@@ -53,7 +53,7 @@ BURST_Y, BURST_YAW, BURST_GAP = 6.0, 0.6, 3.0     # mm, deg, s
 ABORT_X_MM = {'adrc': 150.0}
 ABORT_X_DEFAULT_MM = 100.0
 ABORT_Y_MM = 20.0       # in practice the supervisor warning (BRINGUP)
-ADRC_MAX_BELT = 0.35    # [m/s] above this the belt was not at 1.0 km/h (0.278 m/s); 1.5 km/h = 0.417 m/s
+# (no ADRC belt-speed rule any more: the 9 Nov 'ADRC 1.0 km/h only' rule was superseded on 11 Nov; ADRC runs at 1.5 / 2.0 km/h, x abort stays 15 cm)
 # Parameter profiles (erdem_treadmill_control config/profiles): normal-operation limits [m/s], [m/s^2].  The run label carries the
 # profile: 'base' in the label (e.g. proto_pidbase_10_r1) = baseline (robot PID until 9 Nov), else tuned.
 PROFILE_LIMITS = {'tuned': (1.0, 1.9), 'baseline': (0.7, 0.5)}
@@ -303,11 +303,6 @@ def main():
             bad.append(f'|x| {abs(x[ke][ix]):.0f} mm > {ax:.0f} at {te[ke][ix]:.1f} s')
         if abs(y[ke][iy]) > ABORT_Y_MM:
             bad.append(f'|y| {abs(y[ke][iy]):.0f} mm > {ABORT_Y_MM:.0f} at {te[ke][iy]:.1f} s')
-        if ctrl == 'adrc' and b0 is not None:
-            kb = (te >= A) & (te <= B)
-            vbm = vb[kb].mean() if kb.any() else vb.max()
-            if vbm > ADRC_MAX_BELT:
-                bad.append(f'ADRC with the belt at {3.6 * vbm:.2f} km/h: ADRC runs at 1.0 km/h only')
         print(f' ABORT CHECK ({ctrl}: |x| <= {ax:.0f} mm, |y| <= {ABORT_Y_MM:.0f} mm, engaged): '
               + ('ok, peaks ' + f'x {x[ke][ix]:+.0f} / y {y[ke][iy]:+.0f} mm' if not bad else 'EXCEEDED: ' + '; '.join(bad)))
 
