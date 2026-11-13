@@ -76,7 +76,10 @@ def protocol(path):
         m = pm.metrics(D)
     except Exception as e:                                    # noqa: BLE001
         return {'protocol_error': str(e)[:60]}
-    keep = ('ss_x_rms_mm', 'ss_y_rms_mm', 'bs_x_peak_mm', 'bs_x_settle_s', 'x_out_overshoot_pct', 'x_out_settle_s', 'x_back_overshoot_pct', 'y_out_overshoot_pct', 'y_back_overshoot_pct',
+    sp_t = np.asarray(D['sp_t']); ct = np.asarray(D['cmd_t']); v = np.asarray(D['v'])
+    k = (ct >= sp_t[1] - pm.STEADY_LEN) & (ct < sp_t[1])
+    m['vcmd_std_steady_mms'] = 1e3 * float(np.std(v[k]))          # same definition as the sim (pt_sim_result.m): std of v_cmd in the 20 s before the first step
+    keep = ('vcmd_std_steady_mms', 'ss_x_rms_mm', 'ss_y_rms_mm', 'bs_x_peak_mm', 'bs_x_settle_s', 'x_out_overshoot_pct', 'x_out_settle_s', 'x_back_overshoot_pct', 'y_out_overshoot_pct', 'y_back_overshoot_pct',
             'stop_x_peak_mm', 'eff_v_rms_mms', 'eff_w_rms_mrads', 'tv_v_mms2', 'tv_w_mrads2', 'sat_a_pct')
     return {k: m[k] for k in keep}
 
@@ -133,7 +136,8 @@ def main():
     write(os.path.join(DATA, 'box_hits.csv'), hit_rows)
     for src, dst in ((os.path.join(WS, 'analysis/lateral/results/lateral_ysteps.csv'), 'ysteps.csv'), (os.path.join(WS, 'analysis/lateral/results/lateral_plant_id.csv'), 'plant_id.csv'),
                      (f'{MATLAB}/design/pid_tuning_amax/results/pid_tuning_amax_table.csv', 'sim_pareto.csv'), (f'{MATLAB}/design/timing/results/lag_linear.csv', 'sim_lag.csv'),
-                     (f'{MATLAB}/design/pid_tuning_amax/results/combined_table.csv', 'sim_combined.csv')):
+                     (f'{MATLAB}/design/pid_tuning_amax/results/combined_table.csv', 'sim_combined.csv'),
+                     (f'{MATLAB}/design/pid_tuning_amax/robustness/results/noise_check.csv', 'sim_noise_realistic.csv')):
         if os.path.isfile(src):
             shutil.copy(src, os.path.join(DATA, dst))
     gz = []

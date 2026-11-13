@@ -38,13 +38,12 @@ The comparison of PID and ADRC follows the observation that linear ADRC tuned by
 
 \section{Experimental setup}\label{sec:setup}
 Fig.~\ref{fig:setup} shows the setup and Fig.~\ref{fig:block} the control architecture. \todo{treadmill, robot, sensors, localizer, EKF, supervisor, OAK-D ground truth, clocks.}
-\begin{figure}[t]\centering\includegraphics[width=\textwidth]{fig1_setup}\caption{Experimental setup. \todo{photos (a), (b) to be provided}.}\label{fig:setup}\end{figure}
+\begin{figure}[t]\centering\includegraphics[width=\textwidth]{fig1_setup}\caption{Experimental setup: (a) treadmill with the robot and the box, (b) the robot with its tag (ID 0) and the box, (c) the view of the OAK-D ground-truth camera along the belt, (d) schematic top view with the treadmill frame.}\label{fig:setup}\end{figure}
 \begin{figure}[t]\centering\includegraphics[width=\textwidth]{fig2_block}\caption{Control architecture; the camera is offline ground truth only.}\label{fig:block}\end{figure}
 
 \section{Controllers and the common tuning rule}\label{sec:control}
-\todo{laws, the common worst-case Ms rule, the design sweep.} In simulation the tuned PID reaches a belt-start peak of \SimPidPeak{}~mm (slowest lag case) at a command noise of \SimPidCmdStd{}~mm/s; Fig.~\ref{fig:pareto}
-compares the design sweep with the hardware runs; the simulated command noise is several times below the hardware value.
-\begin{figure}[t]\centering\includegraphics[width=0.6\textwidth]{fig3_pareto}\caption{Belt-start peak against command noise: design sweep (simulation) and hardware runs. The simulation noise model underestimates the hardware command noise.}\label{fig:pareto}\end{figure}
+\todo{laws, the common worst-case Ms rule, the design sweep.} In simulation the tuned PID reaches a belt-start peak of \SimPidPeak{}~mm (slowest lag case). Its command noise (std of $v_{cmd}$ in the 20~s before the first protocol step) is \SimPidCmdStdDesign{}~mm/s with the design noise model of the tuning sweep and \SimPidCmdStdRealWorst{}~mm/s (worst lag case; \SimPidCmdStdRealNominal{}~mm/s nominal) with the realistic noise model; on hardware it is \HwPidCmdStd{}~mm/s, i.e.\ \HwOverRealWorst{}--\HwOverRealNominal{} times the realistic-noise simulation (\HwOverDesign{} times the design-noise value). Fig.~\ref{fig:pareto} compares the three.
+\begin{figure}[t]\centering\includegraphics[width=0.6\textwidth]{fig3_pareto}\caption{Belt-start peak against command noise: design sweep (design noise model), the same controllers with the realistic noise model, and the hardware protocol runs; one definition of the command noise for all.}\label{fig:pareto}\end{figure}
 
 \section{Results}\label{sec:results}
 \subsection{Belt start, steps and speed changes}

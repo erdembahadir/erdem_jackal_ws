@@ -21,7 +21,7 @@ Everything numeric in the text comes from `data/*.csv` via `tex/numbers.tex`; no
 LaTeX: Elsevier `elsarticle` (CTAN version; `tex/elsarticle.cls` generated from the .dtx, `elsarticle-harv.bst`), `tex/main.tex`, `tex/refs.bib` (to be completed).
 
 **Placeholders / missing data**
-- Fig. 1 needs **photos**: (a) the whole setup: treadmill with the robot on the belt, console / hood end, the safety tether, the OAK-D on its tripod behind the robot, the reference tag ID 3 on the front wall visible;
+- Fig. 1 photos: in place (figures/photos_raw, crops in figures/photos; no faces, background cropped).
   (b) the robot close-up: Jackal with the Hesai lidar, the robot tag ID 0, and the 300 x 120 x 25 mm box lying lengthwise on the left track; optional (c) the OAK-D mount and tag 3, (d) the treadmill console. Landscape, even light, no people's faces (or with consent).
 - Fig. 4 uses the 1.5 km/h runs (the only protocol runs with treadmill-frame camera data); a 1.0 km/h version needs the camera on the next session.
 - pidslow y step (lateral validation): missing until the next session (`docs/LAB_NEXT_SHORT.md` step 8).
