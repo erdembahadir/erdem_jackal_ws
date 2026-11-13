@@ -1,4 +1,5 @@
 LAB OTURUMU: AYARLANMIŞ KONTROLCÜLER, PROTOKOL PID, SMC, ADRC VE ESKİ ROBOT PID'İ (tarih: ____)
+13 Kasim 2026: j), k), l) sirasinin yerine docs/LAB_13NOV_TR.txt gecer (rastgele kontrolcu sirasi, kutu blogu, kalibrasyon); buradaki kurallar kalir.
 =============================================================================================
 İngilizce asıl: docs/LAB_NEXT_PROTOCOL.md (adımlar ve komutlar aynı).
 Kaynaklar:

@@ -8,6 +8,8 @@ Type a label and press Enter (or just Enter for "mark"). Shortcuts:
     3 / 6 / 10      -> strip_3mm_on  / strip_6mm_on  / strip_10mm_on     (strip placed at the front of the belt)
     3o / 6o / 10o   -> strip_3mm_off / strip_6mm_off / strip_10mm_off    (rear person: the strip left the belt)
     s               -> belt_start,   x -> console_stop,   a -> abort
+    b               -> box_drop (the box lies on the belt),   k -> key_pulled,   r -> recentred,   e -> reengaged   (box block)
+    v1.5 etc.       -> written as typed (belt speed change, random-speed runs)
 anything else is written as typed. Ctrl-D or Ctrl-C ends it.
 
 Columns: seq, t_wall_s (time.time(), the PC wall clock = the t_wall_s base of record_oakd.py frames.csv), t_mono_s
@@ -24,7 +26,8 @@ import time
 
 SHORT = {'3': 'strip_3mm_on', '6': 'strip_6mm_on', '10': 'strip_10mm_on',
          '3o': 'strip_3mm_off', '6o': 'strip_6mm_off', '10o': 'strip_10mm_off',
-         's': 'belt_start', 'x': 'console_stop', 'a': 'abort', '': 'mark'}
+         's': 'belt_start', 'x': 'console_stop', 'a': 'abort', 'b': 'box_drop', 'k': 'key_pulled', 'r': 'recentred',
+         'e': 'reengaged', '': 'mark'}
 COLS = ['seq', 't_wall_s', 't_mono_s', 'iso_local', 'run', 'label']
 
 
@@ -67,7 +70,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     os.makedirs(a.out, exist_ok=True)
     path = os.path.join(a.out, f'{a.run}_events.csv')
-    print(f'{a.run}: Enter = mark; 3/6/10 = strip on, 3o/6o/10o = strip off, s = belt start, x = console stop, a = abort; '
+    print(f'{a.run}: Enter = mark; 3/6/10 = strip on, 3o/6o/10o = strip off, s = belt start, x = console stop, a = abort, b = box drop, k = key pulled, r = recentred, e = reengaged; '
           f'Ctrl-D ends.  -> {path}', flush=True)
     try:
         n = run(path, a.run)

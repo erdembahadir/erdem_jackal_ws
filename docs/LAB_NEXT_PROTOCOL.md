@@ -1,4 +1,5 @@
 # Lab session: tuned controllers, protocol PID, SMC, ADRC and the old robot PID (date: ____)
+> **13 Nov 2026: the order of j), k), l) is replaced by `docs/LAB_13NOV.md` (randomized controller order, box block, calibration); the rules here stay.**
 
 Turkish copy: `docs/LAB_GUNU_NEXT_PROTOCOL.txt`, with the same steps and commands.
 

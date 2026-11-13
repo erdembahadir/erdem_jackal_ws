@@ -1,0 +1,54 @@
+LAB GUNU 13 KASIM 2026 (SON GUN): TEK SAYFA CALISMA CIZELGESI. Ingilizce kopya: LAB_13NOV.md.
+j) / k) / l) sirasinin yerine gecer. Tum kurallar, iptal limitleri ve durdurma sirasi LAB_GUNU_NEXT_PROTOCOL.txt'deki gibi kalir.
+Ayar: tuned profil. Pencereler: robot rec, ctl, chk; PC oakd, marks, konsol. <L> = etiket, <c> = pid|smc|adrc.
+
+HER KOSU ICIN KOMUTLAR
+- rec (robot):  ros2 run erdem_treadmill_tools run_recorder --ros-args -p label:=<L>
+- oakd (PC):    ~/venvs/depthai/bin/python ~/erdem_jackal_ws/docs/ground_truth/record_oakd.py --run <L> --fps 120 --show --exposure 6000 --iso 1000
+                (--show ile canli etiket pozu; 120 fps ve 0 dusen kare korunmali)
+- kontrolcu sec (robot, devre disi):  ros2 service call /controller_node/set_controller erdem_treadmill_msgs/srv/SetController "{name: <c>}"
+- marks (PC; serit / kutu / rand):  python3 ~/erdem_jackal_ws/analysis/disturbance/mark_events.py --run <L>
+    tuslar: s baslat, x durdur, 3 6 10 serit konuldu (+o: cikti), b kutu konuldu, k anahtar cekildi, r ortalandi, e tekrar engage, v1.5 hiz degisimi
+- quick-look (robot chk, HER kosudan sonra):
+    B=~/erdem_jackal_data/bags/run_<zaman>_<L>; nice -n 19 python3 ~/erdem_jackal_ws/analysis/robot_bringup/quicklook.py $B --loop-length <cevrim m> | tee $B.quicklook.txt
+- Kosu: once rec + oakd (+marks), PC konsol e, KEY START (sadece hiz artirir), konsol STOP ile bitir. Halat takili; 2.0 km/h'de kapuz / arkada ikinci kisi.
+  Her kosunun basinda aku >= 25.3 V. Bir blokta iptal olursa: blogu durdur, Erdem'e soyle.
+
+ADIMLAR
+1) Saat farki robot-PC (basta; sonda tekrar):
+   python3 ~/erdem_jackal_ws/analysis/lab_20261113/clock_offset.py robot@192.168.1.110      (robot = PC + offset; ikisini de kaydet)
+2) Bant cevrim uzunlugu, robot BANTTA DEGIL:
+   Banda bant isareti; KEY: konsol START 1.0 km/h, sabit hiza bekle. 5 tur kronometre (3 olcum):
+   python3 ~/erdem_jackal_ws/analysis/lab_20261113/belt_loop.py t1 t2 t3 --revs 5 --speed 0.278 --tape <m>      (uzunluk = 0.278 x t/5)
+   Konsol STOP. Uzunluk her quick-look'a girer.
+3) Statik kamera kalibrasyonu (bant DURUK, robot devre disi, est calisiyor, robot bantta):
+   rec etiket cal_static; oakd --run cal_static. Robotu elle x = -200, -100, 0, +100 mm (x0'dan, cetvel bant ekseninde, + = ileri),
+   her birinde >= 10 s hareketsiz, arada yavas tasi. Ikisini Ctrl-C. PC:
+   python3 ~/erdem_jackal_ws/analysis/lab_20261113/static_cal.py --oakd ~/erdem_jackal_data/ground_truth/cal_static_oakd --bag ~/erdem_jackal_data/bags/run_<zaman>_cal_static --ruler=-200,-100,0,100 --clock-offset <1'den s>
+   -> kamera-lidar ofset, olcek, her konumda artik.
+4) 1.0 km/h, r4 (sira: SMC, ADRC, PID):  proto_smc_10_r4, proto_adrc_10_r4, proto_pid_10_r4
+   ros2 run erdem_treadmill_tools protocol_steps --controller <c> --belt-kmh 1.0 --repeat 1
+5a) fast15 (sira: ADRC, SMC, PID):  fast15_adrc_r1, fast15_smc_r1, fast15_pid_r1
+   ros2 run erdem_treadmill_tools protocol_steps --controller <c> --belt-kmh 1.5 --repeat 1      (x iptal 10 cm, ADRC 15 cm)
+5b) fast20 (sira: SMC, PID, ADRC):  fast20_smc_r1, fast20_pid_r1, fast20_adrc_r1      (--belt-kmh 2.0)
+   ADRC fast20 SADECE fast15_adrc quick-look bant-baslangic tepesi -130 mm'den BUYUKSE (daha az negatif); degilse atla.
+-- SARJ DURAGI: 5b + 6 sonrasi 12 kosu = aku ~25.6 V (28.3 - 12 x 0.22): burada sarj et, ~28.3 V'a don. Kosu 25.3 V altinda baslayacaksa daha once sarj et.
+6) Serit bozucu 3 / 6 / 10 mm, ortada, iki tekerlek izi (sira: ADRC, PID, SMC):  dist_adrc_r1, dist_pid_r1, dist_smc_r1
+   marks ile; LAB_GUNU_NEXT_PROTOCOL.txt j) proseduru (bant 1.0 km/h, protocol_steps yok).
+7) Kutu blogu: uzun kutu 300x120x25 mm, hep enine, box25_pid_r1 ile ayni bant kenarina ve ayni tarafa dayali; kontrolcu basina 2 birakma
+   (sira: SMC, PID, ADRC):  box25_smc_r2, box25_pid_r2, box25_adrc_r2
+   marks ile; bant 1.0 km/h, 20 s bekle, kutuyu koy (b), robot 5 mm icine donene kadar (>= 20 s) bekle, 2. birakma (b), 20 s, STOP.
+   Birakmalar arasinda bariyer tetiklenirse: KEY, konsol x, yeniden ortala (r), tekrar engage (e). Yerlestiren sadece on kenarda, j) gibi.
+   Sonra: python3 ~/erdem_jackal_ws/analysis/disturbance/box_drops.py --oakd ~/erdem_jackal_data/ground_truth/<L>_oakd --bag ~/erdem_jackal_data/bags/run_<zaman>_<L> --marks ~/erdem_jackal_data/disturbance/<L>_events.csv --clock-offset <s>
+8) Rastgele hiz degisimi, cekirdek (0.5-2.0 km/h, her seviye >= 10 s, 2-3 dk, l) kurallari):
+   ONCE rand_pid_r0: tuned PID, TEK 0.5 km/h asagi adim (orn. 1.5 -> 1.0), bant yavaslamasini olcmek icin (quick-look x tepesi ve bant hizi egimi).
+   Sonra (sira SMC, ADRC, PID): rand_smc_r1, rand_adrc_r1, rand_pid_r1; hiz degisimleri marks'ta v<kmh> olarak yazilir.
+   Yavaslama hizliysa (~-2 m/s^2): PID / SMC icin asagi adim <= 0.5 km/h, ADRC icin hic.
+9) Istege bagli, zaman kalirsa: gecikme enjeksiyonu +100 ms (sira: ADRC, PID, SMC)
+   Robotta gecikme derlemesi gerekir (rapora bak; estimate_delay_ms). Secimden sonra, devre disiyken:
+   ros2 param set /controller_node estimate_delay_ms 100.0     etiketler: delay100_adrc_r1, delay100_pid_r1, delay100_smc_r1 (protocol_steps ... --belt-kmh 1.0)
+   Sonra: ros2 param set /controller_node estimate_delay_ms 0.0. Beklenen: Ms ~1.9'a kadar (PID/SMC), 1.6 (ADRC), kararli. Gorunur salinimda iptal.
+10) Bitis: saat farkini tekrar olc (1). LAB_GUNU_NEXT_PROTOCOL.txt "Bugunun sonu" (sha256, rsync).
+
+AKU (kosu basina ~0.22 V, baslangic ~28.3 V, 25.3 V altinda dur): sarjdan once 4 (3) + 5a (3) + 5b (3, ADRC atlanirsa 2) + 6 (3) = 12 veya 11 kosu
+(~25.6-25.8 V); sarjdan sonra 7 (3) + 8 (4) = 7 kosu (~26.8 V), sonra 9 (3, istege bagli, ~26.1 V). 18-19 cekirdek kosu, bir sarj duragi.

@@ -22,6 +22,12 @@ marker). Recording has priority: every Nth recorded MJPEG packet (about --show-f
 through a one-slot queue without waiting; if the display is behind, that display frame is skipped, never a recorded one.
 No extra USB traffic (the display decodes the packets already recorded). Closing the window does not stop the recording;
 Ctrl-C stops both. OpenCV comes from the system Python if the venv has none (same Python / numpy).
+--show also overlays the live tag pose (display only, in the display thread; the recorded stream and files are unchanged): per detected
+tag the outline, the axes (x red, y green, z blue) and a text panel with x, y, z [mm] and roll, pitch, yaw [deg] of the tag centre in
+the CAMERA frame (x right, y down in the image, z = depth along the optical axis; the robot/treadmill mapping depends on the mount
+and is not fixed, so it is not applied: robot_tag.py derives the robot axis from the motion, offline). The angles are those of the tag
+relative to a tag that faces the camera upright (all 0 then): roll about camera x, pitch about y, yaw about z, R = Rz Ry Rx. The
+text updates at --pose-hz (default 5) so it is readable; outline and axes follow every displayed frame. --tag-id marks the robot tag.
 
 --exposure US --iso N: manual exposure and gain, locked for the whole recording (default: auto). Auto gain reacts to people
 entering the view and can wash out the tag (proto_pid_10_r2, 11 Nov). The exposure must fit in one frame period
@@ -74,16 +80,34 @@ def load_cv2():
     return cv2
 
 
+def tag_pose(cv2, np, corners, K, D, obj):
+    """(ok, rvec, tvec, (x, y, z) [mm], (roll, pitch, yaw) [deg]) of a detected tag in the camera frame (x right, y down, z depth).
+    R_rel = R diag(1, -1, -1): a tag facing the camera upright (marker z toward the camera, y up) gives 0, 0, 0."""
+    c = corners.astype(np.float32)
+    ok, rv, tv = cv2.solvePnP(obj, c, K, D, flags=cv2.SOLVEPNP_IPPE_SQUARE)
+    if not ok:
+        return False, None, None, None, None
+    # IPPE alone gave roll / pitch several degrees off for a near face-on tag with this lens's 8-term distortion (synthetic test);
+    # a few Levenberg-Marquardt iterations on the reprojection error remove it
+    rv, tv = cv2.solvePnPRefineLM(obj, c, K, D, rv, tv)
+    R = cv2.Rodrigues(rv)[0] @ np.diag([1.0, -1.0, -1.0])
+    roll = np.degrees(np.arctan2(R[2, 1], R[2, 2]))
+    pitch = np.degrees(-np.arcsin(np.clip(R[2, 0], -1, 1)))
+    yaw = np.degrees(np.arctan2(R[1, 0], R[0, 0]))
+    return True, rv, tv, tuple(1e3 * tv.ravel()), (roll, pitch, yaw)
+
+
 class Display:
     """Live view in its own thread. offer() never blocks the recorder: a full slot means this display frame is skipped."""
 
-    def __init__(self, label, K, D, tag_size, stats, stop, every):
+    def __init__(self, label, K, D, tag_size, stats, stop, every, tag_id=0, pose_hz=5.0):
         import numpy as np
         self.np, self.cv2 = np, load_cv2()
         self.label, self.K, self.D, self.stats, self.stop = label, np.array(K), np.array(D), stats, stop
         h = tag_size / 2
         self.obj = np.array([[-h, h, 0], [h, h, 0], [h, -h, 0], [-h, -h, 0]], np.float32)
         self.tag_size, self.every = tag_size, every
+        self.tag_id, self.pose_period = tag_id, 1.0 / max(pose_hz, 0.1)
         self.q = queue.Queue(maxsize=1)
         self.skipped = 0
         self.closed = threading.Event()
@@ -108,6 +132,7 @@ class Display:
         cv2.namedWindow(win, cv2.WINDOW_NORMAL)
         cv2.resizeWindow(win, 960, 600)
         tw = []
+        last_txt, seen = {}, {}
         while not self.stop['now']:
             try:
                 data = self.q.get(timeout=0.2)
@@ -121,16 +146,39 @@ class Display:
             corners, ids, _ = detect(img)
             vis = cv2.cvtColor(img, cv2.COLOR_GRAY2BGR)
             n = 0 if ids is None else len(ids)
+            now = time.monotonic()
             if n:
                 cv2.aruco.drawDetectedMarkers(vis, corners, ids)
                 for c, i in zip(corners, ids.ravel()):
                     c = c.reshape(4, 2)
                     edge = np.mean(np.linalg.norm(np.roll(c, -1, 0) - c, axis=1))
-                    ok, _, tv = cv2.solvePnP(self.obj, c.astype(np.float32), self.K, self.D, flags=cv2.SOLVEPNP_IPPE_SQUARE)
+                    ok, rv, tv, pos, rpy = tag_pose(cv2, np, c, self.K, self.D, self.obj)
                     txt = f'ID {i}  {edge:.0f} px' + (f'  {np.linalg.norm(tv):.2f} m' if ok else '')
                     x, y = c.min(0).astype(int)
                     cv2.putText(vis, txt, (x, max(110, y - 12)), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 0, 0), 5)
                     cv2.putText(vis, txt, (x, max(110, y - 12)), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 255, 0), 2)
+                    if ok:
+                        cv2.drawFrameAxes(vis, self.K, self.D, rv, tv, self.tag_size * 1.0, 3)
+                        if int(i) not in last_txt or now - last_txt[int(i)][0] >= self.pose_period:   # text at the lower rate
+                            last_txt[int(i)] = (now, pos, rpy)
+                        seen[int(i)] = now
+            rows = sorted((i for i in seen if now - seen[i] < 0.5),
+                          key=lambda i: (i != self.tag_id, i))
+            if rows:
+                h0 = vis.shape[0] - 28 - 56 * min(len(rows), 4)
+                ov = vis.copy()
+                cv2.rectangle(ov, (0, h0 - 34), (700, vis.shape[0]), (0, 0, 0), -1)
+                vis = cv2.addWeighted(ov, 0.6, vis, 0.4, 0)
+                cv2.putText(vis, 'tag pose, CAMERA frame: x right, y down, z depth (optical axis); angles about x / y / z',
+                            (8, h0 - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (200, 200, 200), 1)
+                for r_, i in enumerate(rows[:4]):
+                    _, pos, rpy = last_txt[i]
+                    col = (0, 255, 255) if i == self.tag_id else (0, 255, 0)
+                    y0 = h0 + 22 + 56 * r_
+                    cv2.putText(vis, f'ID {i}{" (robot)" if i == self.tag_id else ""}   x {pos[0]:+8.1f}   y {pos[1]:+8.1f}   z {pos[2]:8.1f} mm',
+                                (8, y0), cv2.FONT_HERSHEY_SIMPLEX, 0.75, col, 2)
+                    cv2.putText(vis, f'      roll {rpy[0]:+7.2f}   pitch {rpy[1]:+7.2f}   yaw {rpy[2]:+7.2f} deg',
+                                (8, y0 + 26), cv2.FONT_HERSHEY_SIMPLEX, 0.75, col, 2)
             st = self.stats
             dfps = (len(tw) - 1) / (tw[-1] - tw[0]) if len(tw) > 5 else 0.0
             l1 = f'{self.label}   recorded {st["fps"]:5.1f} fps   dropped {st["drops"]}   frames {st["n"]}'
@@ -156,7 +204,7 @@ class Display:
 
 
 def record(out, fps, seconds, socket, quality, quiet=False, show=False, label='', show_fps=30.0, tag_size=0.100,
-           exposure=0, iso=100):
+           exposure=0, iso=100, tag_id=0, pose_hz=5.0):
     if exposure > 0 and (exposure > 1e6 / fps or not 100 <= iso <= 1600):
         raise ValueError(f'manual exposure {exposure} us must be <= {1e6 / fps:.0f} us at {fps:.0f} fps, ISO 100-1600 (got {iso})')
     os.makedirs(out, exist_ok=True)
@@ -181,7 +229,7 @@ def record(out, fps, seconds, socket, quality, quiet=False, show=False, label=''
         stats = {'n': 0, 'drops': 0, 'fps': 0.0}
         disp, every, tdq = None, max(1, int(round(fps / show_fps))), []
         if show:
-            disp = Display(label or os.path.basename(out), K, D, tag_size, stats, stop, every)
+            disp = Display(label or os.path.basename(out), K, D, tag_size, stats, stop, every, tag_id, pose_hz)
         t_end = time.monotonic() + seconds if seconds else None
         while not stop['now'] and (t_end is None or time.monotonic() < t_end):
             pkt = q.get()
@@ -232,6 +280,8 @@ def main(argv=None):
     ap.add_argument('--show', action='store_true', help='live window while recording (display frames may be skipped, recorded ones never)')
     ap.add_argument('--show-fps', type=float, default=30.0, help='approximate on-screen rate with --show (every Nth frame)')
     ap.add_argument('--tag-size', type=float, default=0.100, help='tag edge [m] for the distance shown with --show')
+    ap.add_argument('--tag-id', type=int, default=0, help='robot tag ID: its pose is listed first (yellow) with --show')
+    ap.add_argument('--pose-hz', type=float, default=5.0, help='update rate of the pose text with --show (outline / axes follow every displayed frame)')
     ap.add_argument('--exposure', type=int, default=0, help='manual exposure [us], locked (<= frame period); 0 = auto')
     ap.add_argument('--iso', type=int, default=100, help='manual ISO 100-1600 with --exposure')
     a = ap.parse_args(argv)
@@ -249,7 +299,7 @@ def main(argv=None):
         return 1
     try:
         record(os.path.join(a.out, f'{a.run}_oakd'), a.fps, a.seconds, sock, a.quality, show=a.show, label=a.run,
-               show_fps=a.show_fps, tag_size=a.tag_size, exposure=a.exposure, iso=a.iso)
+               show_fps=a.show_fps, tag_size=a.tag_size, exposure=a.exposure, iso=a.iso, tag_id=a.tag_id, pose_hz=a.pose_hz)
     except ValueError as e:
         sys.exit(str(e))
     return 0

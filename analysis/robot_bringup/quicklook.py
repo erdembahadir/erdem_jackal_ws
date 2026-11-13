@@ -20,18 +20,28 @@ read from the raw bytes (no deserialization), the cloud included (only its heade
 timing: the largest x line of the lidar pose at 1.2-2.2 Hz in the steady window (the 1.67 Hz cycle of 28 Oct came from an
 uncompensated effective lag between wheel-derived and lidar-derived motion, 0.19 s on the belt, not a confirmed clock offset;
 the EKF's lidar_time_offset 0.19 compensates it and the line must stay small).
+Also (13 Nov): dominant y / yaw burst frequency (0.05-1 Hz peak of the lidar pose, steady window) with the belt speed and f / v
+(cycles per metre of belt, and per belt revolution with --loop-length) to test whether the burst scales with belt speed; for
+random-speed runs ('rand' in the label, speed changes found in FTMS /treadmill/state) the x error RMS / peak and the command std over
+the whole speed-change window and the x peak after each change; for box runs ('box' in the label) per drop the peak x / y / yaw of
+the lidar pose, the recovery time to within 5 mm and whether a barrier fired (drop times: IMU impacts, or --drops t1,t2,... [s from
+the bag start]; the OAK-D version is analysis/disturbance/box_drops.py on the PC).
 The clouds are not deserialized.  Times are seconds from the bag start.
 """
 import argparse
 import collections
 import os
 import re
+import re as _re
 import sys
 
 import numpy as np
 import rosbag2_py
 from erdem_treadmill_tools.bag_compat import deserialize   # ControlDebug of bags before 6 Nov (compute_us)
 from rosidl_runtime_py.utilities import get_message
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'disturbance'))
+import drops as _drops   # noqa: E402  (per-drop metrics, shared with box_drops.py)
 
 NS = '/j100_0948'
 SKIP = {f'{NS}/sensors/lidar3d_0/points', '/treadmill/reference_cloud', f'{NS}/tf', f'{NS}/tf_static'}
@@ -136,6 +146,35 @@ def line(t, x, lo=0.02, hi=2.0):
     return f'{f[k][i]:.3f} Hz ({a[k][i]:.2f})'
 
 
+def line_num(t, x, lo=0.05, hi=1.0):
+    """(f [Hz], amplitude, amplitude / median amplitude in the band) of the largest line, or None."""
+    if len(t) < 50 or t[-1] - t[0] < 2 / lo:
+        return None
+    f, a = periodogram(t, x)
+    k = (f >= lo) & (f <= hi)
+    if not k.any():
+        return None
+    i = int(np.argmax(a[k]))
+    return float(f[k][i]), float(a[k][i]), float(a[k][i] / max(np.median(a[k]), 1e-12))
+
+
+def speed_changes(t, target, min_step=0.02, group=3.0):
+    """Hand speed changes of the console from the FTMS speed_target [m/s]: after the first level above BELT_ON, changes of more than
+    min_step, merged when less than `group` s apart. [(t_start, t_end, v_from, v_to)]; the change to a stop (< BELT_ON) is left out."""
+    t = np.asarray(t); v = np.asarray(target)
+    on = np.where(v > BELT_ON)[0]
+    if not len(on):
+        return []
+    out = []
+    for i in range(on[0] + 1, len(v)):
+        if abs(v[i] - v[i - 1]) > min_step:
+            if out and t[i] - out[-1][1] < group:
+                out[-1][1], out[-1][3] = t[i], v[i]
+            else:
+                out.append([t[i], t[i], v[i - 1], v[i]])
+    return [tuple(c) for c in out if c[3] > BELT_ON]
+
+
 def rms(x):
     return float(np.sqrt(np.mean(x ** 2))) if len(x) else float('nan')
 
@@ -153,6 +192,8 @@ def main():
                     help='override the profile read from the label / bag date')
     ap.add_argument('--belt-speed', default=None, help='belt speed ground truth for the slip check: tag_speed.csv of '
                     'belt_video (OAK-D, column t_bag_s aligned to the bag); replaces the FTMS rough indicator')
+    ap.add_argument('--loop-length', type=float, default=None, help='belt loop length [m] (belt_loop.py): burst cycles per revolution')
+    ap.add_argument('--drops', default=None, help='box runs: drop (impact) times [s from the bag start], comma list; default from the IMU')
     ap.add_argument('--no-cloud-age', action='store_true', help='message ages without the raw cloud (saves reading it)')
     a = ap.parse_args()
     path = a.bag if os.path.isdir(a.bag) else os.path.expanduser(os.path.join('~/erdem_jackal_data/bags', a.bag))
@@ -363,6 +404,21 @@ def main():
             lx = 1e3 * (np.array([m.x for _, m in lp]) - a.sp)
             print(f' spectral line, steady (amplitude in mm / deg): y {line(tl[kl], ly[kl])}, yaw {line(tl[kl], lyaw[kl])}, '
                   f'x {line(tl[kl], lx[kl])}')
+            fy, fw = line_num(tl[kl], ly[kl]), line_num(tl[kl], lyaw[kl])
+            if est and kl.any():
+                kb_ = (te >= A) & (te <= B)
+                vmean = float(vb[kb_].mean()) if kb_.any() else float('nan')
+                vsd = float(vb[kb_].std()) if kb_.any() else float('nan')
+                txt = ' '.join(f'{nm} {r[0]:.3f} Hz (amp {r[1]:.2f}, {r[2]:.0f}x median)' for nm, r in (('y', fy), ('yaw', fw)) if r)
+                msg = f' BURST FREQUENCY (0.05-1 Hz peak, steady window): {txt or "n/a"}; belt {vmean:.3f} m/s (std {vsd:.3f})'
+                if fy and vmean > 0.05:
+                    msg += f'; f/v: y {fy[0] / vmean:.3f}' + (f', yaw {fw[0] / vmean:.3f}' if fw else '') + ' cycles per m'
+                    if a.loop_length:
+                        msg += f' ({fy[0] / vmean * a.loop_length:.3f} y cycles per revolution of {a.loop_length:.3f} m)'
+                if len(groups) > 1:
+                    gs = np.array([tl[g[0]] for g in groups]); msg += f'; {len(groups)} bursts, median start interval {np.median(np.diff(gs)):.1f} s'
+                print(msg)
+                summ['fy'], summ['fw'], summ['v'] = (fy[0] if fy else float('nan')), (fw[0] if fw else float('nan')), vmean
             f_, amp_ = periodogram(tl[kl], lx[kl])
             kk_ = (f_ >= 1.2) & (f_ <= 2.2)
             if kk_.any():
@@ -372,6 +428,52 @@ def main():
                       + (f'  ABOVE {TIMING_LINE_MM:.0f} mm: limit cycle (effective lag between wheel-derived and lidar-derived motion not '
                          f'compensated; EKF lidar_time_offset should be 0.19)'
                          if amp_[kk_][i_] > TIMING_LINE_MM else ''))
+    # random speed changes by hand (label 'rand'): whole speed-change window
+    runlabel = _re.sub(r'^run_\d{8}_\d{6}_', '', os.path.basename(path))
+    if 'rand' in runlabel and est and e0 is not None and d['/treadmill/state']:
+        tsf = T('/treadmill/state'); tgt = np.array([m.speed_target for _, m in d['/treadmill/state']])
+        ch = speed_changes(tsf, tgt)
+        if not ch:
+            print(' RANDOM SPEED: no speed change found in FTMS speed_target')
+        else:
+            wa, wb = ch[0][0], min(ch[-1][1] + 10.0, e1, b1 if b1 is not None else e1)
+            kw = (te >= wa) & (te <= wb)
+            msg = (f' RANDOM SPEED: {len(ch)} changes ({" ".join(f"{3.6 * c[2]:.1f}>{3.6 * c[3]:.1f}" for c in ch)} km/h), window {wa:.1f}-{wb:.1f} s '
+                   f'({wb - wa:.0f} s): x error RMS {rms(x[kw]):.2f} mm, peak {pk(x[kw]):+.1f} mm at {te[kw][np.argmax(np.abs(x[kw]))]:.1f} s')
+            if d[f'{NS}/cmd_vel']:
+                tc_ = T(f'{NS}/cmd_vel'); vc_ = np.array([m.twist.linear.x for _, m in d[f'{NS}/cmd_vel']])
+                kc_ = (tc_ >= wa) & (tc_ <= wb)
+                if kc_.sum() > 10:
+                    msg += f'; v_cmd std {1e3 * vc_[kc_].std():.1f} mm/s (mean {1e3 * vc_[kc_].mean():.0f}, includes the speed steps themselves)'
+                    summ['rstd'] = 1e3 * vc_[kc_].std()
+            print(msg)
+            summ['rrms'], summ['rpk'] = rms(x[kw]), pk(x[kw])
+            for c in ch:
+                kk = (te >= c[0]) & (te <= c[1] + 10.0)
+                print(f'   {c[0]:6.1f} s  {3.6 * c[2]:.1f} -> {3.6 * c[3]:.1f} km/h: x peak {pk(x[kk]):+.1f} mm, y peak {pk(y[kk]):+.1f} mm within 10 s of the end of the change')
+
+    # box runs (label 'box'): per drop
+    if 'box' in runlabel and d[f'{NS}/sensors/imu_0/data'] and lp and e0 is not None:
+        imu_ = d[f'{NS}/sensors/imu_0/data']
+        ti_ = T(f'{NS}/sensors/imu_0/data'); az_ = np.array([m.linear_acceleration.z for _, m in imu_])
+        if a.drops:
+            ev_t = [float(v) for v in a.drops.split(',')]; how = '--drops'
+        else:
+            ev_t = [e_[0] for e_ in _drops.imu_events(ti_, az_)]; how = 'IMU impacts (z acceleration, first strong sample)'
+            if b0 is not None:                       # not the belt start or the stop
+                ev_t = [v for v in ev_t if b0 + 10.0 <= v <= (b1 - 3.0 if b1 is not None else 1e9)]
+        evs = [(round(t - t0, 2), m.data) for t, m in d['/treadmill/supervisor_event']]
+        bt = [e_[0] for e_ in evs if e_[1].startswith('barrier')]; bn = [e_[1].split(',', 1)[-1] for e_ in evs if e_[1].startswith('barrier')]
+        tl_ = T('/treadmill/lidar_pose')
+        rows_ = _drops.drop_metrics(tl_, 1e3 * np.array([m.x for _, m in lp]), 1e3 * np.array([m.y for _, m in lp]),
+                                    np.degrees([m.yaw for _, m in lp]), ev_t, bt, bn)
+        print(f' BOX DROPS ({len(ev_t)} events from {how}; lidar pose relative to its median 5-1 s before; a tilt artefact of up to +-50 mm is '
+              f'possible, OAK-D version: box_drops.py): barrier fired in the run: {"YES " + ", ".join(sorted(set(bn))) if bn else "no"}')
+        for ln in _drops.format_rows(rows_):
+            print(ln)
+        summ['drops'] = len(ev_t); summ['barrier'] = 'yes' if bn else 'no'
+        summ['rec'] = ','.join('nr' if r_ is None or r_['recovery_s'] is None else f'{r_["recovery_s"]:.1f}' for r_ in rows_)
+
     # message ages (stamp vs receive)
     ages = message_ages(path, with_cloud=not a.no_cloud_age)
     if ages:
@@ -406,7 +508,11 @@ def main():
           f'belt-start x peak {pb:+.1f} mm | steady v_cmd std {summ["std"]:.1f} mm/s | slip residual std {summ["slip"]:.0f} mm/s'
           f'{" (rough, FTMS)" if not a.belt_speed else ""} | '
           f'levelling {summ["lev"]:+.1f} mm/(m/s^2) | x line 1.2-2.2 Hz {summ.get("tline", float("nan")):.1f} mm | '
-          f'ages {summ.get("age", "n/a")} | abort {"ok" if not abort else "EXCEEDED"}')
+          f'ages {summ.get("age", "n/a")} | burst f y/yaw {summ.get("fy", float("nan")):.3f}/{summ.get("fw", float("nan")):.3f} Hz at belt '
+          f'{summ.get("v", float("nan")):.3f} m/s'
+          + (f' | rand x RMS {summ["rrms"]:.1f} peak {summ["rpk"]:+.1f} mm, v_cmd std {summ.get("rstd", float("nan")):.1f} mm/s' if 'rrms' in summ else '')
+          + (f' | box {summ["drops"]} drops, recovery [s] {summ["rec"]}, barrier {summ["barrier"]}' if 'drops' in summ else '')
+          + f' | abort {"ok" if not abort else "EXCEEDED"}')
 
 
 if __name__ == '__main__':
