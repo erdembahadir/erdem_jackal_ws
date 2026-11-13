@@ -141,6 +141,10 @@ def hit_metrics(R, hit, nxt, u, v):
     return M
 
 
+def fmtp(x):
+    return '< 0.001' if x < 0.001 else f'= {x:.3f}'
+
+
 def fisher_two_sided(a_yes, a_n, b_yes, b_n):
     tot = a_yes + b_yes; N = a_n + b_n
     pr = lambda k: comb(a_n, k) * comb(b_n, tot - k) / comb(N, tot)
@@ -174,6 +178,11 @@ def qinfo(lab):
     out['age'] = (float(m.group(1)), float(m.group(2)), 'CHECK' if 'OUTSIDE' in m.group(3) else 'ok') if m else None
     m = re.search(r'/(\d{6})_', f[-1]); out['hhmm'] = re.search(r'run_\d{8}_(\d{6})_', f[-1]).group(1)
     return out
+
+
+def bt_state(hhmm):
+    """ZED body tracking: runtime-off at 16:54 UTC; the robot rebooted at 18:26 and 19:01 UTC (21:26 / 22:01 local) and body tracking was ON after both (not switched off again)."""
+    return 'off (runtime, 16:54)' if hhmm < '182600' else 'ON (after the 18:26 / 19:01 reboots)'
 
 
 def group_of(lab):
@@ -271,16 +280,17 @@ def collect():
 CONCLUSION = '''
 ## Conclusion (13 Nov, hit-based timing; 11 box runs: lateral-fast = tuned PID r2-r4 + SMC r2-r4, lateral-slow = ADRC r2-r4 + pidslow r1-r2)
 
-1. **Faults follow the lateral bandwidth, not ADRC.** Safety fault (estop / fault_*) in 5 of 6 lateral-fast runs (SMC r3 is the clean one) against 0 of 5 lateral-slow runs: run-level Fisher p = 0.015
-   (the quick-look "6/7" needs the 11 Nov box25_pid_r1 as a 7th fast run; it gives 6/7 against 0/5, also p = 0.015). Per hit 5/12 against 0/10, p = 0.040. pidslow (the same tuned PID, only wn 0.226 / zeta 1.0) had no fault in 2 runs.
-2. **Quiet steering and small yaw are the same bandwidth effect:** w_cmd peak 0.084 against 0.008 rad/s (RMS 0.031 against 0.004), yaw peak-to-peak 2.2 against 0.9 deg, p < 0.001 for both (ADRC and pidslow alike); v_cmd peak 0.20 against 0.13 m/s (p = 0.04).
-   **Not shown:** the lateral excursion itself (lidar peak-to-peak 33 against 29 mm, p = 0.58, tilt artefact; camera 23 against 17 mm exists only for r2-r3, 6 against 4 hits, p = 0.17), tilt, settling in x or y (about 13 s / 8 s for both groups), barrier touches.
+1. **Faults follow the lateral bandwidth, not ADRC.** Safety fault (estop / fault_*) in 5 of 6 lateral-fast runs (SMC r3 is the clean one) against 0 of 5 lateral-slow runs: run-level Fisher p = 0.015 (6/7 against 0/5 with the 11 Nov box25_pid_r1 as a 7th fast run: also 0.015).
+   **Without box25_smc_r4 (late localizer): 4/5 against 0/5, p = 0.048; per hit 4/10 against 0/10, p = 0.087** (all hits: 5/12 against 0/10, p = 0.040): borderline, the run-level result does not hold up at the hit level once SMC r4 is out. pidslow (the same tuned PID, only wn 0.226 / zeta 1.0) had no fault in 2 runs.
+2. **Quiet steering and small yaw are the same bandwidth effect:** w_cmd peak 0.084 against 0.008 rad/s (without SMC r4 0.092 against 0.008; RMS 0.033 against 0.004), yaw peak-to-peak 2.2 (2.3) against 0.9 deg, p < 0.001 in both versions; v_cmd peak 0.20 (0.22) against 0.13 m/s, p = 0.04 (0.03).
+   **Not shown:** the lateral excursion itself (lidar peak-to-peak 33 against 29 mm, p = 0.58 / 0.63, tilt artefact; camera 23 against 17 mm exists only for r2-r3, 6 against 4 hits, p = 0.17), tilt, settling in x or y (about 13 s / 8 s for both groups), barrier touches.
 3. **Cost of the slow lateral loop (steady state):** it does not keep the centre line. pidslow sat 5.6 / 7.1 mm off to one side over the first steady stretch (max |y| 8.8 / 12.3 mm against 4.6-6.1 for ADRC / PID / SMC) and r2 drifted into the side barrier at 44.2 s before any box;
    ADRC is as quiet and stays centred (y mean about 0 at 1.0 km/h, one 1.5 km/h run -4.4 mm; std 1.5 mm): the observer, not the bandwidth, holds the centre line.
 4. **SMC r4 (belt-start -96.8 mm, fault at 44.8 s) ran with a late localizer:** lidar_pose age median 316 ms, p95 408 ms (`ages CHECK`), against about 155 ms for the earlier runs, i.e. about +160 ms, more than the +100 ms of the delay test (SMC -54 -> -65 mm in Gazebo).
    Battery 25.66 V is not implicated (other late runs at 25.7-26.2 V: ADRC r4 -123 mm, PID r4 -63, SMC r3 -52).
-5. **Day-long drift of the localizer:** latency p95 56 ms (17:02 UTC) -> 89-111 (17:25-17:58) -> 108-124 ms (19:07-19:20), lidar_pose age p95 160-270 -> 320-410 ms. The robot rebooted at 18:26 and 19:01 UTC; ZED body tracking (runtime-off at 16:54) is ON again
-   (skeletons about 30 Hz, the ZED container at 190 % CPU at 19:24 UTC). A likely contributor, **not proven**: the first rise (56 -> 90+) came before any reboot. Fast and slow runs are spread over the same latencies, so this does not explain the fault difference.
+5. **Day-long drift of the localizer and ZED body tracking:** latency p95 56 ms (17:02 UTC) -> 89-111 (17:25-17:58) -> 108-124 ms (19:07-19:20), lidar_pose age p95 160-270 -> 320-410 ms. Body tracking was switched off at runtime at 16:54 UTC and was **ON after both reboots (18:26 and 19:01 UTC = 21:26 and 22:01 local)**;
+   all six runs of 19:07-19:20 ran with it on (skeletons about 30 Hz, ZED container 190 % CPU at 19:24 UTC), see the run table. A likely contributor to the later latency, **not proven**: the first rise (56 -> 90+) came before any reboot.
+   **Latency confound (one line):** 3 of 5 slow runs (pidslow r1, r2, ADRC r4) and 3 of 6 fast runs (PID r4, SMC r3, SMC r4) ran after the reboots with BT on and 108-124 ms latency, and faults occurred in the fast group both before (PID r2, r3, SMC r2: ~100 ms) and after (PID r4, SMC r4) the reboots and in the slow group in neither, so latency does not explain the fault difference, but it is not controlled.
 '''
 
 WHAT_CHANGED = '''
@@ -295,7 +305,7 @@ READING = '''
 ## Notes on the per-controller tables below
 
 - **pidslow against ADRC:** w_cmd peak 0.004 (0.002-0.007) against 0.010 rad/s, yaw peak-to-peak 0.6 against 1.1 deg: the slowed PID is as quiet as ADRC (quieter), faults 0/4 hits; the tuned PID 0.13 rad/s, 2.4-2.6 deg, SMC 0.07, 1.9.
-- pidslow_r2: the live parameter read 0.2262 / 1.0 at 19:13:50 UTC although a restore at 19:10 was reported; run r2 started 19:11:58 and its quiet commands (w_cmd 0.005) agree with the slow values; pid_r4 was run after a confirmed restore (1.0 / 0.8 at 22:16 local).
+- Parameter timeline (local): slow 22:04 for pidslow_r1, restored 1.0 / 0.8 at 22:10, slow again at ~22:12 for pidslow_r2 (live check 22:13:50 read 0.2262 / 1.0), restored and confirmed 1.0 / 0.8 at 22:16 before pid_r4.
 - The hit time has an uncertainty of 1-2 s (the barrier / fault often precedes the IMU z hit: the box probably touches sideways first); the tests ignore clustering by run; camera axes come from the camera's own motion; camera yaw is not used.
 '''
 
@@ -320,15 +330,15 @@ def main():
     gr = {r['run']: group_of(r['run']) for r in rows}
     gruns = [r for r in runs if group_of(r['lab'])]
     out.append('\n### Per run, 13 Nov box block: lateral-FAST (tuned PID r2-r4, SMC r2-r4: lateral wn 1.0 / lam_y 0.7) against lateral-SLOW (ADRC r2-r4 wc_y 0.226, pidslow r1-r2 wn 0.226)\n')
-    out.append('| run | group | any safety fault in the run (estop / fault_*) | barrier events | hits | hits with a fault in the drop | w_cmd pk / rms (mean over hits) [rad/s] | yaw p-p lidar [deg] | lateral p-p lidar [mm] | belt-start x peak [mm] | battery start [V] | localizer latency p95 [ms] | lidar_pose age med / p95 [ms] |')
-    out.append('|---|---|---|---:|---:|---:|---|---:|---:|---:|---:|---:|---|')
+    out.append('| run | group | any safety fault in the run (estop / fault_*) | barrier events | hits | hits with a fault in the drop | w_cmd pk / rms (mean over hits) [rad/s] | yaw p-p lidar [deg] | lateral p-p lidar [mm] | belt-start x peak [mm] | battery start [V] | localizer latency p95 [ms] | lidar_pose age med / p95 [ms] | ZED body tracking |')
+    out.append('|---|---|---|---:|---:|---:|---|---:|---:|---:|---:|---:|---|---|')
     for r in sorted(gruns, key=lambda r: (r['q'] or {}).get('hhmm', '')):
         hs = [m for m in rows if m['run'] == r['lab']]
         q_ = r['q'] or {}
         ag = q_.get('age')
         out.append(f'| {r["lab"]} | {group_of(r["lab"])} | {"YES" if r["fault_any"] else "no"} | {r["n_barrier"]} | {len(hs)} | {sum(1 for m in hs if m["fault_d"])} | '
                    f'{np.mean([m["w_pk"] for m in hs]):.3f} / {np.mean([m["w_rms"] for m in hs]):.3f} | {np.mean([m["yaw_p2p"] for m in hs]):.2f} | {np.mean([m["lid_lat_p2p"] for m in hs]):.0f} | '
-                   f'{q_.get("bs", np.nan):+.1f} | {q_.get("bat", np.nan):.2f} | {q_.get("lat", np.nan):.0f} | {"-" if not ag else f"{ag[0]:.0f} / {ag[1]:.0f}" + (" CHECK" if ag[2] == "CHECK" else "")} |')
+                   f'{q_.get("bs", np.nan):+.1f} | {q_.get("bat", np.nan):.2f} | {q_.get("lat", np.nan):.0f} | {"-" if not ag else f"{ag[0]:.0f} / {ag[1]:.0f}" + (" CHECK" if ag[2] == "CHECK" else "")} | {bt_state(q_.get("hhmm", "000000"))} |')
     for lab_, inc11 in (('13 Nov runs only', False), ('including the 11 Nov box25_pid_r1 as a lateral-fast run (the 6/7 of the quick-look count)', True)):
         fast = [r for r in gruns if group_of(r['lab']) == 'fast'] + ([r for r in runs if r['lab'] == 'box25_pid_r1'] if inc11 else [])
         slow = [r for r in gruns if group_of(r['lab']) == 'slow']
@@ -357,15 +367,34 @@ def main():
         fa = [m for m in gh if gr[m['run']] == 'fast']; sl = [m for m in gh if gr[m['run']] == 'slow']
         ay, by = sum(m[key] for m in fa), sum(m[key] for m in sl)
         out.append(f'\nHit-level Fisher, {lab_}: lateral-fast {ay}/{len(fa)} against lateral-slow {by}/{len(sl)}: p = {fisher_two_sided(ay, len(fa), by, len(sl)):.4f}')
+    out.append('\n### With and without box25_smc_r4 (lidar_pose age median 316 ms, about +160 ms: the one run with a clearly late localizer)\n')
+    out.append('| result | all 11 runs | without box25_smc_r4 |')
+    out.append('|---|---|---|')
+    def gsum(excl_lab):
+        fastr = [r for r in gruns if group_of(r['lab']) == 'fast' and r['lab'] != excl_lab]; slowr = [r for r in gruns if group_of(r['lab']) == 'slow']
+        fh = [m for m in gh if gr[m['run']] == 'fast' and m['run'] != excl_lab]; sh = [m for m in gh if gr[m['run']] == 'slow']
+        fy, sy = sum(r['fault_any'] for r in fastr), sum(r['fault_any'] for r in slowr)
+        hy, hs_ = sum(m['fault_d'] for m in fh), sum(m['fault_d'] for m in sh)
+        res = {'run': f'fast {fy}/{len(fastr)} against slow {sy}/{len(slowr)}, p = {fisher_two_sided(fy, len(fastr), sy, len(slowr)):.3f}',
+               'hit': f'fast {hy}/{len(fh)} against slow {hs_}/{len(sh)}, p = {fisher_two_sided(hy, len(fh), hs_, len(sh)):.3f}'}
+        for key, nm, fm in (('w_pk', 'w_cmd peak [rad/s]', '{:.3f}'), ('w_rms', 'w_cmd RMS [rad/s]', '{:.3f}'), ('yaw_p2p', 'yaw peak-to-peak [deg]', '{:.2f}'),
+                            ('v_pk', 'v_cmd peak deviation [m/s]', '{:.3f}'), ('lid_lat_p2p', 'lateral peak-to-peak, lidar [mm]', '{:.0f}')):
+            a_ = np.array([m[key] for m in fh], float); b_ = np.array([m[key] for m in sh], float)
+            res[key] = f'{fm.format(a_.mean())} against {fm.format(b_.mean())}, p {fmtp(float(mannwhitneyu(a_, b_, alternative="two-sided", method="exact").pvalue))} (n {len(a_)} / {len(b_)})'
+        return res
+    ga, gb = gsum(None), gsum('box25_smc_r4')
+    for key, nm in (('run', 'run-level fault (estop / fault_*)'), ('hit', 'hit-level fault in the drop'), ('w_pk', 'w_cmd peak, fast against slow'), ('w_rms', 'w_cmd RMS'), ('yaw_p2p', 'yaw peak-to-peak'),
+                    ('v_pk', 'v_cmd peak deviation'), ('lid_lat_p2p', 'lateral peak-to-peak, lidar')):
+        out.append(f'| {nm} | {ga[key]} | {gb[key]} |')
     out.append('\n### Day-long trend of the localizer latency and the lidar_pose age (all 13 Nov quick-look files, UTC)\n')
-    out.append('| time UTC | run | localizer latency p95 [ms] | lidar_pose age median / p95 [ms] | flag | belt-start x peak [mm] | battery start [V] |')
-    out.append('|---|---|---:|---|---|---:|---:|')
+    out.append('| time UTC | run | localizer latency p95 [ms] | lidar_pose age median / p95 [ms] | flag | belt-start x peak [mm] | battery start [V] | ZED body tracking |')
+    out.append('|---|---|---:|---|---|---:|---:|---|')
     for fq in sorted(glob.glob(f'{bx.BAGDIRS[0]}/run_20261113_*.quicklook.txt')):
         lab_ = '_'.join(os.path.basename(fq).replace('.quicklook.txt', '').split('_')[3:])
         q_ = qinfo(lab_)
         ag = q_.get('age')
         hh = q_['hhmm']
-        out.append(f'| {hh[:2]}:{hh[2:4]} | {lab_} | {q_.get("lat", np.nan):.0f} | {"-" if not ag else f"{ag[0]:.0f} / {ag[1]:.0f}"} | {"-" if not ag else ag[2]} | {q_.get("bs", np.nan):+.1f} | {q_.get("bat", np.nan):.2f} |')
+        out.append(f'| {hh[:2]}:{hh[2:4]} | {lab_} | {q_.get("lat", np.nan):.0f} | {"-" if not ag else f"{ag[0]:.0f} / {ag[1]:.0f}"} | {"-" if not ag else ag[2]} | {q_.get("bs", np.nan):+.1f} | {q_.get("bat", np.nan):.2f} | {bt_state(hh)} |')
     out.append('\n### Steady state before the first laying event (lidar pose, belt start + 15 s .. first laying event - 2 s): the cost of a slow lateral loop\n')
     out.append('| run | window [s] | y mean [mm] | y std | y p-p | max abs y | y drift [mm/min] | yaw std [deg] | barrier before the first laying event [s] |')
     out.append('|---|---|---:|---:|---:|---:|---:|---:|---|')
