@@ -383,7 +383,7 @@ which is applied to the ground speed $\dot{\hat{x}} = v\cos\hat\psi - \hat v_b$:
 \begin{figure*}[!t]
 \centering
 \includegraphics{figD_supervisor.pdf}
-\caption{State machine of the safety supervisor on the real treadmill (robot engaged). Fault phases latch until reset; the braking-distance and lateral barriers act in every state with a valid estimate. Not shown: start-up, joystick takeover and the robot's own e-stop (zero output in every state). Values in Table~\ref{tab:supervisor}.}
+\caption{State machine of the safety supervisor on the real treadmill (robot engaged; configuration values of Table~\ref{tab:supervisor}). Double border: safety-fault states; entering them also requests the e-stop. A valid estimate also returns fault\_ramp to fault\_track. The braking-distance and lateral barriers act in every state with a valid estimate. Not shown: the robot's own e-stop, which sets the output to zero in every state, and joystick takeover.}
 \label{fig:supervisor}
 \end{figure*}
 
