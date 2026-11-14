@@ -108,7 +108,10 @@ which gives $\ddot y + 2\zeta\omega_n\dot y + \omega_n^2 y = 0$ when $\psi = \do
 \subsection{Sliding-mode control}\label{sec:smc}
 The SMC uses an integral sliding surface with a boundary layer \citep{Utkin1977,Slotine1984}:
 \begin{equation}
-s_x = e_x + \lambda_x\sigma,\quad \dot\sigma = e_x,\qquad u_x = -\lambda_x e_x - q_x s_x - k_x\,\mathrm{sat}(s_x/\phi_x).\label{eq:smc}
+\begin{aligned}
+s_x &= e_x + \lambda_x\sigma,\qquad \dot\sigma = e_x,\\
+u_x &= -\lambda_x e_x - q_x s_x - k_x\,\mathrm{sat}(s_x/\phi_x).
+\end{aligned}\label{eq:smc}
 \end{equation}
 On the surface $s_x=0$ the error decays with rate $\lambda_x$. Inside the boundary layer, $|s_x|<\phi_x$, the switching term is linear and~\eqref{eq:smc} becomes
 \begin{equation}
@@ -143,25 +146,19 @@ The lateral loops are not part of the common rule. The PID's lateral $\omega_n$ 
 
 \begin{figure*}[t]\centering\includegraphics{fig3_pareto}\caption{Belt-start peak against command noise (std of $v_{cmd}$ in the 20~s before the first protocol step, one definition for all). \textbf{At matched Ms and matched or lower command noise, neither SMC nor ADRC reaches the PID's belt-start peak:} at the bound Ms~$=1.455$ the best SMC design reaches \SweepSmcBestPeak{}~mm and the best ADRC design \SweepAdrcBestPeak{}~mm, against \SweepPidChosenPeak{}~mm for the PID (design noise model), and with the realistic noise model \RealSmcPeak{} and \RealAdrcPeak{}~mm against \RealPidPeak{}~mm. Curves: design sweeps at worst-case longitudinal Ms~$=1.455$ (slowest lag case, $a_{max}$ 1.9~m/s$^2$, design noise model; PID: lower envelope of the $(r, T_d)$ rays, all rays faint; PI: ray $r$; SMC: $\lambda_x$; ADRC: $\omega_o/\omega_c$); filled: chosen design. Grey: PI and PID at a relaxed bound (Ms 1.6--2.0). Open markers: the chosen designs with the realistic noise model (worst lag case); x: hardware protocol runs at 1.0~km/h. The SMC at this bound behaves as its PI equivalent and coincides with the PI. The tuned PID's hardware command noise (\HwPidCmdStd{}~mm/s, median of the protocol runs) is \HwOverRealWorst{}--\HwOverRealNominal{} times the realistic-noise simulation (\SimPidCmdStdRealWorst{}~mm/s worst lag, \SimPidCmdStdRealNominal{}~mm/s nominal) and \HwOverDesign{} times the design-noise value (\SimPidCmdStdDesign{}~mm/s).}\label{fig:pareto}\end{figure*}
 
-\begin{table}[t]\centering\small
-\caption{Controller parameters used on the robot.}\label{tab:params}
-\begin{tabular}{llc}
+\begin{table*}[t]\centering\small
+\caption{Controller parameters used on the robot. All controllers share the belt-speed feed-forward low-pass (\NM{FfTauS}~s) and run at \NM{CtrlRateHz}~Hz.}\label{tab:params}
+\begin{tabular}{p{0.1\textwidth}p{0.5\textwidth}p{0.32\textwidth}}
 \toprule
-controller & parameter & value \\
+controller & longitudinal & lateral \\
 \midrule
-all & feed-forward low-pass & \NM{FfTauS}~s \\
- & control rate & \NM{CtrlRateHz}~Hz \\
-PID & $k_p$, $k_i$, $k_d$ & \NM{PidKp}, \NM{PidKi}, \NM{PidKd} \\
- & lateral $\omega_n$, $\zeta$ & \NM{LatWnDesign}~rad/s, \NM{LatZetaDesign} \\
-PID-slow & lateral $\omega_n$, $\zeta$ & \NM{PidSlowWn}~rad/s, \NM{PidSlowZeta} \\
-SMC & $\lambda_x$, $K_x$, $\phi_x$ & \NM{SmcLamX}, \NM{SmcKx}, \NM{SmcPhiX}~m \\
- & PI equivalent $k_p$, $k_i$ & \NM{SmcPiKp}, \NM{SmcPiKi} \\
- & lateral $\lambda_y$ & \NM{SmcLamY} \\
-ADRC & $\omega_c$, $\omega_o$ & \NM{AdrcWcX}, \NM{AdrcWoX}~rad/s \\
- & lateral $\omega_{c,y}$, $\omega_{o,y}$ & \NM{AdrcWcY}, \NM{AdrcWoY}~rad/s \\
+PID & $k_p=\NM{PidKp}$~s$^{-1}$, $k_i=\NM{PidKi}$~s$^{-2}$, $k_d=\NM{PidKd}$ & $\omega_n=\NM{LatWnDesign}$~rad/s, $\zeta=\NM{LatZetaDesign}$ \\
+PID-slow & as PID & $\omega_n=\NM{PidSlowWn}$~rad/s, $\zeta=\NM{PidSlowZeta}$ \\
+SMC & $\lambda_x=\NM{SmcLamX}$~s$^{-1}$, $K_x=\NM{SmcKx}$~s$^{-1}$, $\phi_x=\NM{SmcPhiX}$~m (PI form: $k_p=\NM{SmcPiKp}$, $k_i=\NM{SmcPiKi}$) & $\lambda_y=\NM{SmcLamY}$ \\
+ADRC & $\omega_c=\NM{AdrcWcX}$~rad/s, $\omega_o=\NM{AdrcWoX}$~rad/s & $\omega_{c,y}=\NM{AdrcWcY}$~rad/s, $\omega_{o,y}=\NM{AdrcWoY}$~rad/s \\
 \bottomrule
 \end{tabular}
-\end{table}
+\end{table*}
 
 \section{Results}\label{sec:results}
 Table~\ref{tab:protocol} collects the protocol metrics, Table~\ref{tab:box} the box statistics. Results come from hardware unless they are marked as simulation.
