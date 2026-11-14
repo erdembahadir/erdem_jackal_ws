@@ -11,12 +11,31 @@ Everything numeric in the text comes from `data/*.csv` via `tex/numbers.tex`; no
 | numbers | `scripts/make_numbers.py` | `tex/numbers.tex` (\newcommand macros; box CIs by a run-clustered bootstrap) |
 | Fig. 1 setup | `scripts/fig1_setup.py` | schematic drawn; **photos are placeholders** |
 | Fig. 2 block diagram | `scripts/fig2_block.py` | drawn |
-| Fig. 3 Pareto | `scripts/fig3_pareto.py` | sim design sweep + hardware points, with the sim noise caveat (computed) |
+| Fig. 3 Pareto | `scripts/fig3_pareto.py` | design sweeps at Ms 1.455 (PI, PID, SMC, ADRC), realistic-noise points, hardware points |
 | Fig. 4 belt start | `scripts/fig4_beltstart.py` | fast15 runs: lidar, EKF, camera (treadmill-frame robot tag) |
 | Fig. 5 velocity disturbances | `scripts/fig5_velocity.py` | belt start 1.0 / 1.5 km/h, random speed changes |
 | Fig. 6 box frames | `scripts/fig6_box_frames.py` | OAK-D frames ADRC r2 vs PID r2 around the front-wheel hit + y / w_cmd |
 | Fig. 7 box summary | `scripts/fig7_box_summary.py` | per hit by lateral-bandwidth group incl. pidslow, faults |
-| Fig. 8 lag sensitivity | `scripts/fig8_lag.py` | sim Ms vs delay, Gazebo +100 ms, hardware vs pose age |
+| Fig. 8 lag sensitivity | `scripts/fig8_lag.py` | sim Ms vs delay (PID, SMC, ADRC, baseline PID), Gazebo +100 ms, hardware vs pose age |
+
+## Data provenance (`data/*.csv`)
+
+`scripts/build_dataset.py` writes or copies every file below. Hashes are commits in **treadmill_matlab** (github.com/erdembahadir/treadmill_matlab, branch `analysis-20261111`) or in **erdem_jackal_ws** (this repo, branch `timing-fix-20261110`). "Script" is the commit holding the producing code, "data" the commit holding the exact source file; copied files are byte-identical to that source (checked 14 Nov). MATLAB is run from the repo root with `startup.m` on the path (`matlab -sd ~/treadmill_matlab -batch <script>`).
+
+| `data/` file | produced by (script, repo) | script commit | source file | data commit | used by |
+|---|---|---|---|---|---|
+| `sim_pareto.csv` | `design/pid_tuning_amax/pid_tuning_amax.m` (treadmill_matlab) | f606f8f | `design/pid_tuning_amax/results/pid_tuning_amax_table.csv` | f606f8f | Fig. 3 (grey Ms 1.6-2.0 points), numbers |
+| `sim_combined.csv` | `design/pid_tuning_amax/combined_table.m` (treadmill_matlab) | f606f8f | `design/pid_tuning_amax/results/combined_table.csv` | f606f8f | (not yet used in figures) |
+| `sim_sweeps_ms1455.csv` | extracted by `scripts/build_dataset.py` (`design_sweeps()`) from: PI / PID `pid_tuning_amax.m` (cells), SMC / ADRC `design/pid_tuning_amax/tune_smc_adrc.m` (treadmill_matlab) | f606f8f (PI/PID), ae395e3 (SMC/ADRC) | `results/cell_a190_ms1455_PI.mat`, `cell_a190_ms1455_PID.mat`, `results/smc_adrc/SMC_ms1455_a190.mat`, `ADRC_ms1455_a190_grid48.mat` + `_grid100.mat` | 35b1cb1 (cells), f606f8f (SMC), ae395e3 (ADRC) | Fig. 3 (curves, chosen designs), numbers |
+| `sim_noise_realistic.csv` | `design/pid_tuning_amax/robustness/noise_check.m` (treadmill_matlab) | 5041290 | `design/pid_tuning_amax/robustness/results/noise_check.csv` | 5041290 | Fig. 3 (open markers PID, PI, baseline), numbers |
+| `sim_noise_realistic_smc_adrc.csv` | `design/pid_tuning_amax/robustness/noise_check_smc_adrc.m` (treadmill_matlab; uses the calibration in `noise_check.mat`) | 35b1cb1 | `design/pid_tuning_amax/robustness/results/noise_check_smc_adrc.csv` | 35b1cb1 | Fig. 3 (open markers SMC, ADRC), numbers |
+| `sim_lag.csv` | `design/timing/lag_metrics.m` via `lag_report.m`, plants from `lag_plants.m` (treadmill_matlab) | a6f435b | `design/timing/results/lag_linear.csv` (11 Nov; plants then cached: delta 0-0.13 s, nominal also 0.19 s) | 35b1cb1 | Fig. 8(a) PID, baseline PID |
+| `sim_lag_smc_adrc.csv` | `design/timing/lag_metrics_smc_adrc.m` (treadmill_matlab; cached plants of `lag_plants.m`, delta 0-0.30 s, 0.24-0.27 s partly missing) | 35b1cb1 | `design/timing/results/lag_linear_smc_adrc.csv` | 35b1cb1 | Fig. 8(a) SMC, ADRC |
+| `runs.csv`, `box_hits.csv` | `scripts/build_dataset.py` with `analysis/disturbance`, `analysis/robot_bringup` (erdem_jackal_ws) from the robot copies `~/erdem_jackal_data/robot_copy_20261111`, `robot_copy_20261113` | build_dataset: this README's commit; analysis/disturbance 9a094af, robot_bringup fb64818 | bags (not in git; sha256-checked copies) | - | Figs. 3-8, numbers |
+| `ysteps.csv`, `plant_id.csv` | `analysis/lateral/lateral_validation.py` (erdem_jackal_ws) | cea30f0 | `analysis/lateral/results/lateral_ysteps.csv`, `lateral_plant_id.csv` | cea30f0 | numbers |
+| `gz_delay.csv` | `scripts/build_dataset.py` from `~/erdem_jackal_data/protocol_gz_delay0`, `protocol_gz_delay` (Gazebo `metrics.txt`) | this README's commit | Gazebo runs (not in git) | - | Fig. 8(b) |
+
+Caveat: `sim_lag.csv` (PID) and `sim_lag_smc_adrc.csv` (SMC/ADRC) come from the same code path but from different plant sets (11 Nov vs 14 Nov cache); rerunning `lag_metrics` on the current cache would put both on the same delta grid.
 
 LaTeX: Elsevier `elsarticle` (CTAN version; `tex/elsarticle.cls` generated from the .dtx, `elsarticle-harv.bst`), `tex/main.tex`, `tex/refs.bib` (to be completed).
 
