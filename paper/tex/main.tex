@@ -278,7 +278,12 @@ The results have the following limits, which we state here so that they are read
 \item There was no delay injection on hardware. The lag sensitivity comes from simulation and Gazebo, and the effective lag of \NM{LidarTimeOffsetS}~s is a sensitivity parameter, not a proven mechanism.
 \end{enumerate}
 
-\section{Conclusion}\todo{}
+\section{Conclusion}\label{sec:conclusion}
+We compared a PID, an SMC and a linear ADRC for station keeping of a skid-steer robot on a running treadmill, with the belt speed estimated onboard and the longitudinal loops tuned to the same worst-case modulus margin. At this margin the PID with a derivative on the measured velocity rejected velocity disturbances best. Its median belt-start peak was \ProtoPidBeltStart~mm, against \ProtoSmcBeltStart~mm for the SMC and \ProtoAdrcBeltStart~mm for the ADRC, random speed changes gave the same ranking, and the camera confirmed the lidar measurements. The reason is structural: at the bound the SMC acts as a PI and the ADRC as a weak PI, and the PID's derivative on the measured velocity adds phase that the others lack.
+
+Under box impacts, which corrupt the lidar pose, the controllers with a slow lateral loop steered \BoxWpkRatio{} times less (95\,\% CI \BoxWpkRatioLo--\BoxWpkRatioHi) and had no safety faults, a borderline result on a small sample. Slowing only the PID's lateral loop reproduced the ADRC's behaviour, so the effect follows the lateral bandwidth and not the controller family. Without a disturbance estimate the slow PID drifted off the centre line; the ADRC's observer kept it centred. In simulation the delay tolerance ranks the three controllers in the reverse order of their disturbance rejection.
+
+In this setting, an advanced controller outperformed a well-tuned PID only where its structure supplied something the PID lacked at the same robustness, here a disturbance estimate that lets a low-bandwidth lateral loop hold the centre line. Where it only reshaped the same linear loop, it did not. The next steps are lateral loops tuned to an equal margin on hardware, a measured lateral bandwidth for the slowed PID, more box runs, delay injection on hardware, and a PID with lateral integral action as the direct counterpart of the ADRC's observer.
 
 \bibliographystyle{elsarticle-harv}
 \bibliography{refs}
