@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fig. 8: lag sensitivity: (a) simulated worst-case longitudinal Ms against added delay (tuned PID, SMC, ADRC, baseline PID; nominal and slowest sysid lag case; unstable points not drawn); (b) Gazebo belt-start peak at 0 and
+"""Fig. 8: lag sensitivity: (a) simulated worst-case longitudinal Ms against added delay (tuned PID, SMC, ADRC, baseline PID; nominal and slowest sysid lag case; unstable points not drawn; grey band: delays without computed plants, line not bridged); (b) Gazebo belt-start peak at 0 and
 +100 ms injected estimate delay; (c) hardware (13 Nov): belt-start peak against the measured lidar_pose age (the run at the far right is box25_smc_r4)."""
 import numpy as np
 from matplotlib.lines import Line2D
@@ -12,8 +12,17 @@ key = {'tuned': 'pid', 'robot': 'pidbase', 'smc': 'smc', 'adrc': 'adrc'}
 for ctrl in ('robot', 'tuned', 'smc', 'adrc'):
     for case, ls in (('nominal', '-'), ('sysid_upper', '--')):
         rr = sorted([r for r in L if r['ctrl'] == ctrl and r['ff_tau'] == '0.3' and r['lag_case'] == case], key=lambda r: fl(r['delta']))
-        x = [1e3 * fl(r['delta']) for r in rr]; y = [fl(r['Ms_long']) if r['stable'] == '1' else np.nan for r in rr]   # unstable: not drawn
+        x, y = [], []
+        for r in rr:                                  # unstable: not drawn; missing plants (delta step > 10 ms): line broken, not bridged
+            if x and 1e3 * fl(r['delta']) - x[-1] > 15:
+                x.append(np.nan); y.append(np.nan)
+            x.append(1e3 * fl(r['delta'])); y.append(fl(r['Ms_long']) if r['stable'] == '1' else np.nan)
         axs[0].plot(x, y, ls=ls, color=COL[key[ctrl]], lw=1.1)
+d = sorted({round(1e3 * fl(r['delta'])) for r in L if r['lag_case'] == 'sysid_upper'})
+for a, b in zip(d, d[1:]):                            # shade the delay range without plants
+    if b - a > 15:
+        axs[0].axvspan(a, b, color='0.9', lw=0, zorder=0)
+        axs[0].text((a + b) / 2, 1.05, 'not\ncomputed', ha='center', va='bottom', fontsize=7, color='0.4')
 axs[0].legend(handles=[Line2D([], [], color=COL[key[c]], lw=1.1, label=NAME[key[c]]) for c in ('tuned', 'smc', 'adrc', 'robot')]
               + [Line2D([], [], color='0.3', ls='-', label='nominal lag'), Line2D([], [], color='0.3', ls='--', label='slowest lag')],
               frameon=False, loc='upper center', bbox_to_anchor=(0.5, -0.22), ncol=2, handlelength=1.6, columnspacing=0.8)
