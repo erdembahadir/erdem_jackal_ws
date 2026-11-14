@@ -1,0 +1,23 @@
+# Cover letter (draft)
+
+To the Editor, *Control Engineering Practice*
+
+Dear Editor,
+
+We submit the manuscript **"Dynamic positioning of a skid-steer robot on a treadmill: PID, sliding-mode and active-disturbance-rejection control at a common longitudinal robustness margin"** for consideration as a research article in *Control Engineering Practice*.
+
+**What the paper does.** A wheeled robot that holds a fixed position on a running treadmill is a laboratory analogue of dynamic positioning: the belt acts as a current that the robot must estimate with its own sensors. We built this testbed with a Clearpath Jackal, a lidar scan-to-reference localizer and an EKF that estimates the belt speed; the controller never receives the treadmill's speed signal, a safety supervisor keeps station keeping on faults, and an OAK-D camera provides independent ground truth. On it we compare a PID with a derivative on the measured velocity, a sliding-mode controller and a linear ADRC, all tuned to the same worst-case longitudinal modulus margin (Ms <= 1.455), in 30 hardware runs, with simulation and Gazebo for the delay study.
+
+**Main findings.**
+- At the common margin the SMC acts as a PI and the ADRC as a weak PI. The PID rejected the velocity disturbances best: median belt-start peak -50 mm against -63 mm (SMC) and -107 mm (ADRC); random speed changes gave the same ranking, and the camera confirmed the lidar measurements.
+- Box impacts tilt the robot and corrupt the lidar pose. The controllers with a slow lateral loop steered 10.9 times less (95 % CI 7.0-18.7) and had safety faults in 0/5 runs against 5/6, a borderline result on a small sample. An ablation with only the PID's lateral loop slowed indicates that the lateral bandwidth, not the controller family, causes the effect; without a disturbance estimate the slowed PID drifted off the centre line.
+- In simulation the delay tolerance ranks the controllers in the reverse order of their disturbance rejection.
+
+**Why Control Engineering Practice.** The paper is an experimental comparison of established control methods under practical constraints: a fixed robustness margin, measured actuator and sensor timing, a safety supervisor and independent ground truth. It reports where an advanced controller helped and where it did not, and states its limits (small samples for the box study, lateral margins not equal on hardware, an effective estimator lag whose physical source is not established). The testbed and the analysis code are made available.
+
+The manuscript is original, has not been published, and is not under consideration for publication elsewhere. Both authors have approved the submission and declare no competing interests.
+
+Sincerely,
+
+Erdem Bahadır (corresponding author), Department of Mechatronics Engineering, Istanbul Technical University, Istanbul, Türkiye; bahadire19@itu.edu.tr
+Abdulkadir Ünal, Department of Control and Automation Engineering, Istanbul Technical University, Istanbul, Türkiye
