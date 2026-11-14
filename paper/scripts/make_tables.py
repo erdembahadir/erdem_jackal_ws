@@ -87,7 +87,10 @@ def tab_supervisor():
     import appendix_numbers as an
     node = os.path.join(ctl, 'src', 'safety_supervisor_node.cpp'); bar = os.path.join(ctl, 'include', 'erdem_treadmill_control', 'barrier.hpp')
     lat_dmin = float(__import__('re').search(r'double d_min = ([0-9.]+);\s*// \[m\] footprint to side edge', open(bar).read()).group(1))
-    R = [('command limits', r'$v$, $\omega$, $a$', f"{f(rs['limits']['v_min'], '{:.1f}')}--{rs['limits']['v_max']:.1f} m/s, {rs['limits']['w_max']:.1f} rad/s, {rs['limits']['a_max']:.1f} m/s$^2$"),
+    prof = lambda n: yaml.safe_load(open(os.path.join(ctl, 'config', 'profiles', n + '.yaml')))['safety_supervisor']['ros__parameters']['limits']
+    lim = lambda L: f"{f(L['v_min'], '{:.1f}')}--{L['v_max']:.1f} m/s, {L['w_max']:.1f} rad/s, {L['a_max']:.1f} m/s$^2$"
+    R = [('command limits, tuned profile$^a$', r'$v$, $\omega$, $a$', lim(prof('tuned'))),
+         ('command limits, baseline profile', r'$v$, $\omega$, $a$', lim(prof('baseline'))),
          ('estimate valid', '', f"flag set, age $<$ {an.re.search(r'est_.valid && .t - est_time_..seconds.. < ([0-9.]+)', open(node).read()).group(1)} s"),
          ('command watchdog', '$t_{wd}$', f"{cs['watchdog']:.1f} s"),
          ('hold time', '$t_{hold}$', f"{cs['hold_time']:.1f} s"),
