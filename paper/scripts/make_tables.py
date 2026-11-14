@@ -47,7 +47,7 @@ def write(name, lines):
 
 
 def tab_camera():
-    rows = rd('cam_lidar.csv')
+    rows = [r for r in rd('cam_lidar.csv') if np.isfinite(fl(r['lid_bs_peak_mm']))]   # runs with a belt-start window (bs_cut.csv)
     L = [r'\begin{tabular}{@{}llrrrrr@{}}', r'\toprule',
          r' & & tag found & \multicolumn{3}{c}{belt-start peak [mm]} & RMS cam$-$lid \\', r'\cmidrule(lr){4-6}',
          r'run & ctrl. & [\%] & camera & lidar & EKF & [mm] \\', r'\midrule']
@@ -61,14 +61,20 @@ def tab_camera():
 def tab_sysid():
     py = rd('sysid_fits.csv'); mt = rd('sysid_matlab_20261026.csv')
     L = [r'\begin{tabular}{@{}llllrrrr@{}}', r'\toprule',
-         r'date & recording & signal & fit by & $K$ & $\tau_m$ [s] & $T$ [s] & fit [\%] \\', r'\midrule']
-    short = lambda rec: rec.replace('sysid_', '').rsplit('_', 2)[0].replace('_', ' ') + ' ' + rec.rsplit('_', 1)[1][:4]
+         r'session & recording & signal & fit by & $K$ & $\tau_m$ [s] & $T$ [s] & fit [\%] \\', r'\midrule']
+    seen = {}
+
+    def short(rec):              # recording kind and a running number instead of the clock time in the name
+        kind = rec.replace('sysid_', '').rsplit('_', 2)[0].replace('_', ' ')
+        n = seen.setdefault(kind, {})
+        n.setdefault(rec, len(n) + 1)
+        return f'{kind} {n[rec]}'
     for r in mt:
         sig = r'$v_{cmd}\to v_w$' if r['output'] == 'v_wheel' else (r'$\omega_{cmd}\to\omega_w$' if r['output'] == 'w_wheel' else r'$\omega_{cmd}\to$ gyro')
-        L.append(f"26 Oct & {short(r['recording'])} & {sig} & MATLAB & {f(r['K'], '{:.3f}')} & {f(r['tau_m_s'], '{:.3f}')} & {f(r['T_s'], '{:.3f}')} & {f(r['fit_pct'], '{:.1f}')} \\\\")
+        L.append(f"ID & {short(r['recording'])} & {sig} & MATLAB & {f(r['K'], '{:.3f}')} & {f(r['tau_m_s'], '{:.3f}')} & {f(r['T_s'], '{:.3f}')} & {f(r['fit_pct'], '{:.1f}')} \\\\")
     L.append(r'\midrule')
     for r in py:
-        d = '26 Oct' if '20261026' in r['recording'] else '11 Nov'
+        d = 'ID' if '20261026' in r['recording'] else 'S1 (floor)'
         L.append(f"{d} & {short(r['recording'])} & $v_{{cmd}}\\to v_w$ & Python & {f(r['K'], '{:.3f}')} & {f(r['tau_s'], '{:.3f}')} & {f(r['T_s'], '{:.3f}')} & {f(r['fit_pct'], '{:.1f}')} \\\\")
     L += [r'\bottomrule', r'\end{tabular}']
     write('tab_sysid.tex', L)
@@ -135,14 +141,17 @@ def tab_runs():
     R = rd('runs.csv')
     korder = {'protocol': 0, 'fast': 1, 'rand': 2, 'box': 3}
     R.sort(key=lambda r: (r['date'], r['time_utc']))
-    L = [r'\begin{tabular}{@{}llllrrrrrrlc@{}}', r'\toprule',
-         r'date & UTC & run & ctrl. & set & est. & belt-start & steady $x$ & $v_{cmd}$ std & pose age & fault & cam. \\',
+    bc = {r['label']: r for r in rd('bs_cut.csv')}
+    sess = {'2026-11-11': 'S1', '2026-11-13': 'S2'}       # dates and clock times stay in runs.csv (supplementary); the rows keep the time order
+    L = [r'\begin{tabular}{@{}lllcrrrrrrlc@{}}', r'\toprule',
+         r'sess. & run & ctrl. & reboot & set & est. & belt-start & steady $x$ & $v_{cmd}$ std & pose age & fault & cam. \\',
          r' & & & & [km/h] & [km/h] & peak [mm] & RMS [mm] & [mm/s] & [ms] & & \\', r'\midrule']
     for r in R:
-        bs = r['bs_x_peak_mm'] if r['bs_x_peak_mm'] else r['bs_x_peak_mm_ql']
-        star = '' if r['bs_x_peak_mm'] else '$^a$'
-        L.append(f"{r['date'][5:]} & {r['time_utc']} & {lab(r['label'])} & {CTRL[r['controller']]} & {f(r['belt_kmh'], '{:.1f}')} & "
-                 f"{f(3.6 * fl(r['belt_speed_est_mps']), '{:.2f}')} & {f(bs, '{:.1f}')}{star} & {f(r['ss_x_rms_mm'], '{:.1f}')} & {f(r['vcmd_std_steady_mms'] or r['steady_vcmd_std_mms'], '{:.1f}')}{'' if r['vcmd_std_steady_mms'] else '$^a$'} & "
+        bs = fl(bc[r['label']]['bs_x_peak_cut_mm'])
+        bss = f(bs, '{:.1f}') if np.isfinite(bs) else '--$^b$'
+        reb = 'yes' if 'reboot' in r['zed_body_tracking'] else '--'
+        L.append(f"{sess[r['date']]} & {lab(r['label'])} & {CTRL[r['controller']]} & {reb} & {f(r['belt_kmh'], '{:.1f}')} & "
+                 f"{f(3.6 * fl(r['belt_speed_est_mps']), '{:.2f}')} & {bss} & {f(r['ss_x_rms_mm'], '{:.1f}')} & {f(r['vcmd_std_steady_mms'] or r['steady_vcmd_std_mms'], '{:.1f}')}{'' if r['vcmd_std_steady_mms'] else '$^a$'} & "
                  f"{f(r['pose_age_med_ms'], '{:.0f}')} & {'yes' if r['fault_any'] == '1' else '--'} & {'yes' if r['camera'] == '1' else '--'} \\\\")
     L += [r'\bottomrule', r'\end{tabular}']
     write('tab_runs.tex', L)

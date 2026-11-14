@@ -4,6 +4,7 @@
 import numpy as np
 from matplotlib.lines import Line2D
 from figcommon import DOUBLE, SINGLE, COL, MM, MRK, NAME, fl, plt, rd, save
+BC = {r['label']: fl(r['bs_x_peak_cut_mm']) for r in rd('bs_cut.csv')}   # belt-start peak up to the first box laying (build_dataset.run_extras)
 
 S = rd('sim_lag.csv'); G = rd('gz_delay.csv'); R = rd('runs.csv')
 fig, axs = plt.subplots(1, 3, figsize=(DOUBLE * MM, 72 * MM), layout='constrained')
@@ -35,6 +36,6 @@ axs[1].set_xticks(range(3)); axs[1].set_xticklabels([NAME[c] for c in ('pid', 's
 axs[1].legend(handles=[Line2D([], [], marker='o', color='0.3', ls='none', label='+0 ms'), Line2D([], [], marker='o', mfc='white', mec='0.3', ls='none', label='+100 ms')], frameon=False, loc='upper left')
 for c in ('pid', 'smc', 'adrc', 'pidslow'):
     rr = [r for r in R if r['date'] == '2026-11-13' and r['controller'] == c and r['kind'] in ('box', 'fast', 'rand')]
-    axs[2].scatter([fl(r['pose_age_med_ms']) for r in rr], [abs(fl(r['bs_x_peak_mm_ql'])) for r in rr], color=COL[c], marker=MRK[c], s=26, label=NAME[c], edgecolors='none')
-axs[2].set_xlabel('lidar_pose age, median [ms]'); axs[2].set_ylabel('|belt-start x peak| [mm]'); axs[2].legend(frameon=False, loc='upper right'); axs[2].set_title('(c) hardware, 13 Nov')
+    axs[2].scatter([fl(r['pose_age_med_ms']) for r in rr], [abs(BC[r['label']]) for r in rr], color=COL[c], marker=MRK[c], s=26, label=NAME[c], edgecolors='none')
+axs[2].set_xlabel('lidar_pose age, median [ms]'); axs[2].set_ylabel('|belt-start x peak| [mm]'); axs[2].legend(frameon=False, loc='lower right'); axs[2].set_title('(c) hardware, session S2')
 save(fig, 'fig8_lag')

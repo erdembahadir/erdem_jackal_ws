@@ -123,7 +123,8 @@ def main():
     put('LatencyFirst', fl(sorted(d13, key=lambda r: r['time_utc'])[0]['latency_p95_ms']), '{:.0f}')
     put('LatencyLateMax', max(fl(r['latency_p95_ms']) for r in d13 if r['zed_body_tracking'].startswith('ON')), '{:.0f}')
     sm4 = [r for r in runs if r['label'] == 'box25_smc_r4'][0]
-    put('SmcFourAge', fl(sm4['pose_age_med_ms']), '{:.0f}'); put('SmcFourBeltStart', fl(sm4['bs_x_peak_ql'] if 'bs_x_peak_ql' in sm4 else sm4['bs_x_peak_mm_ql']), '{:.0f}')
+    put('SmcFourAge', fl(sm4['pose_age_med_ms']), '{:.0f}'); assert max((r for r in rd('bs_cut.csv') if r['controller'] == 'smc' and np.isfinite(fl(r['bs_x_peak_cut_mm']))), key=lambda r: abs(fl(r['bs_x_peak_cut_mm'])))['label'] == 'box25_smc_r4'   # text: the largest SMC belt-start peak
+    put('SmcFourBeltStart', fl({r['label']: r for r in rd('bs_cut.csv')}['box25_smc_r4']['bs_x_peak_cut_mm']), '{:.0f}')
     # ---- simulation (design): tuned PID row of the Pareto table (Ms 1.455, a_max 1.9)
     sp = [r for r in rd('sim_pareto.csv') if r['controller'] == 'PID' and r['a_max'] == '1.90' and r['Ms_limit'] == '1.455']
     if sp:
@@ -303,9 +304,11 @@ def setup_and_method(runs, hits):
     put('NRunsPidSlow', str(sum(1 for r in runs if r['controller'] == 'pidslow')))
     put('NBoxRunsCam', str(sum(1 for r in runs if r['kind'] == 'box' and r['date'] == '2026-11-13' and r['camera'] == '1')))
     put('NRunsCam', str(sum(1 for r in runs if r['camera'] == '1')))
-    # PID-slow belt start against the tuned PID's runs at the same console setting (quick-look belt-start peak, the one metric that exists for every run kind)
-    tp = [abs(fl(r['bs_x_peak_mm_ql'])) for r in runs if r['controller'] == 'pid' and r['kind'] != 'fast' and np.isfinite(fl(r['bs_x_peak_mm_ql']))]
-    ps_ = sorted(abs(fl(r['bs_x_peak_mm_ql'])) for r in runs if r['controller'] == 'pidslow')
+    # PID-slow belt start against the tuned PID's runs at the same console setting (bs_cut.csv: lidar x error, belt start to the first other disturbance;
+    # runs whose first speed change came less than BS_MIN_S after the belt start have no value)
+    bcut = {r['label']: fl(r['bs_x_peak_cut_mm']) for r in rd('bs_cut.csv')}
+    tp = [abs(bcut[r['label']]) for r in runs if r['controller'] == 'pid' and r['kind'] != 'fast' and np.isfinite(bcut[r['label']])]
+    ps_ = sorted(abs(bcut[r['label']]) for r in runs if r['controller'] == 'pidslow')
     put('PidTunedBsMin', min(tp), '{:.1f}'); put('PidTunedBsMax', max(tp), '{:.1f}'); put('NRunsPidTunedBs', str(len(tp)))
     put('PidSlowBsA', ps_[0], '{:.1f}'); put('PidSlowBsB', ps_[-1], '{:.1f}')
     # box: lateral peak-to-peak (lidar, all hits; camera, hits with a recording), barrier in the drop
@@ -335,7 +338,19 @@ def setup_and_method(runs, hits):
     put('AdrcYMeanFast', fl(sl['fast15_adrc_r1']['y_mean_mm']), '{:+.1f}')
     put('AdrcYStdSteady', np.mean([fl(r['y_std_mm']) for r in sl.values() if r['controller'] == 'adrc']), '{:.1f}')
     # camera against lidar at the belt start (cam_lidar.csv): runs, how often the camera peak is larger, largest difference, RMS range
-    cl = rd('cam_lidar.csv')
+    cl = [r for r in rd('cam_lidar.csv') if np.isfinite(fl(r['lid_bs_peak_mm']))]       # runs with a belt-start window (bs_cut.csv)
+    assert all(abs(fl(r['lid_minus_bscut_mm'])) < 0.05 for r in cl)                        # Table A.1 lidar column = Table F.1 belt-start peak
+    med = lambda key, c: float(np.median([abs(fl(r[key])) for r in cl if r['controller'] == c]))
+    order = lambda key: sorted(('pid', 'smc', 'adrc'), key=lambda c: med(key, c))
+    assert order('cam_bs_peak_mm') == order('lid_bs_peak_mm') == ['pid', 'smc', 'adrc']   # text: the camera gives the same ranking
+    for c in ('pid', 'smc', 'adrc'):
+        put(f'CamMed{word(c)}', med('cam_bs_peak_mm', c), '{:.0f}'); put(f'LidMed{word(c)}', med('lid_bs_peak_mm', c), '{:.0f}')
+    # session S2 (13 Nov) belt starts (bs_cut.csv: box, faster and random runs): same ranking as the protocol runs of S1
+    bcs = [r for r in rd('bs_cut.csv') if np.isfinite(fl(r['bs_x_peak_cut_mm'])) and {x['label']: x for x in runs}[r['label']]['date'] == '2026-11-13']
+    m2 = {c: float(np.median([abs(fl(r['bs_x_peak_cut_mm'])) for r in bcs if r['controller'] == c])) for c in ('pid', 'smc', 'adrc')}
+    assert m2['pid'] < m2['smc'] < m2['adrc']
+    for c in ('pid', 'smc', 'adrc'):
+        put(f'StwoBs{word(c)}', m2[c], '{:.0f}'); put(f'NStwoBs{word(c)}', str(sum(1 for r in bcs if r['controller'] == c)))
     put('CamLidNRuns', str(len(cl)))
     put('CamLargerN', str(sum(1 for r in cl if abs(fl(r['cam_bs_peak_mm'])) > abs(fl(r['lid_bs_peak_mm'])))))
     dd = [abs(fl(r['cam_bs_peak_mm'])) - abs(fl(r['lid_bs_peak_mm'])) for r in cl]

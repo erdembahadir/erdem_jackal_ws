@@ -197,6 +197,7 @@ def main():
                        'ss_x_rms_mm': g('Steady x RMS [mm]'), 'stop_x_peak_mm': g('Console STOP: x peak [mm]')})
     write(os.path.join(DATA, 'gz_delay.csv'), gz)
     write(os.path.join(DATA, 'steady_lateral.csv'), steady_lateral(box_runs, rows))
+    write_extras(rows)
     write(os.path.join(DATA, 'cam_lidar.csv'), cam_lidar(rows))
     write(os.path.join(DATA, 'smc_layer.csv'), smc_layer(rows))
     fits, traces = sysid_fits()
@@ -251,32 +252,36 @@ def smc_layer(rows):
 
 
 CAM_OFFSET_13NOV = -0.002    # robot - PC clock offset [s] on 13 Nov (lab_notes_20261113.md: -1.6 / -2.4 ms; box_20261113.md uses -0.002)
-BS_WIN = 10.0                # belt-start window [s] for the camera / lidar comparison
 
 
 def cam_lidar(rows):
     """Camera (OAK-D robot tag, treadmill frame, along-belt axis from the camera's own motion) against the lidar pose and the EKF estimate at the belt start, for every run
-    with a treadmill-frame camera file (13 Nov). Signed peak of x from the pre-start position (median of belt start - 4 .. - 0.5 s) in belt start .. + BS_WIN s,
-    and the RMS of camera - lidar over that window (camera interpolated onto the lidar times)."""
+    with a treadmill-frame camera file (13 Nov). Same window and reference as bs_cut.csv (run_extras): belt start (estimate) to the first other disturbance, at most
+    BS_CAP_S; lidar and EKF as x error from the set point; camera from its own pre-start position (median of belt start - 4 .. - 0.5 s) plus the lidar's pre-start
+    error, i.e. both referenced to the set point through the lidar at rest. RMS of camera - lidar over the window (camera interpolated onto the lidar times)."""
     import box_20261113 as bx
+    bc = {r['label']: r for r in csv.DictReader(open(os.path.join(DATA, 'bs_cut.csv')))}
     out = []
     for r in rows:
         if not os.path.isfile(os.path.expanduser(f"~/erdem_jackal_data/ground_truth/{r['label']}_oakd/tag_pose_treadmill.csv")):
             continue
+        c = bc[r['label']]
         R = bx.load(r['label'], CAM_OFFSET_13NOV)
         u, v, ru, rv = bx.axes_from_motion(R)
-        b0 = R['belt'][0]
-        res = {'label': r['label'], 'kind': r['kind'], 'controller': r['controller'], 'r_along': ru, 'r_lateral': rv, 'cam_found': R['cam_found']}
-        series = {'cam': (R['cam_t'], R['cam'][:, :2] @ u), 'lid': (R['lid_t'], R['lid'][:, 0]), 'est': (R['est_t'], R['est'][:, 0])}
+        ta, tb_ = float(c['t_start_s']), float(c['t_end_s'])
+        sp, e0 = float(c['sp_x_m']), float(c['pre_start_err_mm'])
+        res = {'label': r['label'], 'kind': r['kind'], 'controller': r['controller'], 'r_along': ru, 'r_lateral': rv, 'cam_found': R['cam_found'], 'win_s': tb_ - ta}
+        tcam, xcam = R['cam_t'], R['cam'][:, :2] @ u          # box_20261113.load: camera, lidar and estimate in mm
+        pre = (tcam >= ta - 4) & (tcam <= ta - 0.5)
+        series = {'cam': (tcam, xcam - np.median(xcam[pre]) + e0), 'lid': (R['lid_t'], R['lid'][:, 0] - 1e3 * sp), 'est': (R['est_t'], R['est'][:, 0] - 1e3 * sp)}
         rel = {}
         for nm, (t, x) in series.items():
-            pre = (t >= b0 - 4) & (t <= b0 - 0.5)
-            k = (t >= b0) & (t <= b0 + BS_WIN)
-            xr = x - np.median(x[pre])
-            rel[nm] = (t[k], xr[k])
-            res[f'{nm}_bs_peak_mm'] = float(xr[k][np.argmax(np.abs(xr[k]))])
+            k = (t >= ta) & (t < tb_)
+            rel[nm] = (t[k], x[k])
+            res[f'{nm}_bs_peak_mm'] = float(x[k][np.argmax(np.abs(x[k]))]) if c['bs_x_peak_cut_mm'] not in ('', 'nan') else np.nan
         tl, xl = rel['lid']
         res['cam_minus_lid_rms_mm'] = float(np.sqrt(np.mean((np.interp(tl, *rel['cam']) - xl) ** 2)))
+        res['lid_minus_bscut_mm'] = res['lid_bs_peak_mm'] - float(c['bs_x_peak_cut_mm']) if c['bs_x_peak_cut_mm'] not in ('', 'nan') else np.nan
         out.append(res)
     return out
 
@@ -362,6 +367,87 @@ def lateral_trace():
     m = k * lv.deadband(lv.lag1(wd, tau, dt), dlt) + b
     s = max(1, int(round(TRACE_DT / dt)))
     return [{'label': LAT_TRACE_RUN, 't_s': g[i] - b0, 'w_cmd': w[i], 'gyro_z': gz[i], 'model': m[i]} for i in range(0, len(g), s)]
+
+
+VB_TRACE = (-2.0, 20.0, 0.05)   # v_b_hat trace around the belt start: from, to [s from the belt start], step [s]
+BS_CAP_S = 30.0                 # longest belt-start window [s]: the protocol's (first set-point step 30 s after the belt start)
+BS_MIN_S = 3.0                  # shortest belt-start window [s]; shorter (a speed change right after the start): no belt-start peak
+
+
+def run_extras(rows):
+    """One pass over every run bag (receive times, as protocol_metrics):
+    - bs_cut: belt-start peak of the lidar x error (lidar pose x - set point x) from the belt start (first estimate with v_b_hat >= VB_DETECT after engage)
+      to the first disturbance that is not the belt start: the first set-point step (protocol / fast), the first IMU laying event or hit of the box
+      (box: box_hits_20261113.find_hits), the first console speed change (rand: quicklook.speed_changes). Set point x = median(estimate x - ex) of the
+      engaged control cycles before the cutoff. Also the lidar error before the belt start (median, belt start - 4 .. - 0.5 s).
+    - vb_trace: v_b_hat around the belt start (protocol and fast runs), for the repeatability figure.
+    - adrc_gains: ADRC runs: wc_x from the control_debug slots (u_x = -wc_x d_x - z2x: p_x + i_x = -wc_x d_x, least squares) and wo_x from the ESO
+      (dz2x/dt = wo_x^2 (ex - d_x), least squares on 0.5 s differences), engaged cycles only.
+    - steady: protocol and fast runs: mean, std and linear trend of the lidar x error in the steady window (STEADY_LEN before the first step)."""
+    import box_20261113 as bx
+    import box_hits_20261113 as bh
+    import quicklook as ql
+    from erdem_treadmill_tools import protocol_metrics as pm
+    cut, trace, adrc, steady = [], [], [], []
+    for r in rows:
+        path = os.path.expanduser(f"~/erdem_jackal_data/{r['bag']}")
+        d, cnt, t0bag, dur = ql.read(path)
+        E = np.array([(t, m.x, m.belt_speed) for t, m in d['/treadmill/estimate']])
+        P = np.array([(t, m.x) for t, m in d['/treadmill/lidar_pose']])
+        G = [(t, m) for t, m in d['/treadmill/control_debug']]
+        eng = [(t, m) for t, m in G if m.mode in ('run', 'low_speed')]
+        t_eng = eng[0][0]
+        k0 = np.nonzero((E[:, 0] >= t_eng) & (E[:, 2] >= pm.VB_DETECT))[0]
+        tb = float(E[k0[0], 0])
+        if r['kind'] in ('protocol', 'fast'):
+            ev = [(t, m.data.split(',')) for t, m in d['/treadmill/protocol_event']]
+            tc, ck = min(t for t, f in ev if f[0] in pm.STEP_EVENTS), 'set-point step'
+        elif r['kind'] == 'box':
+            R = bx.load(r['label'], CAM_OFFSET_13NOV)
+            hits, evs = bh.find_hits(R)
+            tc, ck = R['t0'] + min(evs[0] if evs else np.inf, hits[0]['hit']), 'box laid'
+        else:
+            st = d['/treadmill/state']
+            ch = ql.speed_changes(np.array([t for t, _ in st]), np.array([m.speed_target for _, m in st]))
+            tc, ck = ch[0][0], 'speed change'
+        sp = float(np.median([np.interp(t, E[:, 0], E[:, 1]) - m.ex for t, m in eng if t < tc]))
+        e = 1e3 * (P[:, 1] - sp)
+        te = min(tc, tb + BS_CAP_S)
+        k = (P[:, 0] >= tb) & (P[:, 0] < te)
+        pre = (P[:, 0] >= tb - 4) & (P[:, 0] <= tb - 0.5)
+        ok = te - tb >= BS_MIN_S
+        i = int(np.argmax(np.abs(e[k])))
+        cut.append({'label': r['label'], 'kind': r['kind'], 'controller': r['controller'], 'cutoff': ck, 'cut_after_start_s': tc - tb, 'win_s': te - tb,
+                    'bs_x_peak_cut_mm': float(e[k][i]) if ok else np.nan, 'peak_after_start_s': float(P[k][i, 0] - tb) if ok else np.nan,
+                    'pre_start_err_mm': float(np.median(e[pre])), 'sp_x_m': sp, 't_start_s': tb - t0bag, 't_end_s': te - t0bag})   # times from the bag start (as box_20261113.load)
+        if r['kind'] in ('protocol', 'fast'):
+            g = np.arange(*VB_TRACE)
+            vb = np.interp(tb + g, E[:, 0], E[:, 2])
+            trace += [{'label': r['label'], 'kind': r['kind'], 'controller': r['controller'], 'belt_kmh': r['belt_kmh'], 't_s': round(float(x), 3), 'vb_mps': float(y)}
+                      for x, y in zip(g, vb)]
+            ks = (P[:, 0] >= tc - pm.STEADY_LEN) & (P[:, 0] < tc)
+            c = np.polyfit(P[ks, 0] - P[ks, 0][0], e[ks], 1)
+            steady.append({'label': r['label'], 'kind': r['kind'], 'controller': r['controller'], 'ss_x_rms_mm': float(np.sqrt(np.mean(e[ks] ** 2))),
+                           'ss_x_mean_mm': float(np.mean(e[ks])), 'ss_x_std_mm': float(np.std(e[ks])), 'ss_x_trend_mm_s': float(c[0]),
+                           'ss_x_detrended_std_mm': float(np.std(e[ks] - np.polyval(c, P[ks, 0] - P[ks, 0][0]))),
+                           'bs_settled_x_mm': float(np.mean(e[(P[:, 0] >= tc - pm.STEADY_LEN) & (P[:, 0] < tc - pm.STEADY_LEN + 2)]))})
+        if r['controller'] == 'adrc':
+            A = np.array([(t, m.p_x, m.i_x, m.d_x, m.ex) for t, m in eng if m.controller == 'adrc'])
+            wc = float(-np.dot(A[:, 1] + A[:, 2], A[:, 3]) / np.dot(A[:, 3], A[:, 3]))
+            n = max(1, int(round(0.5 / np.median(np.diff(A[:, 0])))))
+            dz = (A[n:, 2] - A[:-n, 2]) / (A[n:, 0] - A[:-n, 0]); inn = 0.5 * ((A[n:, 4] - A[n:, 3]) + (A[:-n, 4] - A[:-n, 3]))
+            wo2 = float(np.dot(dz, inn) / np.dot(inn, inn))
+            adrc.append({'label': r['label'], 'kind': r['kind'], 'n': len(A), 'wc_x_est': wc, 'wo_x_est': float(np.sqrt(max(wo2, 0.0))),
+                         'fit_r2_wc': float(1 - np.sum((A[:, 1] + A[:, 2] + wc * A[:, 3]) ** 2) / np.sum((A[:, 1] + A[:, 2] - np.mean(A[:, 1] + A[:, 2])) ** 2))})
+        print(f"extras {r['label']}: cut {ck} {tc - tb:.1f} s, peak {cut[-1]['bs_x_peak_cut_mm']:+.1f} mm at {cut[-1]['peak_after_start_s']:.1f} s", flush=True)
+    return cut, trace, adrc, steady
+
+
+
+def write_extras(rows):
+    cut, trace, adrc, steady = run_extras(rows)
+    for name, x in (('bs_cut.csv', cut), ('vb_beltstart.csv', trace), ('adrc_gains.csv', adrc), ('steady_x.csv', steady)):
+        write(os.path.join(DATA, name), x)
 
 
 if __name__ == '__main__':

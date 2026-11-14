@@ -198,7 +198,58 @@ def appendix_numbers(put):
     put('BeltRampDesign', float(re.search(r'\(([0-9.]+) m/s\^2 ramp\)', pts).group(1)), '{:.1f}')
     assert 'b0 + 8 <= x["hit"] <= b1 - 4' in bh and '(min(lay) - 5.0, min(lay) - 1.0)' in bh
     put('HitBeltStartS', 8, '{:.0f}'); put('HitBeltEndS', 4, '{:.0f}'); put('BaseLoS', 5, '{:.0f}'); put('BaseHiS', 1, '{:.0f}')
-    put('BSWinS', float(re.search(r'BS_WIN = ([0-9.]+)', bd).group(1)), '{:.0f}')
+    put('BSCapS', float(re.search(r'BS_CAP_S = ([0-9.]+)', bd).group(1)), '{:.0f}'); put('BSMinS', float(re.search(r'BS_MIN_S = ([0-9.]+)', bd).group(1)), '{:.0f}')
+    bc = rd('bs_cut.csv')
+    pk = [fl(r['peak_after_start_s']) for r in bc if np.isfinite(fl(r['peak_after_start_s']))]
+    put('BSPeakTimeMax', max(pk), '{:.1f}')
+    assert max(pk) < float(re.search(r'BS_MIN_S = ([0-9.]+)', bd).group(1))      # every belt-start peak lies inside the shortest admitted window
+    put('NBsNone', str(sum(1 for r in bc if not np.isfinite(fl(r['bs_x_peak_cut_mm'])))))
+    # ADRC gains identified from the logged controller states (adrc_gains.csv) against the configured ones
+    ag = rd('adrc_gains.csv')
+    put('AdrcWcIdLo', min(fl(r['wc_x_est']) for r in ag), '{:.3f}'); put('AdrcWcIdHi', max(fl(r['wc_x_est']) for r in ag), '{:.3f}')
+    put('AdrcWoIdLo', min(fl(r['wo_x_est']) for r in ag), '{:.2f}'); put('AdrcWoIdHi', max(fl(r['wo_x_est']) for r in ag), '{:.2f}'); put('NAdrcRuns', str(len(ag)))
+    # proto_adrc_10_r3 steady x RMS: offset still decaying (steady_x.csv)
+    sx = {r['label']: r for r in rd('steady_x.csv')}
+    r3 = sx['proto_adrc_10_r3']
+    put('AdrcRthreeRms', fl(r3['ss_x_rms_mm']), '{:.1f}'); put('AdrcRthreeMean', fl(r3['ss_x_mean_mm']), '{:+.1f}'); put('AdrcRthreeStd', fl(r3['ss_x_std_mm']), '{:.1f}')
+    put('AdrcRthreeTrend', fl(r3['ss_x_trend_mm_s']), '{:+.2f}'); put('AdrcRthreeStartOff', fl(r3['bs_settled_x_mm']), '{:+.1f}')
+    oth = [fl(sx[k]['ss_x_mean_mm']) for k in sx if k != 'proto_adrc_10_r3' and sx[k]['kind'] == 'protocol']
+    put('ProtoMeanOthLo', min(oth), '{:+.1f}'); put('ProtoMeanOthHi', max(oth), '{:+.1f}')
+    sd = [fl(sx[k]['ss_x_std_mm']) for k in sx if sx[k]['kind'] == 'protocol']
+    put('ProtoStdLo', min(sd), '{:.1f}'); put('ProtoStdHi', max(sd), '{:.1f}')
+    so = [fl(sx[k]['ss_x_std_mm']) for k in sx if sx[k]['kind'] == 'protocol' and k != 'proto_adrc_10_r3']
+    put('ProtoStdOthLo', min(so), '{:.1f}'); put('ProtoStdOthHi', max(so), '{:.1f}')
+    # belt-speed estimate around the belt start (vb_beltstart.csv): final level and rise time per run, spread between runs
+    import collections
+    V = collections.defaultdict(list)
+    for r in rd('vb_beltstart.csv'):
+        V[(r['kind'], r['label'])].append((fl(r['t_s']), fl(r['vb_mps'])))
+    for kind, nm in (('protocol', 'Proto'), ('fast', 'Fast')):
+        tr = {k[1]: np.array(v) for k, v in V.items() if k[0] == kind}
+        lev = {k: a[a[:, 0] >= 10, 1].mean() for k, a in tr.items()}
+        t90 = [a[np.argmax(a[:, 1] >= 0.9 * lev[k]), 0] for k, a in tr.items()]
+        put(f'Vb{nm}Lo', 3.6 * min(lev.values()), '{:.2f}'); put(f'Vb{nm}Hi', 3.6 * max(lev.values()), '{:.2f}')
+        put(f'Vb{nm}TninetyLo', min(t90), '{:.1f}'); put(f'Vb{nm}TninetyHi', max(t90), '{:.1f}'); put(f'NVb{nm}', str(len(tr)))
+        g = sorted(set(np.round(np.concatenate([a[:, 0] for a in tr.values()]), 3)))
+        M = np.array([np.interp(g, a[:, 0], a[:, 1]) for a in tr.values()])
+        k = (np.array(g) >= 0) & (np.array(g) <= 5)
+        put(f'Vb{nm}SpreadMms', 1e3 * float(np.max(M[:, k].max(0) - M[:, k].min(0))), '{:.0f}')
+    # campaign timeline (item counts from the data folders)
+    runs = rd('runs.csv')
+    put('NSysidRec', str(len({r['recording'] for r in rd('sysid_matlab_20261026.csv')})))
+    dev = [p_ for p_ in glob.glob(os.path.expanduser('~/erdem_jackal_data/bags/run_2026*')) if os.path.isdir(p_) and not re.search(r'run_2026111[13]', p_)]
+    put('NDevRuns', str(len(dev))); put('NDevDays', str(len({re.search(r'run_(\d{8})', p_).group(1) for p_ in dev})))
+    put('NSweepDesigns', str(len(rd('sim_sweeps_ms1455.csv'))))
+    sl = rd('sim_lag.csv')
+    put('NLagDelays', str(len({r['delta'] for r in sl}))); put('NLagCases', str(len({r['lag_case'] for r in sl})))
+    put('NGzRuns', str(len(glob.glob(os.path.expanduser('~/erdem_jackal_data/protocol_gz*/*/metrics.txt')))))
+    put('NRunsSone', str(sum(1 for r in runs if r['date'] == '2026-11-11'))); put('NRunsStwo', str(sum(1 for r in runs if r['date'] == '2026-11-13')))
+    put('NRunsPostReboot', str(sum(1 for r in runs if 'reboot' in r['zed_body_tracking'])))
+    bt = 0.0
+    for r in runs:
+        m_ = re.search(r'^ belt ([\d.]+)-([\d.]+) s', open(os.path.expanduser(f"~/erdem_jackal_data/{r['bag']}.quicklook.txt")).read(), re.M)
+        bt += float(m_.group(2)) - float(m_.group(1))
+    put('BeltTimeMin', bt / 60.0, '{:.0f}')
     ql = open(os.path.join(WS, 'analysis', 'robot_bringup', 'quicklook.py')).read()
     q = re.search(r'steady window: belt start \+ (\d+) s \.\. belt stop - (\d+) s', ql)
     put('QlSteadyStartS', q.group(1)); put('QlSteadyEndS', q.group(2))
