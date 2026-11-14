@@ -1,0 +1,168 @@
+{
+ "notes": [
+  "lidar from the raw cloud (2D scan matching)"
+ ],
+ "imu_axis": "+x (corr with d/dt wheel 0.28)",
+ "scan_match": {
+  "scans": 415,
+  "inlier_median": 0.854979037743532,
+  "rms_median": 0.020960737595268585
+ },
+ "lags": {
+  "cmd->wheel": {
+   "lag": 0.06648886316059394,
+   "corr": 0.9994826698364744
+  },
+  "cmd->imu": {
+   "lag": 0.09962115356608675,
+   "corr": 0.94249223471252
+  },
+  "cmd->lidar_point": {
+   "lag": 0.07646431919643237,
+   "corr": 0.9725699930379093
+  },
+  "cmd->lidar_stamp": {
+   "lag": 0.023044404547449326,
+   "corr": 0.9726699369568984
+  },
+  "wheel->lidar_point": {
+   "lag": 0.008000335124938036,
+   "corr": 0.9729865994576653
+  },
+  "wheel->lidar_stamp": {
+   "lag": -0.04548277537546688,
+   "corr": 0.9731275048378822
+  },
+  "imu->lidar_point": {
+   "lag": -0.017759190747997092,
+   "corr": 0.914174957524415
+  },
+  "wheel->imu": {
+   "lag": 0.03164292274554797,
+   "corr": 0.9418407519700381
+  }
+ },
+ "windows": [
+  {
+   "t0": 4.560193061828613,
+   "t1": 8.54019832611084,
+   "wheel->lidar_stamp": -0.08926621908039022,
+   "corr": 0.7539512388625484,
+   "wheel->lidar_point": -0.034574101748445475
+  },
+  {
+   "t0": 8.560226202011108,
+   "t1": 12.540196418762207,
+   "wheel->lidar_stamp": -0.09590331502336319,
+   "corr": 0.6976870234087581,
+   "wheel->lidar_point": -0.0380666041778569
+  },
+  {
+   "t0": 12.560309410095215,
+   "t1": 16.540215492248535,
+   "wheel->lidar_stamp": -0.09545281100451694,
+   "corr": 0.8555978673081205,
+   "wheel->lidar_point": -0.037732383949419815
+  },
+  {
+   "t0": 16.560221433639526,
+   "t1": 20.540189027786255,
+   "wheel->lidar_stamp": -0.07332559358564443,
+   "corr": 0.8371295316370346,
+   "wheel->lidar_point": -0.0184330174598633
+  },
+  {
+   "t0": 20.560235261917114,
+   "t1": 24.54020047187805,
+   "wheel->lidar_stamp": -0.05376614279063486,
+   "corr": 0.9069263725087995,
+   "wheel->lidar_point": -0.0011128545167665824
+  },
+  {
+   "t0": 24.560201406478882,
+   "t1": 28.54018211364746,
+   "wheel->lidar_stamp": -0.05201039429006174,
+   "corr": 0.9137613432555048,
+   "wheel->lidar_point": 0.0020082054006790957
+  },
+  {
+   "t0": 28.56023931503296,
+   "t1": 32.54020690917969,
+   "wheel->lidar_stamp": -0.058670294491312766,
+   "corr": 0.9811003363787238,
+   "wheel->lidar_point": -0.006827347936962785
+  },
+  {
+   "t0": 32.56023955345154,
+   "t1": 36.54016304016113,
+   "wheel->lidar_stamp": -0.022221633387505317,
+   "corr": 0.98789876593124,
+   "wheel->lidar_point": 0.02969467856427106
+  }
+ ],
+ "phase_delay_wheel_lidar_point": [
+  [
+   0.30000000000000004,
+   0.994827805466629,
+   -0.030113799876653743
+  ],
+  [
+   0.5,
+   0.9653592656005476,
+   -0.029252629859439775
+  ],
+  [
+   0.8,
+   0.869472621065545,
+   0.0065227200950907956
+  ],
+  [
+   1.2000000000000002,
+   0.5430357799844174,
+   -0.05465667445972031
+  ],
+  [
+   1.7000000000000002,
+   0.07439173023443123,
+   -0.022819385845830823
+  ],
+  [
+   2.5,
+   0.1867529207911108,
+   -0.06312044276243707
+  ]
+ ],
+ "lidar_time_offset_floor": 0.04548277537546688,
+ "cloud_check": {
+  "n": 415,
+  "age_median": 0.10432267189025879,
+  "age_p95": 0.10649876594543456,
+  "first_point_minus_stamp": 0.0,
+  "last_point_minus_stamp": 0.0998830795288086,
+  "frame_interval_mean": 0.10003089616840012,
+  "frame_interval_std": 0.0004143015733777212
+ },
+ "criteria": {
+  "Q": {
+   "pass": false,
+   "detail": "corr cmd->wheel 1.00, wheel->lidar_point 0.97; windows 8; robust spread 0.028 s"
+  },
+  "C": {
+   "pass": true,
+   "detail": "cmd->wheel +0.066, cmd->imu +0.100, cmd->lidar_point +0.076"
+  },
+  "S": {
+   "pass": true,
+   "detail": "first pt +0.0 ms, last pt 99.9 ms, age 104.3 ms (p95 106.5), frame interval 100.03 +- 0.41 ms"
+  },
+  "GATE": {
+   "pass": true,
+   "detail": "G = +0.010 s: lidar and wheels agree: lidar stamps are right; the effective lag seen on the belt is not a lidar clock error -> no PTP for timing"
+  },
+  "pure_delay (info)": {
+   "pass": false,
+   "detail": "0.3 Hz -30 ms, 0.5 Hz -29 ms, 0.8 Hz +7 ms"
+  }
+ },
+ "bag": "/home/erdem/erdem_jackal_data/bags/sysid_linear_steps_20261111_121022"
+}

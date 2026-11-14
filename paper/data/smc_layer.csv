@@ -1,0 +1,9 @@
+label,kind,n,sx_abs_max_m,sx_abs_p99_m
+proto_smc_10_r1,protocol,10320,0.142377,0.120809
+proto_smc_10_r2,protocol,11317,0.158274,0.128899
+proto_smc_10_r3,protocol,7607,0.155774,0.14161
+box25_smc_r2,box,3611,0.167695,0.155411
+box25_smc_r3,box,3547,0.134492,0.129146
+box25_smc_r4,box,2879,0.228865,0.207461
+fast15_smc_r1,fast,8064,0.23298,0.199832
+rand_smc_r1,rand,7657,0.29723,0.238769

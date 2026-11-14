@@ -196,7 +196,89 @@ def main():
             gz.append({'run': os.path.basename(d), 'controller': ctrl, 'delay_ms': dly, 'bs_x_peak_mm': g('Belt start: x peak [mm]'), 'x_overshoot_pct': g('x step +50 mm: overshoot [%]'),
                        'ss_x_rms_mm': g('Steady x RMS [mm]'), 'stop_x_peak_mm': g('Console STOP: x peak [mm]')})
     write(os.path.join(DATA, 'gz_delay.csv'), gz)
+    write(os.path.join(DATA, 'steady_lateral.csv'), steady_lateral(box_runs, rows))
+    write(os.path.join(DATA, 'cam_lidar.csv'), cam_lidar(rows))
+    write(os.path.join(DATA, 'smc_layer.csv'), smc_layer(rows))
+    fits, traces = sysid_fits()
+    write(os.path.join(DATA, 'sysid_fits.csv'), fits)
+    write(os.path.join(DATA, 'sysid_traces.csv'), traces)
+    write(os.path.join(DATA, 'lateral_trace.csv'), lateral_trace())
+    shutil.copy(f'{MATLAB}/sysid/sysid_fit_results_20261026.csv', os.path.join(DATA, 'sysid_matlab_20261026.csv'))
+    shutil.copy(os.path.expanduser('~/erdem_jackal_data/timing_fix/timing_before.json'), os.path.join(DATA, 'timing_floor_20261111.json'))
     print(f'runs.csv {len(rows)} runs, box_hits.csv {len(hit_rows)} hits -> {DATA}')
+
+
+STEADY_START, STEADY_END_GAP = 12.0, 2.0     # the pre-impact steady window of box_hits_20261113.collect(): belt start + 12 s .. first disturbance - 2 s
+
+
+def steady_lateral(box_runs, rows):
+    """Lateral position (lidar pose, y error) in one steady window per run: belt start + 12 s .. 2 s before the first disturbance.
+    Box runs: the window of box_hits_20261113.collect() (belt start from the treadmill state, first disturbance = the first laying event).
+    Protocol / fast runs: belt start = the first estimate with belt speed >= VB_DETECT (protocol_metrics), first disturbance = the first set-point step."""
+    from erdem_treadmill_tools import protocol_metrics as pm
+    out = []
+    for r in box_runs:
+        st = r['steady']
+        if not st or r['lab'] == 'box25_pid_r1':
+            continue
+        out.append({'label': r['lab'], 'kind': 'box', 'controller': r['ctrl'], 'win_start_s': st['win'][0] - r['belt'][0], 'win_end_s': st['win'][1] - r['belt'][0],
+                    'win_len_s': st['win'][1] - st['win'][0], 'y_mean_mm': st['y_mean'], 'y_std_mm': st['y_rms'], 'y_maxabs_mm': st['y_max']})
+    for r in rows:
+        if r['kind'] not in ('protocol', 'fast'):
+            continue
+        D, _ = pm.read_bag(os.path.expanduser(f"~/erdem_jackal_data/{r['bag']}"), 1.9)
+        sp_t, est_t, vb = np.asarray(D['sp_t']), np.asarray(D['est_t']), np.asarray(D['vb_hat'])
+        t0 = float(est_t[np.nonzero((est_t >= sp_t[0]) & (vb >= pm.VB_DETECT))[0][0]])
+        t, y = np.asarray(D['pose_t']), 1e3 * (np.asarray(D['pose'])[:, 1] - float(D['sp'][0][1]))
+        k = (t >= t0 + STEADY_START) & (t <= sp_t[1] - STEADY_END_GAP)
+        out.append({'label': r['label'], 'kind': r['kind'], 'controller': r['controller'], 'win_start_s': STEADY_START, 'win_end_s': float(sp_t[1] - STEADY_END_GAP - t0),
+                    'win_len_s': float(t[k][-1] - t[k][0]), 'y_mean_mm': float(np.mean(y[k])), 'y_std_mm': float(np.std(y[k])), 'y_maxabs_mm': float(np.max(np.abs(y[k])))})
+    return out
+
+
+def smc_layer(rows):
+    """SMC runs: the largest |s_x| (control_debug.d_x of the SMC plugin, the longitudinal sliding variable) while the SMC was active, to compare with the boundary layer phi_x."""
+    import quicklook as ql
+    out = []
+    for r in rows:
+        if r['controller'] != 'smc':
+            continue
+        d, cnt, t0, dur = ql.read(os.path.expanduser(f"~/erdem_jackal_data/{r['bag']}"))
+        m = [x for _, x in d['/treadmill/control_debug'] if x.controller == 'smc']
+        sx = np.abs([x.d_x for x in m])
+        out.append({'label': r['label'], 'kind': r['kind'], 'n': len(sx), 'sx_abs_max_m': float(sx.max()), 'sx_abs_p99_m': float(np.percentile(sx, 99))})
+    return out
+
+
+CAM_OFFSET_13NOV = -0.002    # robot - PC clock offset [s] on 13 Nov (lab_notes_20261113.md: -1.6 / -2.4 ms; box_20261113.md uses -0.002)
+BS_WIN = 10.0                # belt-start window [s] for the camera / lidar comparison
+
+
+def cam_lidar(rows):
+    """Camera (OAK-D robot tag, treadmill frame, along-belt axis from the camera's own motion) against the lidar pose and the EKF estimate at the belt start, for every run
+    with a treadmill-frame camera file (13 Nov). Signed peak of x from the pre-start position (median of belt start - 4 .. - 0.5 s) in belt start .. + BS_WIN s,
+    and the RMS of camera - lidar over that window (camera interpolated onto the lidar times)."""
+    import box_20261113 as bx
+    out = []
+    for r in rows:
+        if not os.path.isfile(os.path.expanduser(f"~/erdem_jackal_data/ground_truth/{r['label']}_oakd/tag_pose_treadmill.csv")):
+            continue
+        R = bx.load(r['label'], CAM_OFFSET_13NOV)
+        u, v, ru, rv = bx.axes_from_motion(R)
+        b0 = R['belt'][0]
+        res = {'label': r['label'], 'kind': r['kind'], 'controller': r['controller'], 'r_along': ru, 'r_lateral': rv, 'cam_found': R['cam_found']}
+        series = {'cam': (R['cam_t'], R['cam'][:, :2] @ u), 'lid': (R['lid_t'], R['lid'][:, 0]), 'est': (R['est_t'], R['est'][:, 0])}
+        rel = {}
+        for nm, (t, x) in series.items():
+            pre = (t >= b0 - 4) & (t <= b0 - 0.5)
+            k = (t >= b0) & (t <= b0 + BS_WIN)
+            xr = x - np.median(x[pre])
+            rel[nm] = (t[k], xr[k])
+            res[f'{nm}_bs_peak_mm'] = float(xr[k][np.argmax(np.abs(xr[k]))])
+        tl, xl = rel['lid']
+        res['cam_minus_lid_rms_mm'] = float(np.sqrt(np.mean((np.interp(tl, *rel['cam']) - xl) ** 2)))
+        out.append(res)
+    return out
 
 
 def design_sweeps():
@@ -223,6 +305,63 @@ def design_sweeps():
             out.append({'controller': c, 'param': 'lambda_x' if c == 'smc' else 'wo/wc', 'value': f'{x.shape:.4g}', 'peak_mm': round(float(x.peak), 3), 'cmd_v_std_mms': round(float(x.std), 4),
                         'Ms': round(float(x.ms), 4), 'chosen': int(abs(x.shape - chosen) < 1e-3)})
     return out
+
+
+SYSID_BAGS = (('2026-10-26', 'bags/sysid_linear_steps_20261026_161009'), ('2026-10-26', 'bags/sysid_linear_steps_20261026_161645'),
+              ('2026-11-11', 'bags/sysid_linear_steps_20261111_121022'))
+SYSID_DT = 0.005             # fit grid [s] of analysis/actuator_battery/battery_lag.fit (FOPDT: T 0-0.25 s, tau 0.01-0.40 s, 5 ms steps)
+TRACE_DT = 0.02              # decimation of the stored traces [s]
+
+
+def sysid_fits():
+    """Linear-channel actuator FOPDT (v_cmd -> mean wheel speed, K e^(-Ts) / (tau s + 1)) refitted with the same Python fit for the 26 Oct sysid step bags and
+    the 11 Nov floor step bag (platform/cmd_vel -> joint_states x wheel radius, floor_step_check.read). Returns the fit table and the traces (command, wheel
+    speed, model) on a TRACE_DT grid for the appendix figure."""
+    sys.path.insert(0, os.path.join(WS, 'analysis', 'actuator_battery'))
+    import battery_lag as bl
+    import floor_step_check as fs
+    fits, traces = [], []
+    for day, rel in SYSID_BAGS:
+        d = fs.read(os.path.expanduser(f'~/erdem_jackal_data/{rel}'))
+        c, j = d[f'{fs.NS}/platform/cmd_vel'], d[f'{fs.NS}/platform/joint_states']
+        t00 = c[0, 0]
+        tc, uc, tw, yw = c[:, 0] - t00, c[:, 1], j[:, 0] - t00, j[:, 1]
+        K, tau, T, fit = bl.fit(tc, uc, tw, yw, dt=SYSID_DT)
+        rec = os.path.basename(rel)
+        fits.append({'recording': rec, 'date': day, 'K': K, 'tau_s': tau, 'T_s': T, 'fit_pct': fit, 'n_cmd': len(c), 'duration_s': float(tc[-1])})
+        g = np.arange(max(tc[0], tw[0]) + 0.3, min(tc[-1], tw[-1]), SYSID_DT)
+        u = uc[np.clip(np.searchsorted(tc, g, side='right') - 1, 0, len(uc) - 1)]
+        n = int(round(T / SYSID_DT)); ud = np.concatenate([np.full(n, u[0]), u[:len(u) - n]])
+        a = SYSID_DT / (tau + SYSID_DT); x = np.empty_like(ud); acc = ud[0]
+        for i, v in enumerate(ud):
+            acc += a * (v - acc); x[i] = acc
+        y = np.interp(g, tw, yw)
+        k = max(1, int(round(TRACE_DT / SYSID_DT)))
+        for i in range(0, len(g), k):
+            traces.append({'recording': rec, 't_s': g[i], 'v_cmd': u[i], 'v_wheel': y[i], 'v_model': K * x[i]})
+    return fits, traces
+
+
+LAT_TRACE_RUN = 'proto_pid_10_r3'   # tuned PID, 1.0 km/h protocol run (lateral plant fit in plant_id.csv)
+
+
+def lateral_trace():
+    """w_cmd, gyro z and the identified lateral plant k * deadband(lag(w_cmd(t - T), tau)) + b for one run, with the parameters of plant_id.csv (fit of
+    analysis/lateral/lateral_validation.plant_id over the belt run). Sampled at the fit grid (10 ms) and decimated to TRACE_DT."""
+    sys.path.insert(0, os.path.join(WS, 'analysis', 'lateral'))
+    import lat_common as L
+    import lateral_validation as lv
+    p = next(r for r in csv.DictReader(open(os.path.join(DATA, 'plant_id.csv'))) if r['label'] == LAT_TRACE_RUN)
+    k, T, tau, dlt, b = (float(p[c]) for c in ('k', 'T', 'tau', 'deadband', 'bias'))
+    R = L.load(LAT_TRACE_RUN); dt = 0.01
+    b0, b1 = R['belt']
+    g = np.arange(b0 + 5, b1 - 3, dt)
+    w = lv.resample(R['cmd'][:, 0], R['cmd'][:, 2], g)
+    gz = lv.resample(R['gyro'][:, 0], R['gyro'][:, 1], g)
+    n = int(round(T / dt)); wd = np.r_[np.full(n, w[0]), w[:len(w) - n]] if n else w
+    m = k * lv.deadband(lv.lag1(wd, tau, dt), dlt) + b
+    s = max(1, int(round(TRACE_DT / dt)))
+    return [{'label': LAT_TRACE_RUN, 't_s': g[i] - b0, 'w_cmd': w[i], 'gyro_z': gz[i], 'model': m[i]} for i in range(0, len(g), s)]
 
 
 if __name__ == '__main__':
