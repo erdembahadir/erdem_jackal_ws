@@ -80,8 +80,83 @@ We ran \NRunsTotal{} hardware runs on two days, of four kinds.
 The metrics are computed from the lidar pose unless stated otherwise. The belt-start peak is the signed peak of the x error between the belt start, detected when the belt-speed estimate exceeds \NM{VbDetect}~m/s, and the first set-point step. The command noise is the standard deviation of the speed command $v_{cmd}$ in the \NM{NoiseWindowS}~s before the first step, with the same definition in simulation and on hardware. A box \emph{hit} is the first sample of the high-passed vertical IMU acceleration above \NM{HitThreshold}~m/s$^2$ after the box is laid on the belt. Per hit we take the peak and RMS of the yaw-rate command $\omega_{cmd}$ and the peak deviation of $v_{cmd}$ in the \NM{BoxWindowS}~s after the hit, the yaw peak-to-peak from \NM{YawWinStartS} to \NM{YawWinEndS}~s after the hit, and whether a safety fault occurred between the laying of the box and \NM{FaultWindowS}~s after the hit. We group the box runs by lateral bandwidth: \emph{lateral-fast} (tuned PID, SMC) and \emph{lateral-slow} (ADRC, PID-slow). Because hits within a run are not independent, the 95\,\% intervals of the group ratios come from a bootstrap that resamples whole runs with their hits (\NM{BootDraws} resamples). We also report Cliff's $\delta$ and an exact two-sided Mann--Whitney test on hits, and Fisher's exact test on the fault counts per run and per hit.
 
 \section{Controllers and the common tuning rule}\label{sec:control}
-\todo{laws, the common worst-case Ms rule, the design sweep.} In simulation the tuned PID reaches a belt-start peak of \SimPidPeak{}~mm (slowest lag case). Its command noise (std of $v_{cmd}$ in the 20~s before the first protocol step) is \SimPidCmdStdDesign{}~mm/s with the design noise model of the tuning sweep and \SimPidCmdStdRealWorst{}~mm/s (worst lag case; \SimPidCmdStdRealNominal{}~mm/s nominal) with the realistic noise model; on hardware it is \HwPidCmdStd{}~mm/s, i.e.\ \HwOverRealWorst{}--\HwOverRealNominal{} times the realistic-noise simulation (\HwOverDesign{} times the design-noise value). Fig.~\ref{fig:pareto} compares the three.
+\subsection{Model and lateral controllability}\label{sec:model}
+All three controllers use the kinematic model~\eqref{eq:ekf} with the wheel speed $v$ and the yaw rate $\omega$ as inputs. The errors are $e_x = x - x_0$, $e_y = y$ and $e_\psi = \psi$ for the set point $(x_0, 0, 0)$. The longitudinal channel is controlled by inverting the model with a virtual input $u_x = \dot x$:
+\begin{equation}
+v = \frac{\hat v_{b,ff} + u_x}{\max(\cos\hat\psi,\, c_{min})},\label{eq:inversion}
+\end{equation}
+where $\hat v_{b,ff}$ is the EKF's belt-speed estimate after a first-order low-pass with time constant \NM{FfTauS}~s, and $c_{min}$ bounds the division at large headings. With a correct belt-speed estimate the longitudinal plant is an integrator, $\dot x = u_x$, followed by the actuator and estimator lags. The three controllers differ in the choice of $u_x$ and of the lateral law; the feed-forward, the inversion, the limits and the re-entry logic after an estimate outage are the same.
+
+The lateral channel is controllable only while the belt moves. Linearized around $\psi=0$ and $v=v_b$, the model gives $\dot y = v_b\psi$ and $\dot\psi=\omega$, so that $\ddot y = v_b\,\omega$. The controllability matrix of this pair has full rank for $v_b\neq 0$ and loses rank at $v_b=0$: a skid-steer robot cannot move sideways and corrects $y$ only by steering while it moves relative to the ground, which on the treadmill means while its wheels run against the belt. The plant gain is proportional to $v_b$, so all lateral laws are scheduled with $v_{sched} = \max(|\hat v_{b,ff}|, v_{min})$. Below $v_{min}$ a low-speed mode holds $x$ and the heading and accepts the lateral error.
+
+\subsection{PID with derivative on the measurement}\label{sec:pid}
+The PID acts on the longitudinal error with a derivative on the measured velocity:
+\begin{equation}
+u_x = -k_p e_x - k_i \int e_x\,dt - k_d\,\hat{\dot x}_f,\qquad \hat{\dot x} = v\cos\hat\psi - \hat v_b ,\label{eq:pid}
+\end{equation}
+where $\hat{\dot x}_f$ is $\hat{\dot x}$ after a first-order filter with time constant $(k_d/k_p)/N$. The velocity comes from the wheel speed and the belt-speed estimate, so the derivative neither differentiates the lidar pose nor kicks at a set-point step. The integrator uses back-calculation anti-windup against the achieved $u_x$ of the saturated wheel command. The lateral law places the poles of $\ddot y = v_b\omega$ with natural frequency $\omega_n$ and damping $\zeta$:
+\begin{equation}
+\omega = -2\zeta\omega_n\, e_\psi - \frac{\omega_n^2}{v_{sched}}\, e_y ,\label{eq:pidlat}
+\end{equation}
+which gives $\ddot y + 2\zeta\omega_n\dot y + \omega_n^2 y = 0$ when $\psi = \dot y/v_b$. The law has no integral term. \emph{PID-slow} is the same controller with only $\omega_n$ and $\zeta$ of~\eqref{eq:pidlat} changed, to \NM{PidSlowWn}~rad/s and \NM{PidSlowZeta}, the lateral bandwidth of the ADRC. The baseline PID is the pole-placement PI with the same lateral law that ran on the robot before the tuning.
+
+\subsection{Sliding-mode control}\label{sec:smc}
+The SMC uses an integral sliding surface with a boundary layer \citep{Utkin1977,Slotine1984}:
+\begin{equation}
+s_x = e_x + \lambda_x\sigma,\quad \dot\sigma = e_x,\qquad u_x = -\lambda_x e_x - q_x s_x - k_x\,\mathrm{sat}(s_x/\phi_x).\label{eq:smc}
+\end{equation}
+On the surface $s_x=0$ the error decays with rate $\lambda_x$. Inside the boundary layer, $|s_x|<\phi_x$, the switching term is linear and~\eqref{eq:smc} becomes
+\begin{equation}
+u_x = -(\lambda_x + K_x)\,e_x - \lambda_x K_x\int e_x\,dt,\qquad K_x = q_x + k_x/\phi_x ,\label{eq:smcpi}
+\end{equation}
+a PI controller with $k_p = \lambda_x + K_x$ and $k_i = \lambda_x K_x$. The lateral SMC uses the surface $s_l = e_\psi + (\lambda_y/v_{sched})\,e_y$ with
+\begin{equation}
+\omega = -\frac{\lambda_y}{v_{sched}}\,\hat v_{b,ff}\sin\hat\psi - q_w s_l - k_w\,\mathrm{sat}(s_l/\phi_w).
+\end{equation}
+The integral of~\eqref{eq:smc} is frozen while the command saturates and while the supervisor holds.
+
+\subsection{Linear active disturbance rejection control}\label{sec:adrc}
+The ADRC follows the linear, bandwidth-parameterized form \citep{Han2009,Gao2003}. For the longitudinal channel, $\dot x = u_x + d$, a second-order extended state observer (ESO) estimates $x$ and the total disturbance $d$, and the control law cancels the estimate:
+\begin{equation}
+\begin{aligned}
+\dot z_1 &= z_2 + u_x + 2\omega_o (x - z_1), \qquad \dot z_2 = \omega_o^2 (x - z_1),\\
+u_x &= \omega_c (x_0 - z_1) - z_2 .
+\end{aligned}\label{eq:adrc}
+\end{equation}
+The observer poles are at $-\omega_o$ and the closed-loop pole at $-\omega_c$. The ESO sees the residual after the EKF feed-forward in~\eqref{eq:inversion}, and its input is the applied $u_x$ after the limits, so it does not wind up. The set point enters the control law but not the observer, which makes the structure two-degree-of-freedom. For the lateral channel, the lateral velocity predicted by the model, $\dot y_m = \hat v_{b,ff}\sin\hat\psi$, and the input gain $b_0 = v_{sched}$ define a reduced-order ESO,
+\begin{equation}
+\dot z_{1l} = z_{2l} + b_0\omega + 2\omega_{o,y}(\dot y_m - z_{1l}),\qquad \dot z_{2l} = \omega_{o,y}^2(\dot y_m - z_{1l}),
+\end{equation}
+and the law $\omega = (-\omega_{c,y}^2 e_y - 2\omega_{c,y}\dot y_m - z_{2l})/b_0$ places both lateral poles at $-\omega_{c,y}$ without disturbance. In this form linear ADRC is equivalent to a PI(D) controller with set-point weighting and a measurement filter \citep{BaggeCarlson2025,Stankovic2024}.
+
+\subsection{The common tuning rule}\label{sec:tuning}
+We tuned the longitudinal loop of the three controllers to the same worst-case modulus margin. The modulus margin $M_s=\max_\omega |S(j\omega)|$, the peak of the sensitivity function, bounds the amplification of disturbances and the distance to instability, and it is the standard robustness constraint in PI and PID design \citep{Astrom1998,Panagopoulos2002}. We computed it on the linearized loop with the EKF, the feed-forward filter and the identified actuator, for the nominal and the slowest identified lag case, and took the larger value. The bound, $M_s \le \NM{MsBound}$, is the worst-case value of the baseline PID. Within this bound each design minimizes the simulated worst-case belt-start peak, with the acceleration limit of \NM{AmaxTuned}~m/s$^2$, subject to a limit on the command noise of \NM{CmdStdFactor} times the baseline PID's.
+
+The design sweeps in Fig.~\ref{fig:pareto} show what each structure can reach at the bound. Each curve holds every design at $M_s = \NM{MsBound}$ and varies the remaining shape parameters (PID: the rays of Fig.~\ref{fig:pareto}; PI: its ray; SMC: $\lambda_x$; ADRC: $\omega_o/\omega_c$). With the design noise model the chosen PID reaches a simulated belt-start peak of \SweepPidChosenPeak~mm at a command noise of \SweepPidChosenStd~mm/s. The best SMC design reaches \SweepSmcBestPeak~mm and coincides with the best PI design (\SweepPiBestPeak~mm), as~\eqref{eq:smcpi} predicts. The best ADRC design reaches \SweepAdrcBestPeak~mm; its chosen design reaches \SweepAdrcChosenPeak~mm at \SweepAdrcChosenStd~mm/s. With the realistic noise model the chosen designs reach \RealPidPeak{} (PID), \RealSmcPeak{} (SMC) and \RealAdrcPeak~mm (ADRC). At the bound and at matched or lower command noise, neither SMC nor ADRC reaches the PID's belt-start peak.
+
+The lateral loops are not part of the common rule. The PID's lateral $\omega_n$ and $\zeta$ come from pole placement with the delay margins of the identified actuator, the SMC's $\lambda_y$ was chosen to give a similar lateral Ms in the design model, and the ADRC's lateral bandwidth $\omega_{c,y}$ is lower. Section~\ref{sec:lateral} shows that these design margins do not hold on hardware. Table~\ref{tab:params} lists the parameters.
+
 \begin{figure*}[t]\centering\includegraphics{fig3_pareto}\caption{Belt-start peak against command noise (std of $v_{cmd}$ in the 20~s before the first protocol step, one definition for all). \textbf{At matched Ms and matched or lower command noise, neither SMC nor ADRC reaches the PID's belt-start peak:} at the bound Ms~$=1.455$ the best SMC design reaches \SweepSmcBestPeak{}~mm and the best ADRC design \SweepAdrcBestPeak{}~mm, against \SweepPidChosenPeak{}~mm for the PID (design noise model), and with the realistic noise model \RealSmcPeak{} and \RealAdrcPeak{}~mm against \RealPidPeak{}~mm. Curves: design sweeps at worst-case longitudinal Ms~$=1.455$ (slowest lag case, $a_{max}$ 1.9~m/s$^2$, design noise model; PID: lower envelope of the $(r, T_d)$ rays, all rays faint; PI: ray $r$; SMC: $\lambda_x$; ADRC: $\omega_o/\omega_c$); filled: chosen design. Grey: PI and PID at a relaxed bound (Ms 1.6--2.0). Open markers: the chosen designs with the realistic noise model (worst lag case); x: hardware protocol runs at 1.0~km/h. The SMC at this bound behaves as its PI equivalent and coincides with the PI. The tuned PID's hardware command noise (\HwPidCmdStd{}~mm/s, median of the protocol runs) is \HwOverRealWorst{}--\HwOverRealNominal{} times the realistic-noise simulation (\SimPidCmdStdRealWorst{}~mm/s worst lag, \SimPidCmdStdRealNominal{}~mm/s nominal) and \HwOverDesign{} times the design-noise value (\SimPidCmdStdDesign{}~mm/s).}\label{fig:pareto}\end{figure*}
+
+\begin{table}[t]\centering\small
+\caption{Controller parameters used on the robot.}\label{tab:params}
+\begin{tabular}{llc}
+\toprule
+controller & parameter & value \\
+\midrule
+all & feed-forward low-pass & \NM{FfTauS}~s \\
+ & control rate & \NM{CtrlRateHz}~Hz \\
+PID & $k_p$, $k_i$, $k_d$ & \NM{PidKp}, \NM{PidKi}, \NM{PidKd} \\
+ & lateral $\omega_n$, $\zeta$ & \NM{LatWnDesign}~rad/s, \NM{LatZetaDesign} \\
+PID-slow & lateral $\omega_n$, $\zeta$ & \NM{PidSlowWn}~rad/s, \NM{PidSlowZeta} \\
+SMC & $\lambda_x$, $K_x$, $\phi_x$ & \NM{SmcLamX}, \NM{SmcKx}, \NM{SmcPhiX}~m \\
+ & PI equivalent $k_p$, $k_i$ & \NM{SmcPiKp}, \NM{SmcPiKi} \\
+ & lateral $\lambda_y$ & \NM{SmcLamY} \\
+ADRC & $\omega_c$, $\omega_o$ & \NM{AdrcWcX}, \NM{AdrcWoX}~rad/s \\
+ & lateral $\omega_{c,y}$, $\omega_{o,y}$ & \NM{AdrcWcY}, \NM{AdrcWoY}~rad/s \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \section{Results}\label{sec:results}
 Table~\ref{tab:protocol} collects the protocol metrics, Table~\ref{tab:box} the box statistics. Results come from hardware unless they are marked as simulation.
