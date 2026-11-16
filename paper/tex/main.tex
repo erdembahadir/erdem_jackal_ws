@@ -229,9 +229,8 @@ hits with a safety fault & \BoxFaultHitsFast & \BoxFaultHitsSlow & \multicolumn{
 
 Fig.~\ref{fig:boxframes} shows one hit for ADRC and PID. The PID's yaw-rate command swings to both signs within the first seconds after the hit, and its yaw oscillates for the rest of the window. The ADRC's command stays near zero. In the same hits the lidar lateral position spikes to both sides during the first second, while the camera does not show these spikes: they are the tilt error of the lidar pose, and the fast lateral loop steers against them. Over the hits with a camera recording (\BoxCamHitsFast{} fast, \BoxCamHitsSlow{} slow), the lateral peak-to-peak was \BoxCamLatPpFast{} and \BoxCamLatPpSlow~mm in the camera against \BoxCamLidLatPpFast{} and \BoxCamLidLatPpSlow~mm in the lidar pose.
 
-\begin{table}[t]\centering\small
+\begin{table*}[t]\centering\small
 \caption{Box result by selection of the impacts. Ratio: mean fast / mean slow with a run-clustered bootstrap 95\,\% interval; run level: ratio of the run means, exact Mann--Whitney test on the run means. Faults: impacts with a safety fault in the drop, Fisher exact two-sided.}\label{tab:boxsel}
-\setlength{\tabcolsep}{2.5pt}
 \begin{tabular}{@{}lcccc@{}}
 \toprule
 selection & impacts & peak $\omega_{cmd}$ ratio & yaw p2p ratio & faults, $p$ \\
@@ -243,7 +242,7 @@ normal state & \SelNormalNF{} / \SelNormalNS & \SelNormalWRatio{} [\SelNormalWLo
 run level & \SelAllRunsF{} / \SelAllRunsS{} runs & \RunLvlWRatio{} ($p=\RunLvlWP$) & \RunLvlYRatio{} ($p=\RunLvlYP$) & -- \\
 \bottomrule
 \end{tabular}
-\end{table}
+\end{table*}
 
 The fast lateral loops also had more safety faults, but this result is borderline and secondary. A safety fault is a supervisor e-stop request or a transition into a fault state (Section~\ref{sec:supervisor}). Faults occurred in \BoxFaultRunsFast{} fast runs and \BoxFaultRunsSlow{} slow runs (Fisher exact $p=\BoxFaultRunP$), and within the drop of \BoxFaultHitsFast{} fast and \BoxFaultHitsSlow{} slow hits ($p=\BoxFaultHitP$). One fast run (SMC r4) ran with a late localizer: its median lidar pose age was \SmcFourAge~ms, and its belt-start peak, \SmcFourBeltStart~mm, was the largest of all SMC runs. Without this run the counts are \BoxFaultRunsFastNoSmcFour{} against \BoxFaultRunsSlowNoSmcFour{} runs ($p=\BoxFaultRunPNoSmcFour$) and \BoxFaultHitsFastNoSmcFour{} against \BoxFaultHitsSlowNoSmcFour{} hits ($p=\BoxFaultHitPNoSmcFour$). The steering and yaw differences hold without it (Table~\ref{tab:box}, last column). With only the first impact of each run the fault counts were \SelFirstFaultF{} against \SelFirstFaultS{} (Fisher exact two-sided $p=\SelFirstFaultP$). No fault in \ZeroFaultRuns{} slow runs does not mean a zero fault probability: the one-sided 95\,\% upper bound for the per-run fault probability is \ZeroFaultUpper\,\%. The supervisor evaluates its limits on the same estimate that the box corrupts, so a fault records that the estimated footprint margin was crossed, not that the robot left the belt area. Fewer faults is therefore not by itself evidence of physically safer motion; the independent check is the camera's lateral peak-to-peak (above). Barrier activations, in which the supervisor limits the command near a belt edge without a fault, occurred in \BoxBarrierHitsFast{} fast and \BoxBarrierHitsSlow{} slow hits.
 
