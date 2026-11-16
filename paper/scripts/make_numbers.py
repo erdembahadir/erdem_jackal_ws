@@ -291,6 +291,7 @@ def setup_and_method(runs, hits):
     # pid_tuning_amax.md: v_cmd std <= 1.5 x the robot PID's)
     sp = rd('sim_pareto.csv')
     rob = [r for r in sp if r['controller'] == 'robot PID' and r['a_max'] == '1.90'][0]
+    put('ModMargin', 1.0 / fl(rob['Ms_long_wc']), '{:.2f}')     # modulus margin = 1 / Ms
     put('MsBound', fl(rob['Ms_long_wc']), '{:.3f}'); put('LatMsBound', fl(rob['Ms_lat_wc']), '{:.3f}')
     lim = sorted({fl(r['Ms_limit']) for r in sp if np.isfinite(fl(r['Ms_limit']))})
     put('MsRelaxLo', lim[1], '{:.1f}'); put('MsRelaxHi', lim[-1], '{:.1f}')
