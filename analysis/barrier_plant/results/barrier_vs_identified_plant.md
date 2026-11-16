@@ -43,3 +43,6 @@ In 6 of 7 box faults the barrier and the limit fire within 0.1 s: a step in the 
 
 ## Paper
 Do not state that the barrier guarantees 5 mm on the robot; say it is verified in Gazebo (6.3-8.9 mm) with the 0.85-1.25 gain envelope, and that the identified hardware plant (k about 0.66, lag about 0.40 s, low-R2 closed-loop fit) lies outside it.
+
+## Addendum (17 Nov): the same fit method on the 26 Oct open-loop floor steps
+`lateral_excitation.py --open-loop-bag sysid_angular_steps_20261026_161224` (+-0.3 / +-0.6 rad/s, 1.5 s holds): gyro gain k 0.89 (steady 0.92-0.94 per step), T 0.06 s, tau 0.10 s, R2 0.99. So the barrier's 0.85-1.25 / 0.27 s envelope matches the open-loop large-signal plant; the 0.66 / 0.40 s of the closed-loop fit (R2 0.2-0.5) is either a small-signal effect (deadband / stiction at the 5-10 mrad/s commands of station keeping) or a fitting artefact. The lab sheet (`docs/LAB_NEXT.md` a2) tests this with +-0.1 rad/s open-loop steps.
