@@ -149,7 +149,7 @@ C_{\mathrm{ADRC}}(s) = \frac{(\omega_o^2+2\omega_o\omega_c)\,s + \omega_c\omega_
 a PI with a first-order filter, $k_p=(\omega_o^2+2\omega_o\omega_c)/(2\omega_o+\omega_c)$, $k_i=\omega_c\omega_o^2/(2\omega_o+\omega_c)$ and $T_f=1/(2\omega_o+\omega_c)$, in agreement with the equivalence results for linear ADRC \citep{BaggeCarlson2025,Stankovic2024}. Table~\ref{tab:equiv} gives the values for the tuned gains. The tuned PID has \EqPidKpRatio{} times the proportional and \EqPidKiRatio{} times the integral gain of the ADRC's equivalent PI, and in addition the derivative on the measured velocity; the SMC's equivalent PI lies between the two.
 
 \begin{table}[t]\centering\small
-\caption{Equivalent longitudinal feedback of the tuned controllers (ideal, continuous time, unsaturated; reference path and the common feed-forward not included). SMC from~\eqref{eq:smcpi}, ADRC from~\eqref{eq:adrcpi}.}\label{tab:equiv}
+\caption{Equivalent longitudinal feedback of the tuned controllers (ideal, continuous time, unsaturated; reference path and the common feed-forward not included). SMC from~\eqref{eq:smcpi}, ADRC from~\eqref{eq:adrcpi}. The PID's derivative acts on $\hat{\dot x}$ with the filter time constant \PidDTau~s.}\label{tab:equiv}
 \setlength{\tabcolsep}{3pt}
 \input{tab_equiv.tex}
 \end{table}

@@ -174,11 +174,11 @@ def tab_params():
          rf"all & \multicolumn{{2}}{{p{{0.85\textwidth}}}}{{rate {g(t['rate'], '{:.0f}')}~Hz; belt-speed feed-forward low-pass {g(p['ff_filter_tau'])}~s; low-speed mode below $v_{{min}}={g(p['v_min_sched'])}$~m/s (hysteresis {g(p['v_sched_hyst'])}~m/s); command limits tuned profile $v\in[{g(t['sup']['v_min'])}, {g(t['sup']['v_max'])}]$~m/s, $|\omega|\le{g(t['sup']['w_max'])}$~rad/s, $|a|\le{g(t['sup']['a_max'])}$~m/s$^2$; baseline profile $v\le{g(b['sup']['v_max'])}$~m/s, $|a|\le{g(b['sup']['a_max'])}$~m/s$^2$; EKF \EkfRateHz~Hz, lidar time offset \LidarTimeOffsetS~s}} \\",
          r'\bottomrule', r'\end{tabular}']
     write('tab_params.tex', L)
-    L = [r'\begin{tabular}{@{}llll@{}}', r'\toprule', r'controller & $k_p$ [s$^{-1}$] & $k_i$ [s$^{-2}$] & filter / derivative \\', r'\midrule',
-         r'PID & \PidKp & \PidKi & $k_d=\PidKd$ on $\hat{\dot x}$, filter \PidDTau~s \\',
-         r'baseline PID & \BasePidKp & \BasePidKi & none \\',
-         r'SMC (inside the layer) & \EqSmcKp & \EqSmcKi & none \\',
-         r'ADRC (ideal, unsaturated) & \EqAdrcKp & \EqAdrcKi & first-order, $T_f=\EqAdrcTf$~s \\',
+    L = [r'\begin{tabular}{@{}lrrl@{}}', r'\toprule', r'controller & $k_p$ [s$^{-1}$] & $k_i$ [s$^{-2}$] & other \\', r'\midrule',
+         r'PID & \PidKp & \PidKi & $k_d=\PidKd$ \\',
+         r'baseline PID & \BasePidKp & \BasePidKi & -- \\',
+         r'SMC, in layer & \EqSmcKp & \EqSmcKi & -- \\',
+         r'ADRC, ideal & \EqAdrcKp & \EqAdrcKi & $T_f=\EqAdrcTf$~s \\',
          r'\bottomrule', r'\end{tabular}']
     write('tab_equiv.tex', L)
 
