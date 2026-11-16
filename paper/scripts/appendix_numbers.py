@@ -201,6 +201,11 @@ def appendix_numbers(put):
     put('BeltRampDesign', float(re.search(r'\(([0-9.]+) m/s\^2 ramp\)', pts).group(1)), '{:.1f}')
     assert 'b0 + 8 <= x["hit"] <= b1 - 4' in bh and '(min(lay) - 5.0, min(lay) - 1.0)' in bh
     put('HitBeltStartS', 8, '{:.0f}'); put('HitBeltEndS', 4, '{:.0f}'); put('BaseLoS', 5, '{:.0f}'); put('BaseHiS', 1, '{:.0f}')
+    dl = sorted({float(r['delta']) for r in rd('sim_lag.csv')})
+    st = np.diff(dl)
+    put('LagGridStepMs', 1e3 * float(np.min(st)), '{:.0f}')
+    i = int(np.argmax(st))
+    put('LagGapLoMs', 1e3 * (dl[i] + float(np.min(st))), '{:.0f}'); put('LagGapHiMs', 1e3 * (dl[i + 1] - float(np.min(st))), '{:.0f}')   # delays not computed
     put('BSCapS', float(re.search(r'BS_CAP_S = ([0-9.]+)', bd).group(1)), '{:.0f}'); put('BSMinS', float(re.search(r'BS_MIN_S = ([0-9.]+)', bd).group(1)), '{:.0f}')
     bc = rd('bs_cut.csv')
     pk = [fl(r['peak_after_start_s']) for r in bc if np.isfinite(fl(r['peak_after_start_s']))]
