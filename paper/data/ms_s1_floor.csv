@@ -1,0 +1,9 @@
+controller,case,Ms_long,stable
+tuned PID,s1_floor,1.29662957934335,1
+baseline PID,s1_floor,1.23900191875182,1
+SMC (PI equiv.),s1_floor,1.26815017484762,1
+ADRC,s1_floor,1.3072328045315,1
+tuned PID,s1_floor_b,1.29662957934335,1
+baseline PID,s1_floor_b,1.23900191875182,1
+SMC (PI equiv.),s1_floor_b,1.26815017484762,1
+ADRC,s1_floor_b,1.3072328045315,1
