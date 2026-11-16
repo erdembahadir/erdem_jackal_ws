@@ -262,3 +262,35 @@ def appendix_numbers(put):
     q = re.search(r'steady window: belt start \+ (\d+) s \.\. belt stop - (\d+) s', ql)
     put('QlSteadyStartS', q.group(1)); put('QlSteadyEndS', q.group(2))
     put('QlBsWinS', re.search(r'belt-start x peak \(first (\d+) s after the start\)', ql).group(1))
+    # ---------------------------------------------------------------- controllers as run on the robot (merged configs) and equivalent linear feedback
+    C = ctrl_params()
+    t, b = C['tuned'], C['baseline']
+    lam, Kx = t['smc']['lam_x'], t['smc']['q_x'] + t['smc']['k_x'] / t['smc']['phi_x']
+    put('EqSmcKp', lam + Kx, '{:.3f}'); put('EqSmcKi', lam * Kx, '{:.3f}')
+    wc, wo = t['adrc']['wc_x'], t['adrc']['wo_x']
+    b1, b0, pp = wo ** 2 + 2 * wo * wc, wc * wo ** 2, 2 * wo + wc      # C(s) = (b1 s + b0) / (s (s + p)), derived from eq. (8) with x0 = 0
+    put('EqAdrcBone', b1, '{:.3f}'); put('EqAdrcBzero', b0, '{:.4f}'); put('EqAdrcP', pp, '{:.3f}')
+    put('EqAdrcKp', b1 / pp, '{:.3f}'); put('EqAdrcKi', b0 / pp, '{:.4f}'); put('EqAdrcTf', 1.0 / pp, '{:.3f}')
+    pd = t['pid']
+    put('PidDN', pd['d_N'], '{:.0f}'); put('PidDTau', (pd['kd_x'] / pd['kp_x']) / pd['d_N'], '{:.3f}')
+    put('BasePidKp', b['pid']['kp_x'], '{:.1f}'); put('BasePidKi', b['pid']['ki_x'], '{:.1f}')
+    put('EqPidKpRatio', pd['kp_x'] / (b1 / pp), '{:.1f}'); put('EqPidKiRatio', pd['ki_x'] / (b0 / pp), '{:.0f}')
+
+
+def ctrl_params():
+    """controller_node parameters as loaded on the robot: control.yaml < control_robot.yaml < profiles/<profile>.yaml (control_robot.launch.py)."""
+    import copy
+    import yaml
+    cfg = os.path.join(SRC, 'erdem_treadmill_control', 'config')
+    ld = lambda f: yaml.safe_load(open(os.path.join(cfg, f)))['controller_node']['ros__parameters']
+
+    def merge(a, b_):
+        a = copy.deepcopy(a)
+        for k, v in b_.items():
+            a[k] = merge(a[k], v) if isinstance(v, dict) and isinstance(a.get(k), dict) else v
+        return a
+    base = merge(ld('control.yaml'), ld('control_robot.yaml'))
+    out = {p: merge(base, ld(os.path.join('profiles', p + '.yaml'))) for p in ('tuned', 'baseline')}
+    for p in out:            # the shared logic parameters of smc.* / adrc.* follow pid.* (test_smc_config.py)
+        out[p]['sup'] = yaml.safe_load(open(os.path.join(cfg, 'profiles', p + '.yaml')))['safety_supervisor']['ros__parameters']['limits']
+    return out

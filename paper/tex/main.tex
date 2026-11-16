@@ -140,6 +140,20 @@ The observer poles are at $-\omega_o$ and the closed-loop pole at $-\omega_c$. T
 \end{equation}
 and the law $\omega = (-\omega_{c,y}^2 e_y - 2\omega_{c,y}\dot y_m - z_{2l})/b_0$ places both lateral poles at $-\omega_{c,y}$ without disturbance. In this form linear ADRC is equivalent to a PI(D) controller with set-point weighting and a measurement filter \citep{BaggeCarlson2025,Stankovic2024}.
 
+\subsection{Equivalent linear feedback}\label{sec:equiv}
+For the comparison it helps to write the longitudinal feedback of the three structures in the same form. We take the ideal, continuous-time, unsaturated laws and treat the reference path separately, since the set point enters the PID's proportional and integral terms, the SMC's surface and only the control law of the ADRC. The common belt-speed feed-forward is the same for all three and drops out. Inside its boundary layer the SMC is the PI of~\eqref{eq:smcpi}, $k_p=\lambda_x+K_x$ and $k_i=\lambda_x K_x$. For the ADRC, eliminating $z_1$ and $z_2$ from~\eqref{eq:adrc} with $x_0=0$ gives the feedback from the position to the command,
+\begin{equation}
+C_{\mathrm{ADRC}}(s) = \frac{(\omega_o^2+2\omega_o\omega_c)\,s + \omega_c\omega_o^2}{s\,(s+2\omega_o+\omega_c)} = \Bigl(k_p + \frac{k_i}{s}\Bigr)\frac{1}{1+T_f s},
+\label{eq:adrcpi}
+\end{equation}
+a PI with a first-order filter, $k_p=(\omega_o^2+2\omega_o\omega_c)/(2\omega_o+\omega_c)$, $k_i=\omega_c\omega_o^2/(2\omega_o+\omega_c)$ and $T_f=1/(2\omega_o+\omega_c)$, in agreement with the equivalence results for linear ADRC \citep{BaggeCarlson2025,Stankovic2024}. Table~\ref{tab:equiv} gives the values for the tuned gains. The tuned PID has \EqPidKpRatio{} times the proportional and \EqPidKiRatio{} times the integral gain of the ADRC's equivalent PI, and in addition the derivative on the measured velocity; the SMC's equivalent PI lies between the two.
+
+\begin{table}[t]\centering\small
+\caption{Equivalent longitudinal feedback of the tuned controllers (ideal, continuous time, unsaturated; reference path and the common feed-forward not included). SMC from~\eqref{eq:smcpi}, ADRC from~\eqref{eq:adrcpi}.}\label{tab:equiv}
+\setlength{\tabcolsep}{3pt}
+\input{tab_equiv.tex}
+\end{table}
+
 \subsection{The common tuning rule}\label{sec:tuning}
 We tuned the longitudinal loop of the three controllers to the same worst-case maximum sensitivity. The maximum sensitivity $M_s=\max_\omega |S(j\omega)|$, the peak of the sensitivity function, bounds the amplification of disturbances; its inverse, the modulus margin $1/M_s$, is the shortest distance of the Nyquist curve from the critical point, and a bound on $M_s$ is the standard robustness constraint in PI and PID design \citep{Astrom1998,Panagopoulos2002}. We computed it on the linearized loop, broken at the speed command, with the EKF in the loop and the exact actuator dead time, for the actuator cases of the identified lag range (nominal, step-fit and upper corner), and took the largest value (\ref{app:tuning}). The bound, $M_s \le \MsBound$ (modulus margin \ModMargin), is the worst-case value of the baseline PID, which is reached at the upper corner of the lag range. The lag range, and with it the bound, rests on the actuator identification made before the comparison sessions; the floor steps of session S1 gave a faster actuator (\ref{app:sysid}). With the S1 actuator fit the worst-case longitudinal Ms of the tuned controllers is \todo{PID, SMC and ADRC Ms with the S1 fit: to be computed in MATLAB, see paper/TODO\_ms\_s1.md}. Within this bound each design minimizes the simulated worst-case belt-start peak, with the acceleration limit of \AmaxTuned~m/s$^2$, subject to a limit on the command noise of \CmdStdFactor{} times the baseline PID's.
 
@@ -150,17 +164,9 @@ The lateral loops follow the same rule in the design model, with the loop broken
 \begin{figure*}[t]\centering\includegraphics{fig3_pareto}\caption{Belt-start peak against command noise (std of $v_{cmd}$ in the \NoiseWindowS~s before the first protocol step, one definition for all). \textbf{At matched Ms and matched or lower command noise, neither SMC nor ADRC reaches the PID's belt-start peak:} at the bound Ms~$=\MsBound$ the best SMC design reaches \SweepSmcBestPeak{}~mm and the best ADRC design \SweepAdrcBestPeak{}~mm, against \SweepPidChosenPeak{}~mm for the PID (design noise model), and with the realistic noise model \RealSmcPeak{} and \RealAdrcPeak{}~mm against \RealPidPeak{}~mm. Curves: design sweeps at worst-case longitudinal Ms~$=\MsBound$ (slowest lag case, $a_{max}$ \AmaxTuned~m/s$^2$, design noise model; PID: lower envelope of the $(r, T_d)$ rays, all rays faint; PI: ray $r$; SMC: $\lambda_x$; ADRC: $\omega_o/\omega_c$); filled: chosen design. Grey: PI and PID at a relaxed bound (Ms \MsRelaxLo--\MsRelaxHi). Open markers: the chosen designs with the realistic noise model (worst lag case; calibrated on the baseline PID only, so an out-of-sample prediction for these designs); x: hardware protocol runs at \ProtoSetKmh~km/h. The SMC at this bound behaves as its PI equivalent and coincides with the PI. The tuned PID's hardware command noise (\HwPidCmdStd{}~mm/s, median of the protocol runs) is \HwOverRealWorst{}--\HwOverRealNominal{} times the realistic-noise simulation (\SimPidCmdStdRealWorst{}~mm/s worst lag, \SimPidCmdStdRealNominal{}~mm/s nominal) and \HwOverDesign{} times the design-noise value (\SimPidCmdStdDesign{}~mm/s).}\label{fig:pareto}\end{figure*}
 
 \begin{table*}[t]\centering\small
-\caption{Controller parameters used on the robot. All controllers share the belt-speed feed-forward low-pass (\FfTauS{}~s) and run at \CtrlRateHz{}~Hz.}\label{tab:params}
-\begin{tabular}{p{0.1\textwidth}p{0.5\textwidth}p{0.32\textwidth}}
-\toprule
-controller & longitudinal & lateral \\
-\midrule
-PID & $k_p=\PidKp{}$~s$^{-1}$, $k_i=\PidKi{}$~s$^{-2}$, $k_d=\PidKd{}$ & $\omega_n=\LatWnDesign{}$~rad/s, $\zeta=\LatZetaDesign{}$ \\
-PID-slow & as PID & $\omega_n=\PidSlowWn{}$~rad/s, $\zeta=\PidSlowZeta{}$ \\
-SMC & $\lambda_x=\SmcLamX{}$~s$^{-1}$, $K_x=\SmcKx{}$~s$^{-1}$, $\phi_x=\SmcPhiX{}$~m (PI form: $k_p=\SmcPiKp{}$, $k_i=\SmcPiKi{}$) & $\lambda_y=\SmcLamY{}$ \\
-ADRC & $\omega_c=\AdrcWcX{}$~rad/s, $\omega_o=\AdrcWoX{}$~rad/s & $\omega_{c,y}=\AdrcWcY{}$~rad/s, $\omega_{o,y}=\AdrcWoY{}$~rad/s \\
-\bottomrule
-\end{tabular}
+\caption{Controller parameters as run on the robot (control.yaml, control\_robot.yaml and the tuned or baseline profile, merged in that order).}\label{tab:params}
+\setlength{\tabcolsep}{3pt}
+\input{tab_params.tex}
 \end{table*}
 
 \section{Results}\label{sec:results}

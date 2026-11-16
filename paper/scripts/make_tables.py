@@ -157,7 +157,33 @@ def tab_runs():
     write('tab_runs.tex', L)
 
 
+def tab_params():
+    """Table 1 and the equivalent-feedback table: every controller parameter that runs on the robot, from the merged configuration files."""
+    import appendix_numbers as an
+    C = an.ctrl_params(); t, b = C['tuned'], C['baseline']
+    p, sm, ad = t['pid'], t['smc'], t['adrc']
+    g = lambda x, fm='{:.3g}': fm.format(float(x))          # values inside math mode: plain minus
+    Kx = sm['q_x'] + sm['k_x'] / sm['phi_x']; Kw = sm['q_w'] + sm['k_w'] / sm['phi_w']
+    L = [r'\begin{tabular}{@{}p{0.11\textwidth}p{0.47\textwidth}p{0.36\textwidth}@{}}', r'\toprule', r'controller & longitudinal & lateral \\', r'\midrule',
+         rf"PID & $k_p={g(p['kp_x'], '{:.3f}')}$~s$^{{-1}}$, $k_i={g(p['ki_x'], '{:.3f}')}$~s$^{{-2}}$, $k_d={g(p['kd_x'], '{:.3f}')}$; derivative filter $(k_d/k_p)/N$, $N={g(p['d_N'], '{:.0f}')}$ (\PidDTau~s); anti-windup rate {g(p['kt_x'])}~s$^{{-1}}$ & $\omega_n={g(p['wn'])}$~rad/s, $\zeta={g(p['zeta'])}$, no integral ($k_{{i,y}}={g(p['ki_y'])}$) \\",
+         rf"PID-slow & as PID & $\omega_n=\PidSlowWn$~rad/s, $\zeta=\PidSlowZeta$ \\",
+         rf"baseline PID & $k_p={g(b['pid']['kp_x'])}$~s$^{{-1}}$, $k_i={g(b['pid']['ki_x'])}$~s$^{{-2}}$, $k_d={g(b['pid']['kd_x'])}$ & $\omega_n={g(b['pid']['wn'])}$~rad/s, $\zeta={g(b['pid']['zeta'])}$ \\",
+         rf"SMC & $\lambda_x={g(sm['lam_x'], '{:.3f}')}$~s$^{{-1}}$, $q_x={g(sm['q_x'], '{:.4f}')}$~s$^{{-1}}$, $k_x={g(sm['k_x'])}$~m/s, $\phi_x={g(sm['phi_x'], '{:.4f}')}$~m ($K_x={g(Kx, '{:.4f}')}$~s$^{{-1}}$) & $\lambda_y={g(sm['lam_y'])}$, $q_w={g(sm['q_w'], '{:.4f}')}$~s$^{{-1}}$, $k_w={g(sm['k_w'])}$~rad/s, $\phi_w={g(sm['phi_w'], '{:.4f}')}$~rad ($K_w={g(Kw, '{:.4f}')}$) \\",
+         rf"ADRC & $\omega_c={g(ad['wc_x'], '{:.5f}')}$~rad/s, $\omega_o={g(ad['wo_x'], '{:.4f}')}$~rad/s, EKF feed-forward on & $\omega_{{c,y}}={g(ad['wc_y'], '{:.4f}')}$~rad/s, $\omega_{{o,y}}={g(ad['wo_y'], '{:.3f}')}$~rad/s, $b_0=v_{{sched}}$ \\",
+         r'\midrule',
+         rf"all & \multicolumn{{2}}{{p{{0.85\textwidth}}}}{{rate {g(t['rate'], '{:.0f}')}~Hz; belt-speed feed-forward low-pass {g(p['ff_filter_tau'])}~s; low-speed mode below $v_{{min}}={g(p['v_min_sched'])}$~m/s (hysteresis {g(p['v_sched_hyst'])}~m/s); command limits tuned profile $v\in[{g(t['sup']['v_min'])}, {g(t['sup']['v_max'])}]$~m/s, $|\omega|\le{g(t['sup']['w_max'])}$~rad/s, $|a|\le{g(t['sup']['a_max'])}$~m/s$^2$; baseline profile $v\le{g(b['sup']['v_max'])}$~m/s, $|a|\le{g(b['sup']['a_max'])}$~m/s$^2$; EKF \EkfRateHz~Hz, lidar time offset \LidarTimeOffsetS~s}} \\",
+         r'\bottomrule', r'\end{tabular}']
+    write('tab_params.tex', L)
+    L = [r'\begin{tabular}{@{}llll@{}}', r'\toprule', r'controller & $k_p$ [s$^{-1}$] & $k_i$ [s$^{-2}$] & filter / derivative \\', r'\midrule',
+         r'PID & \PidKp & \PidKi & $k_d=\PidKd$ on $\hat{\dot x}$, filter \PidDTau~s \\',
+         r'baseline PID & \BasePidKp & \BasePidKi & none \\',
+         r'SMC (inside the layer) & \EqSmcKp & \EqSmcKi & none \\',
+         r'ADRC (ideal, unsaturated) & \EqAdrcKp & \EqAdrcKi & first-order, $T_f=\EqAdrcTf$~s \\',
+         r'\bottomrule', r'\end{tabular}']
+    write('tab_equiv.tex', L)
+
+
 if __name__ == '__main__':
     import sys
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    tab_camera(); tab_sysid(); tab_supervisor(); tab_hits(); tab_runs()
+    tab_camera(); tab_sysid(); tab_supervisor(); tab_hits(); tab_runs(); tab_params()
