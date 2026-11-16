@@ -18,7 +18,7 @@ Script `analysis/lateral/meas_to_steer.py` (reuses `LAWS`, `PLANTS`, `loop_L` of
 **Predicted fast / slow ratio in the box-impact band (0.3-3 Hz, where the hit and the lidar tilt artefact act):**
 - PID / ADRC 20-24 (design 21-23, identified 20-24); PID / PID-slow 19-24;
 - SMC / ADRC 16-20 (identified lag-as-dead-time up to 23); SMC / PID-slow 16-20;
-- fast = mean of PID and SMC over slow = ADRC / PID-slow: about **18-22** (0.1-0.3 Hz: 11-17).
+- fast = mean of PID and SMC over slow = ADRC / PID-slow: about **18-22** (0.1-0.3 Hz: 9-20).
 - Time domain (25 mm y pulse, 0.5 s): peak |w| 0.090 (PID) / 0.070 (SMC) against 0.0046 (ADRC, PID-slow): ratio 15-20; the peak is the instantaneous proportional term, so it follows the gain ratio.
 
 **Against the measured 10.9 (CI 7.0-18.7, `w_cmd` peak 5 s after the hit, fast 0.084 / slow 0.008 rad/s):** the model predicts 18-22, above the median and only touching the upper end of the CI: the feed-through of the lidar error explains the sign and the order of magnitude, not the size. By magnitude: a 25 mm error would give 0.07-0.09 rad/s for the fast loops (measured 0.084: matches) but only 0.005 for the slow ones (measured 0.008): the gap is in the denominator, the slow loops carry about 1.7x more w than the y-feed-through alone (yaw error, ESO, the real plant's own response), not in the fast loops.
