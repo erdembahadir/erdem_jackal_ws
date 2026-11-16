@@ -504,6 +504,19 @@ def preview(fps, socket, quality, exposure, iso, tag_size, tag_id, ref_id, pose_
         cap.join()
 
 
+def check_run_dir(path, force=False):
+    """None if the run folder is free (missing or empty) or has been moved aside (force); else the refusal text. Nothing is ever deleted."""
+    if not os.path.isdir(path) or not os.listdir(path):
+        return None
+    if not force:
+        return (f'refusing to overwrite the existing run folder {path} ({len(os.listdir(path))} files): choose another --run, or --force '
+                f'to move it aside and record anew')
+    aside = f'{path}.replaced_{time.strftime("%Y%m%d_%H%M%S")}'
+    os.rename(path, aside)
+    print(f'--force: existing run folder moved to {aside}')
+    return None
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--out', default=os.path.expanduser('~/erdem_jackal_data/ground_truth'))
@@ -526,7 +539,13 @@ def main(argv=None):
     ap.add_argument('--pose-workers', type=int, default=6, help='processes for tag_pose_treadmill.csv')
     ap.add_argument('--exposure', type=int, default=0, help='manual exposure [us], locked (<= frame period); 0 = auto')
     ap.add_argument('--iso', type=int, default=100, help='manual ISO 100-1600 with --exposure')
+    ap.add_argument('--force', action='store_true',
+                    help='the run folder <out>/<run>_oakd exists and is not empty: move it aside to <run>_oakd.replaced_<time> and record anew (default: refuse)')
     a = ap.parse_args(argv)
+    if not (a.probe or a.preview):
+        msg = check_run_dir(os.path.join(a.out, f'{a.run}_oakd'), a.force)
+        if msg:
+            sys.exit(msg)
     if not dai.Device.getAllAvailableDevices():
         sys.exit('no OAK device found (USB3 cable / port, power; udev rule for vendor 03e7)')
     sock = dai.CameraBoardSocket.LEFT if a.camera == 'left' else dai.CameraBoardSocket.RIGHT
