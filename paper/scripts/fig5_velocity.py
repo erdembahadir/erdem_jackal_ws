@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fig. 5: velocity disturbances: (a) belt-start peak at 1.0 km/h set (protocol runs) and 1.5 km/h set (measured 1.59 km/h); (b, c) random hand speed changes, all three compared over the same range
+"""Fig. 5: velocity disturbances: (a) belt-start peak at 1.0 km/h set (protocol runs) and 1.5 km/h set (estimated 1.59 km/h); (b, c) random hand speed changes, all three compared over the same range
 (the part of the speed-change window with the console target <= 2.5 km/h); SMC's part above 2.5 km/h (target up to 3.6 km/h) shown separately, hatched."""
 import numpy as np
 from figcommon import DOUBLE, SINGLE, COL, MM, MRK, NAME, fl, plt, rd, save
