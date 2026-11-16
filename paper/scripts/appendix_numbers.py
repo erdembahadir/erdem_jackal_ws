@@ -262,6 +262,9 @@ def appendix_numbers(put):
     q = re.search(r'steady window: belt start \+ (\d+) s \.\. belt stop - (\d+) s', ql)
     put('QlSteadyStartS', q.group(1)); put('QlSteadyEndS', q.group(2))
     put('QlBsWinS', re.search(r'belt-start x peak \(first (\d+) s after the start\)', ql).group(1))
+    Y = rd('ysteps.csv')
+    zz = [fl(r[k]) for r in Y if r['group'] in ('pid', 'smc', 'adrc') for k in ('out_zeta', 'back_zeta') if np.isfinite(fl(r[k]))]
+    put('YstepZetaLo', min(zz), '{:.2f}'); put('YstepZetaHi', max(zz), '{:.2f}'); put('NYsteps', str(len(zz)))
     # ---------------------------------------------------------------- box statistics by selection (review item 10): all hits, first impact of each run,
     # impacts that started in normal state (supervisor normal at the laying, no earlier fault), and run-level means (one point per run)
     import make_numbers as mn
