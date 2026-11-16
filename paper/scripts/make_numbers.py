@@ -136,6 +136,7 @@ def main():
     hw = float(np.median([fl(r['vcmd_std_steady_mms']) for r in runs if r['kind'] == 'protocol' and r['controller'] == 'pid']))
     hwb = float(np.median([fl(r['vcmd_std_steady_mms']) for r in runs if r['kind'] == 'protocol' and r['controller'] == 'pidbase']))
     put('HwPidCmdStd', hw); put('HwPidbaseCmdStd', hwb)
+    put('HwCmdRatio', hw / hwb, '{:.2f}')                     # hardware: tuned / baseline PID command noise, same window (design limit CmdStdFactor)
     if tp:
         put('SimPidCmdStdRealWorst', fl(tp['cmd_v_std_wc_mms'])); put('SimPidCmdStdRealNominal', fl(tp['cmd_v_std_nominal_mms']))
         put('HwOverRealWorst', hw / fl(tp['cmd_v_std_wc_mms'])); put('HwOverRealNominal', hw / fl(tp['cmd_v_std_nominal_mms']))

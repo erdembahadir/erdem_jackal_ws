@@ -169,6 +169,9 @@ def appendix_numbers(put):
     lm = rs['limits']
     put('VMaxSup', lm['v_max'], '{:.1f}'); put('VMinSup', lm['v_min'], '{:.1f}'); put('WMaxSup', lm['w_max'], '{:.1f}'); put('AMaxSup', lm['a_max'], '{:.1f}')
     put('HeadingKp', rs['heading_kp'], '{:.1f}')
+    for nm, prof in (('Base', 'baseline'), ('Tuned', 'tuned')):         # normal-operation limits of the two profiles (supervisor)
+        L_ = yaml.safe_load(open(os.path.join(ctl, 'config', 'profiles', prof + '.yaml')))['safety_supervisor']['ros__parameters']['limits']
+        put(f'{nm}VMax', L_['v_max'], '{:.1f}'); put(f'{nm}AMax', L_['a_max'], '{:.1f}')
     # ---------------------------------------------------------------- E: box method
     bh = open(os.path.join(WS, 'analysis', 'disturbance', 'box_hits_20261113.py')).read()
     put('HitSearchS', float(re.search(r'HIT_G, HIT_SEARCH = [0-9.]+, ([0-9.]+)', bh).group(1)), '{:.0f}')
