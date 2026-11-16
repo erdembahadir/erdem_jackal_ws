@@ -87,3 +87,40 @@ def test_static_cal_treadmill_axis():
         Q[k] = np.array([1e-3 * (7.0 + pos), 0.0, 0.0])
     res = static_cal.analyse(t, Q, tl, xl, [0, 100, 200, 300], static_cal.still_windows(t, Q), 5.0, fixed_axis=(1, 0, 0))
     assert abs(res['cam_vs_ruler'][1] - 1.0) < 1e-6 and abs(res['cam_vs_ruler'][0] - 7.0) < 1e-6
+
+
+def test_static_cal_xy_tilt():
+    rng = np.random.default_rng(3)
+    ruler = np.array([[0, 0], [100, 0], [0, 40], [100, -40], [0, 0], [0, 0]], float)      # last two: roll +3 / -3 deg
+    roll = np.array([0, 0, 0, 0, 3, -3.0])
+    th, sc = np.radians(3.0), 0.9
+    R = np.array([[np.cos(th), -np.sin(th)], [np.sin(th), np.cos(th)]])
+    cam_h, lid_h = 0.25, 0.60                        # lever arms [m]: shift (mm) = 1e3 h sin(roll)
+    cam = np.array([sc * R @ r + [5.0, -2.0] + [0, 1e3 * cam_h * np.sin(np.radians(a))] for r, a in zip(ruler, roll)])
+    lid = np.array([1.01 * r + [-3.0, 1.0] + [0, 1e3 * lid_h * np.sin(np.radians(a))] for r, a in zip(ruler, roll)])
+    t, P, tl, xl, yl, wins = [], [], [], [], [], []
+    dt, tt = 1 / 60, 0.0
+    for c, l in zip(cam, lid):
+        for _ in range(int(3 / dt)):
+            t.append(tt); P.append(np.full(3, np.nan)); tt += dt
+        a = tt
+        for _ in range(int(10 / dt)):
+            t.append(tt); P.append(np.array([0.001 * c[0], 0.001 * c[1], 1.0]) + 1e-4 * rng.standard_normal(3))
+            tl.append(tt); xl.append(l[0] + 0.2 * rng.standard_normal()); yl.append(l[1] + 0.2 * rng.standard_normal()); tt += dt
+        wins.append((a + 1, tt - 1))
+    t, P, tl, xl, yl = map(np.array, (t, P, tl, xl, yl))
+    imu = (tl, roll_series(tl, wins, roll), np.zeros_like(tl))
+    res = static_cal.analyse_xy(t, P, tl, xl, yl, ruler, wins, 0.0, treadmill=True, roll_known=roll, imu=imu)
+    f = res['cam_vs_ruler']
+    assert abs(f['scale'] - 0.9) < 0.01 and abs(f['theta_deg'] - 3.0) < 0.3
+    assert abs(res['lidar_vs_ruler']['scale'] - 1.01) < 0.02
+    assert abs(res['tilt']['camera_roll_lever_m'] - cam_h) < 0.02 and abs(res['tilt']['lidar_roll_lever_m'] - lid_h) < 0.03
+    assert abs(res['imu_roll_scale'] - 1.0) < 0.02
+    assert 'lever arm' in '\n'.join(static_cal.report_xy(res))
+
+
+def roll_series(tl, wins, roll):
+    r = np.zeros_like(tl)
+    for (a, b), v in zip(wins, roll):
+        r[(tl >= a) & (tl <= b)] = v
+    return r
