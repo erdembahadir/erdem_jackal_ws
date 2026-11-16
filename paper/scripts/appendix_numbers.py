@@ -262,6 +262,32 @@ def appendix_numbers(put):
     q = re.search(r'steady window: belt start \+ (\d+) s \.\. belt stop - (\d+) s', ql)
     put('QlSteadyStartS', q.group(1)); put('QlSteadyEndS', q.group(2))
     put('QlBsWinS', re.search(r'belt-start x peak \(first (\d+) s after the start\)', ql).group(1))
+    # ---------------------------------------------------------------- box statistics by selection (review item 10): all hits, first impact of each run,
+    # impacts that started in normal state (supervisor normal at the laying, no earlier fault), and run-level means (one point per run)
+    import make_numbers as mn
+    from scipy.stats import mannwhitneyu
+    HH = [h for h in rd('box_hits.csv') if h['group'] in ('fast', 'slow')]
+    sels = (('All', lambda h: True), ('First', lambda h: h['k'] == '1'), ('Normal', lambda h: h['normal_lay'] == '1'))
+    for nm, f_ in sels:
+        F = [h for h in HH if h['group'] == 'fast' and f_(h)]; S = [h for h in HH if h['group'] == 'slow' and f_(h)]
+        put(f'Sel{nm}NF', str(len(F))); put(f'Sel{nm}NS', str(len(S)))
+        put(f'Sel{nm}RunsF', str(len({h['run'] for h in F}))); put(f'Sel{nm}RunsS', str(len({h['run'] for h in S})))
+        for key, kn in (('w_pk', 'W'), ('yaw_p2p', 'Y')):
+            mf, ms, q, lo, hi = mn.cluster_boot(F, S, key)
+            put(f'Sel{nm}{kn}Ratio', q); put(f'Sel{nm}{kn}Lo', lo); put(f'Sel{nm}{kn}Hi', hi)
+        a, b_ = sum(h['fault_d'] == '1' for h in F), sum(h['fault_d'] == '1' for h in S)
+        put(f'Sel{nm}FaultF', f'{a}/{len(F)}'); put(f'Sel{nm}FaultS', f'{b_}/{len(S)}'); put(f'Sel{nm}FaultP', mn.fisher(a, len(F), b_, len(S)), '{:.3f}')
+        put(f'Sel{nm}Separated', 'yes' if min(fl(h['w_pk']) for h in F) > max(fl(h['w_pk']) for h in S) else 'no')
+    runs_ = sorted({h['run'] for h in HH}); grp = {h['run']: h['group'] for h in HH}
+    for key, kn in (('w_pk', 'W'), ('yaw_p2p', 'Y')):
+        rmean = {r: float(np.mean([fl(h[key]) for h in HH if h['run'] == r])) for r in runs_}
+        F = [v for r, v in rmean.items() if grp[r] == 'fast']; S = [v for r, v in rmean.items() if grp[r] == 'slow']
+        put(f'RunLvl{kn}Ratio', np.mean(F) / np.mean(S)); put(f'RunLvl{kn}P', float(mannwhitneyu(F, S, alternative='two-sided', method='exact').pvalue), '{:.3f}')
+        put(f'RunLvl{kn}Separated', 'yes' if min(F) > max(S) else 'no')
+        put(f'RunLvl{kn}FastMin', min(F), '{:.3f}' if kn == 'W' else '{:.2f}'); put(f'RunLvl{kn}SlowMax', max(S), '{:.3f}' if kn == 'W' else '{:.2f}')
+    nsr = len({h['run'] for h in HH if h['group'] == 'slow'})
+    put('ZeroFaultUpper', 100 * (1 - 0.05 ** (1 / nsr)), '{:.0f}'); put('ZeroFaultRuns', str(nsr))      # one-sided 95 % upper bound for 0 faults in nsr runs
+
     # ---------------------------------------------------------------- controllers as run on the robot (merged configs) and equivalent linear feedback
     C = ctrl_params()
     t, b = C['tuned'], C['baseline']
