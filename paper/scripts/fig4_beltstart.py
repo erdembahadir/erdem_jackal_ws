@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fig. 4: belt start, console set to 1.5 km/h (measured 1.59 km/h, belt-speed estimate), 13 Nov fast15 runs (the protocol runs with treadmill-frame camera data):
+"""Fig. 4: belt start, console set to 1.5 km/h (estimated 1.59 km/h), 13 Nov fast15 runs (the protocol runs with treadmill-frame camera data):
 x of the lidar pose, the EKF estimate and the OAK-D robot tag (along-belt axis)."""
 import numpy as np
 from figcommon import DOUBLE, SINGLE, COL, MM, NAME, analysis_path, fl, plt, rd, save
