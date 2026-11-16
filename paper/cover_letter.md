@@ -15,9 +15,10 @@ We submit the manuscript **"Dynamic positioning of a skid-steer robot on a tread
 
 **Why Control Engineering Practice.** The paper is an experimental comparison of established control methods under practical constraints: a fixed maximum-sensitivity constraint, measured actuator and sensor timing, a safety supervisor and independent ground truth. It reports where an advanced controller helped and where it did not, and states its limits (small samples for the box study, lateral margins not equal on hardware, an effective estimator lag whose physical source is not established). The testbed and the analysis code are made available.
 
-The manuscript is original, has not been published, and is not under consideration for publication elsewhere. Both authors have approved the submission and declare no competing interests.
+The manuscript is original, has not been published, and is not under consideration for publication elsewhere. All authors have approved the submission and declare no competing interests.
 
 Sincerely,
 
 Erdem Bahadır (corresponding author), Department of Mechatronics Engineering, Istanbul Technical University, Istanbul, Türkiye; bahadire19@itu.edu.tr
-Abdulkadir Ünal, Department of Control and Automation Engineering, Istanbul Technical University, Istanbul, Türkiye
+Abdulkadir Ünal, Department of Control and Automation Engineering, Istanbul Technical University, Istanbul, Türkiye; unalabdul@itu.edu.tr
+İlhan Kocaarslan, Department of Control and Automation Engineering, Istanbul Technical University, Istanbul, Türkiye; kocaarslani@itu.edu.tr
