@@ -204,8 +204,7 @@ def appendix_numbers(put):
     dl = sorted({float(r['delta']) for r in rd('sim_lag.csv')})
     st = np.diff(dl)
     put('LagGridStepMs', 1e3 * float(np.min(st)), '{:.0f}')
-    i = int(np.argmax(st))
-    put('LagGapLoMs', 1e3 * (dl[i] + float(np.min(st))), '{:.0f}'); put('LagGapHiMs', 1e3 * (dl[i + 1] - float(np.min(st))), '{:.0f}')   # delays not computed
+    assert np.allclose(st, st[0], atol=1e-6), 'delay grid not uniform'      # complete grid, no gaps
     put('BSCapS', float(re.search(r'BS_CAP_S = ([0-9.]+)', bd).group(1)), '{:.0f}'); put('BSMinS', float(re.search(r'BS_MIN_S = ([0-9.]+)', bd).group(1)), '{:.0f}')
     bc = rd('bs_cut.csv')
     pk = [fl(r['peak_after_start_s']) for r in bc if np.isfinite(fl(r['peak_after_start_s']))]

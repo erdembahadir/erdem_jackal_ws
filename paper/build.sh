@@ -2,7 +2,7 @@
 # Rebuild everything: dataset (needs ROS sourced and the robot copies) -> numbers -> figures -> PDF.  ./build.sh [--no-data]
 set -e
 cd "$(dirname "$0")"
-if [ "$1" != "--no-data" ]; then python3 scripts/build_dataset.py; fi
+if [ "$1" != "--no-data" ]; then python3 scripts/build_dataset.py; python3 scripts/yaw_openloop.py; fi
 python3 scripts/make_numbers.py
 python3 scripts/make_tables.py
 python3 scripts/make_letters.py
