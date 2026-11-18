@@ -1,0 +1,37 @@
+variant,stamp_error_s,ekf_offset_s,ekf_d_s,controller,case,Ms,stable
+ref,0.19,0.19,-0.038,tuned PID,nominal,1.29470095252434,1
+ref,0.19,0.19,-0.038,SMC (PI equiv.),nominal,1.25758038964513,1
+ref,0.19,0.19,-0.038,ADRC,nominal,1.29826239309733,1
+ref,0.19,0.19,-0.038,baseline PID,nominal,1.22885264931108,1
+ref,0.19,0.19,-0.038,tuned PID,steps,1.31807822939642,1
+ref,0.19,0.19,-0.038,SMC (PI equiv.),steps,1.3353015664695,1
+ref,0.19,0.19,-0.038,ADRC,steps,1.36987896397261,1
+ref,0.19,0.19,-0.038,baseline PID,steps,1.31445161492422,1
+ref,0.19,0.19,-0.038,tuned PID,sysid_upper,1.4550022265009,1
+ref,0.19,0.19,-0.038,SMC (PI equiv.),sysid_upper,1.45499527187378,1
+ref,0.19,0.19,-0.038,ADRC,sysid_upper,1.45494466754239,1
+ref,0.19,0.19,-0.038,baseline PID,sysid_upper,1.45503605283871,1
+a,0.05,0.19,-0.038,tuned PID,nominal,5.18928768434146,1
+a,0.05,0.19,-0.038,SMC (PI equiv.),nominal,3.38529825348245,1
+a,0.05,0.19,-0.038,ADRC,nominal,2.49232137089265,1
+a,0.05,0.19,-0.038,baseline PID,nominal,3.3586062358403,1
+a,0.05,0.19,-0.038,tuned PID,steps,8.63163150432695,1
+a,0.05,0.19,-0.038,SMC (PI equiv.),steps,4.04212255728308,1
+a,0.05,0.19,-0.038,ADRC,steps,2.62928146877526,1
+a,0.05,0.19,-0.038,baseline PID,steps,4.02023935464105,1
+a,0.05,0.19,-0.038,tuned PID,sysid_upper,31.0903018016431,1
+a,0.05,0.19,-0.038,SMC (PI equiv.),sysid_upper,5.07054216928206,1
+a,0.05,0.19,-0.038,ADRC,sysid_upper,2.79716216092753,1
+a,0.05,0.19,-0.038,baseline PID,sysid_upper,5.10436914918863,1
+b,0.05,0.05,0.102,tuned PID,nominal,1.27040012866279,1
+b,0.05,0.05,0.102,SMC (PI equiv.),nominal,1.28159897827768,1
+b,0.05,0.05,0.102,ADRC,nominal,1.29701140465046,1
+b,0.05,0.05,0.102,baseline PID,nominal,1.2505653298629,1
+b,0.05,0.05,0.102,tuned PID,steps,1.34352455922488,1
+b,0.05,0.05,0.102,SMC (PI equiv.),steps,1.3560228443917,1
+b,0.05,0.05,0.102,ADRC,steps,1.3685943599954,1
+b,0.05,0.05,0.102,baseline PID,steps,1.32745690324903,1
+b,0.05,0.05,0.102,tuned PID,sysid_upper,1.4765288436657,1
+b,0.05,0.05,0.102,SMC (PI equiv.),sysid_upper,1.46798612215795,1
+b,0.05,0.05,0.102,ADRC,sysid_upper,1.45355478823245,1
+b,0.05,0.05,0.102,baseline PID,sysid_upper,1.45877842432856,1

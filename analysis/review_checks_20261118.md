@@ -4,15 +4,14 @@
 
 Producer: `analysis/review_checks/robustness_table.m` (run with `matlab -sd ~/treadmill_matlab`). It reuses the existing linear models and gains: the delta-0 plants of the three design lag cases (nominal / steps / sysid_upper, `design/timing/cache`) and the S1 floor-step plant (`pt_plants_s1`), 1.0 km/h, lidar offset 0.19 s, FF low-pass 0.3 s. Ms reproduces the earlier values (design worst case 1.455 for all four; S1 1.297 / 1.268 / 1.307 / 1.239). Stable in all 16 rows.
 
-| controller | Ms design (worst) | Ms S1 | peak abs T design / S1 | peak abs KS [1/s] design / S1 | delay margin [ms] design (min) / S1 |
-|---|---|---|---|---|---|
-| tuned PID | 1.455 | 1.297 | 1.45 / 1.29 | 8.8 / 8.8 | 316 / 409 |
-| SMC (PI equiv.) | 1.455 | 1.268 | 1.11 / 1.09 | 3.0 / 2.6 | 498 / 586 |
-| ADRC | 1.455 | 1.307 | 1.04 / 1.04 | 1.5 / 1.3 | 995 / 1093 |
-| baseline PID | 1.455 | 1.239 | 1.32 / 1.24 | 3.7 / 3.6 | 475 / 571 |
+| controller | Ms design (worst) | Ms S1 | peak abs T design / S1 | peak abs KS <= 5 Hz [1/s] design / S1 |
+|---|---|---|---|---|
+| tuned PID | 1.455 | 1.297 | 1.45 / 1.29 | 3.8 / 3.3 |
+| SMC (PI equiv.) | 1.455 | 1.268 | 1.11 / 1.09 | 3.0 / 2.6 |
+| ADRC | 1.455 | 1.307 | 1.04 / 1.04 | 1.5 / 1.3 |
+| baseline PID | 1.455 | 1.239 | 1.32 / 1.24 | 2.6 / 2.2 |
 
-Definitions: S, T from the longitudinal loop with the lateral loop closed (L at v_cmd). KS = noise added to the x estimate to v_cmd, both loops closed, units m/s per m. Delay margin = PM / crossover frequency at the highest crossover (sk_loop_margins convention), a pure loop delay.
-Caveats: (a) KS is injected after the EKF, so it is not the lidar-noise-to-command gain; the PID peak sits at the model's Nyquist (314 rad/s, 10 ms grid), i.e. the derivative path's high-frequency gain, a bound only. (b) The delay margin is a pure input delay; the "added delay" of Fig. 8 shifts the lidar alignment inside the EKF, so the two are not comparable (PID: margin 316 ms vs Ms = 2 at 69 ms).
+(Follow-up 18 Nov: delay-margin column dropped; KS limited to <= 5 Hz.) S, T: longitudinal loop, lateral loop closed. KS = noise added **at the x estimate, i.e. after the EKF, at the controller input** (not at the lidar; the EKF's own filtering of lidar noise is not in it), to v_cmd, both loops closed, m/s per m, peak over w <= 2 pi 5 rad/s (lidar Nyquist). Earlier unlimited PID peak 8.8 sat at the model Nyquist (derivative path).
 
 ## 2. What the Ms model includes (`sk_linearize`, `sk_ekf_linear`, `sk_timing`, `pt_fast`)
 
@@ -53,3 +52,21 @@ So v_b and s are **not separable**: the estimate is v_b + s (what the feed-forwa
 - Model y'' = b0 w + f_y, b0 = max(|v_b_hat|, v_min_sched). Reduced-order ESO on yd = v_b_hat sin(yaw): z1' = z2 + b0 w + 2 wo_y (yd - z1), z2' = wo_y^2 (yd - z1). Inputs: the **kinematic** yd (EKF yaw and belt-speed estimate, not a measured lateral velocity) and the applied w after limits.
 - It observes what makes yd' differ from b0 w: i.e. a **matched yaw-channel disturbance** (yaw-rate gain / bias / actuator error, gyro error), entering through the same integrator as w.
 - **Unmatched lateral slip is not observable**: a true y' = v_b sin(yaw) + v_slip does not appear in yd. It only shows up in the y position, where the control law corrects it by the plain term -wc_y^2 e_y, with no disturbance estimate (z2 stays at zero).
+
+## Follow-up 18 Nov
+
+**Lidar offset refit** (`analysis/review_checks/refit_lidar_offset.py`, windows in `refit_lidar_offset_windows.csv`). Same method as G2 (`estimate_lidar_offset.py`: cross-correlation of d/dt lidar x at its header stamp with the wheel speed, lags -0.3 .. +0.1 s, 5 ms), but sliding 20 s windows (step 5 s) instead of hand-picked ones, kept at correlation >= 0.5; offsets <= 0.1 s (search-edge artefacts) dropped; runs with < 5 good windows dropped. **No runs from 3-5 Nov exist** (belt runs: 26/28 Oct, 2 Nov, 11 Nov, 13 Nov), so I used belt runs of 2, 11 and 13 Nov. The EKF's own offset does not enter (raw stamps).
+- Check: G2 (28 Oct) with the sliding windows: 0.175-0.195 s, median 0.182 (hand-picked: 0.19).
+- 8 runs, run medians: 2 Nov g2c_rep 0.240, g2c_rep2 0.222 (PID); 11 Nov 1.0 km/h PID 0.220, SMC 0.215, ADRC 0.255; 13 Nov 1.5 km/h PID 0.215, SMC 0.237, ADRC 0.255.
+- **Mean 0.232 s, sd 0.017 s (run medians; range 0.215-0.255); 198 windows: mean 0.231, sd 0.021.** About 0.04 s above 0.19; no clear dependence on speed (1.0 vs 1.5 km/h) or controller (ADRC highest in both, 1 of 2 repeats low-excitation). The 13 Nov random-speed runs gave too few good windows (one run converged at the search edge) and are excluded. Caveat: the runs are closed loop on the belt, so the same effective-lag caveat as for 0.19 applies (belt dynamics, not a clock error); the floor test gave 0.045.
+
+**Design Ms with stamp_error 0.05 s** (`analysis/review_checks/ms_stamp_error.m`, `ms_stamp_error.csv`; 3 design lag cases, worst case; reference recomputed: 1.455 for all four). In the model `latency + stamp_offset = 0.152` regardless of stamp_error, so what changes is the physical lidar latency (0.042 -> 0.182 s) and, for the EKF offset, d = 0.152 - offset.
+| controller | ref (0.19, EKF 0.19) | (b) stamp_error 0.05, EKF offset 0.05 (consistent, delta 0) | (a) stamp_error 0.05, EKF offset 0.19 (as on the robot, delta -0.14) |
+|---|---|---|---|
+| tuned PID | 1.455 | 1.477 | 31 |
+| SMC (PI equiv.) | 1.455 | 1.468 | 5.1 |
+| ADRC | 1.455 | 1.454 | 2.8 |
+| baseline PID | 1.455 | 1.459 | 5.1 |
+(b): change <= +0.02 (worst case moves from sysid_upper in all; nominal 1.27-1.30, steps 1.34-1.37), all stable. (a): if the true error were 0.05 s and the EKF kept 0.19, the loops would be near the stability limit; (a) is over-compensation by 0.14 s, beyond the -0.10 s of the earlier lag grid. The belt runs worked with 0.19, which is consistent with a true effective lag near 0.19-0.23, not with 0.05.
+
+**LAB_NEXT.md:** section (e), tape length and 3-revolution timings at 1.0 / 1.5 / 2.0 km/h, added.

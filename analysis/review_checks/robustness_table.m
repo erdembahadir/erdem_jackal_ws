@@ -5,8 +5,8 @@ function R = robustness_table(outcsv)
 %     S1 case        s1_floor (tau 0.035 s, T 0.025 s) from simulink/tools/pid_tuner/pt_plants_s1 (as design/timing/ms_s1_floor.m)
 %   Run from the treadmill_matlab root:  matlab -sd ~/treadmill_matlab -batch "run('<this file>')"  (or robustness_table(<csv>)).
 %   Loop = the longitudinal loop with the lateral loop closed (Lv of pt_fast); S = 1/(1+Lv), T = Lv/(1+Lv) (negative-feedback L).
-%   K S: noise n added to the x estimate (estimate [8] row 1) -> v_cmd with BOTH loops closed: u = (I - K G)^-1 K e1 n (positive-feedback
-%   convention of pt_fast), row 1. Units 1/s (m/s per m). Delay margin = pt_fast DM (PM / wc of the highest crossover; sk_loop_margins convention).
+%   K S (peak over w <= 2 pi 5 rad/s only): noise n added to the x estimate (estimate [8] row 1) -> v_cmd with BOTH loops closed: u = (I - K G)^-1 K e1 n (positive-feedback
+%   convention of pt_fast), row 1. Units 1/s (m/s per m). The noise enters AFTER the EKF (at the controller input), not at the lidar.
 if nargin < 1, outcsv = fullfile(fileparts(mfilename('fullpath')), 'robustness_table.csv'); end
 T = tm_common(); C = rb_common();
 gP = C.ctrl.pid_new;  gP.ff_tau = 0.3;
@@ -40,11 +40,12 @@ for i = 1:numel(PL)
             u = (eye(2) - M) \ Kf(:, 1, k);
             ks(k) = abs(u(1));
         end
-        [kp, ik] = max(ks);
-        rows(end + 1, :) = {names{c}, grp{i}, pl.name, F.long(6), F.long(7), tp, pl.w(it), kp, pl.w(ik), F.long(3), F.long(5)}; %#ok<AGROW>
+        lim = pl.w <= 2 * pi * 5;                         % <= 5 Hz (Nyquist of the 10 Hz lidar pose); the noise is injected at the x estimate
+        [kp, ik] = max(ks(lim)); wl = pl.w(lim); wks = wl(ik);
+        rows(end + 1, :) = {names{c}, grp{i}, pl.name, F.long(6), F.long(7), tp, pl.w(it), kp, wks, F.long(5)}; %#ok<AGROW>
     end
 end
-R = cell2table(rows, 'VariableNames', {'controller', 'group', 'case', 'Ms', 'w_Ms_rad_s', 'T_peak', 'w_T_rad_s', 'KS_peak_1_s', 'w_KS_rad_s', 'DM_ms', 'stable'});
+R = cell2table(rows, 'VariableNames', {'controller', 'group', 'case', 'Ms', 'w_Ms_rad_s', 'T_peak', 'w_T_rad_s', 'KS_peak_1_s', 'w_KS_rad_s', 'stable'});
 writetable(R, outcsv);
 disp(R);
 end
