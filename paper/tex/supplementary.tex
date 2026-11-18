@@ -47,7 +47,7 @@ Both tables are generated from the dataset of the paper: Table~S1 from \texttt{r
 
 \begin{table}[htbp]
 \centering
-\caption{Camera against lidar at the belt start, runs of session S2 with a treadmill-frame camera file and a belt-start window (Table~S1). Peak: signed peak of the x error over the belt-start window of Section~\ref{sec:metrics} (negative: towards the rear end); lidar and EKF from the set point, camera from its pre-start position plus the lidar's pre-start error. The lidar column equals the belt-start peak of Table~S1. RMS: camera minus lidar over the same window.}
+\caption{Camera against lidar at the belt start, runs of session S2 with a treadmill-frame camera file and a belt-start window (Table~S1). Peak: signed peak of the x error over the belt-start window of Section 2.6 of the paper (negative: towards the rear end); lidar and EKF from the set point, camera from its pre-start position plus the lidar's pre-start error. The lidar column equals the belt-start peak of Table~S1. RMS: camera minus lidar over the same window.}
 \label{tab:camera}
 \footnotesize
 \setlength{\tabcolsep}{3pt}
@@ -70,8 +70,25 @@ Both tables are generated from the dataset of the paper: Table~S1 from \texttt{r
 \begin{figure}[htbp]
 \centering
 \includegraphics[width=\textwidth]{../figures/figF_vb.pdf}
-\caption{EKF belt-speed estimate around the belt start in every protocol run (a) and faster run (b), coloured by controller; time from the belt start (estimate above \VbDetect~m/s). The estimate exceeds the measured belt speed by \BeltEkfHighLoPct--\BeltEkfHighHiPct\,\% (Section~\ref{sec:treadmill}).}
+\caption{EKF belt-speed estimate around the belt start in every protocol run (a) and faster run (b), coloured by controller; time from the belt start (estimate above \VbDetect~m/s). The estimate exceeds the measured belt speed by \BeltEkfHighLoPct--\BeltEkfHighHiPct\,\% (Section 2.1 of the paper).}
 \label{fig:vb}
+\end{figure}
+
+\clearpage
+\section*{Camera ground truth}
+The OAK-D records its mono sensor at \CamResW{}$\times$\CamResH{}~px and \CamFps{}~frames/s with a fixed exposure of \CamExposureUs{}~\textmu s and ISO~\CamIso{}. The fixed exposure keeps the tag contrast constant when the lighting or the robot's shadow changes; \NCamNoLock{} runs of 11~Nov were recorded before it was set and used automatic exposure. Each frame is stored as MJPEG with its PC time. Offline, the AprilTag detector of OpenCV (family tag36h11, sub-pixel corner refinement) finds the robot tag (ID~0) and the reference tag (ID~3), and the pose of each tag follows from the IPPE solution for a square marker, refined by Levenberg--Marquardt, with the factory intrinsics ($f_x=\CamFx$~px, $f_y=\CamFy$~px) and distortion (Fig.~S2a).
+
+The treadmill frame comes from the reference tag. With the belt stopped and the camera fixed, the tag was recorded for 10~s (\CamCalFrames{} frames, tag found in \CamCalFramesTag), and its mean pose together with its measured mounting direction defines the treadmill frame: x along the belt towards the hood, y to the left, z up. The reference pose scattered by \CamCalStdX, \CamCalStdY{} and \CamCalStdZ~mm and by \CamCalStdDeg~deg; at \CamDistM~m the \TagSizeMm~mm tag spans about \CamTagPx~px, so depth and orientation are the least certain. The recorder flags a sustained shift of the reference tag during a run. A static check compares the two sensors directly: with the belt stopped the robot was moved by hand to \CamStaticN{} positions and held there, and the camera tag poses were fitted to the lidar poses. A similarity fit leaves \CamStaticRmsHi~mm rms and a six-parameter affine fit \CamStaticRmsLo~mm, so camera and lidar agree to about 2~mm; but both fits make the camera's distances along the belt about \CamLongScalePct\,\% longer than the lidar's, which is the size of an error in the assumed printed tag size and is not resolved. The lateral scale is not determined by three independent lateral positions. The lever arm is geometric: the tag centre sits \CamTagHeightMm~mm above the belt surface, so a roll about the wheel contact line moves it \CamMmPerDeg~mm per degree, at most \CamRollMaxMm~mm at the \CamRollMaxDeg~deg that a \BoxHeightMm~mm box can force under one wheel track. In the drift test the camera reproduces the lateral offsets of the estimate to \DriftCamOffsetMax~mm but sees only about a third of its oscillation (see the paper). We therefore take the along-belt and lateral directions from the principal axes of the robot tag's own motion in each run and use the camera for changes and rankings, not for absolute distances or yaw (see the paper).
+
+The camera frames carry the PC clock and the robot data the robot clock. The offset (robot minus PC) was measured over SSH: the robot returns its time 20 times, and the offset is taken against the midpoint of the PC send and receive times at the shortest round trip. On 13~Nov it was \ClockOffThirteenA~ms at the start of the session, \ClockOffThirteenB~ms during it and \ClockOffThirteenC~ms at its end, a slow drift without a step; all runs of that day use \CamOffsetUsedMs~ms. On 11~Nov it was \ClockOffElevenA~ms until the time service of the PC stepped its clock during the session, and \ClockOffElevenB~ms afterwards; the morning runs have no measurement. The camera--lidar comparison therefore uses only the \CamLidNRuns{} runs of 13~Nov with a treadmill-frame camera file.
+
+Table~S3 compares camera and lidar at the belt start. The tag was found in \CamFoundLo--\CamFoundHi\,\% of the frames. The camera peak was larger than the lidar peak in \CamLargerN{} of \CamLidNRuns{} runs, the differences ranged from \CamLidPeakDiffMin{} to \CamLidPeakDiffMax~mm, and the RMS of camera minus lidar over the window was \CamLidRmsLo--\CamLidRmsHi~mm. For the box hits with a camera file (\BoxCamHitsFast{} fast, \BoxCamHitsSlow{} slow), the lateral peak-to-peak was \BoxCamLatPpFast{} and \BoxCamLatPpSlow~mm in the camera against \BoxCamLidLatPpFast{} and \BoxCamLidLatPpSlow~mm in the lidar pose; Table~S2 gives the values per hit. Fig.~S2b--g shows one impact; the box passes under the robot and appears behind it.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{../figures/figA_camera.pdf}
+\caption{OAK-D ground-truth camera. (a) Full frame before the belt start (box25\_pid\_r2) with the detected robot tag (ID~0) and reference tag (ID~3); dashed: the crop of (b)--(g). (b)--(g) First box hit of box25\_adrc\_r2, times from the front-wheel hit; the frames are cropped to the belt.}
+\label{fig:camS2}
 \end{figure}
 
 \end{document}

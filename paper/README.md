@@ -17,7 +17,7 @@ Everything numeric in the text comes from `data/*.csv` via `tex/numbers.tex`; no
 | Fig. 6 box frames | `scripts/fig6_box_frames.py` | OAK-D frames ADRC r2 vs PID r2 around the front-wheel hit + y / w_cmd |
 | Fig. 7 box summary | `scripts/fig7_box_summary.py` | per hit by lateral-bandwidth group incl. pidslow, faults |
 | Fig. 8 lag sensitivity | `scripts/fig8_lag.py` | sim Ms vs delay (PID, SMC, ADRC, baseline PID), Gazebo +100 ms, hardware vs pose age |
-| supplementary tables | `tex/supplementary.tex` (built by `build.sh`) | `supplementary.pdf`: Table S1 all hardware runs (`tab_runs.tex`), S2 all box hits (`tab_hits.tex`), S3 camera against lidar (`tab_camera.tex`), S4 lateral plant per run (`tab_plant.tex`), Figure S1 the belt-speed estimate at the belt start (`figF_vb.pdf`). These are not in the paper; the text refers to S1-S4 and Figure S1. |
+| supplementary tables | `tex/supplementary.tex` (built by `build.sh`) | `supplementary.pdf`: Table S1 all hardware runs (`tab_runs.tex`), S2 all box hits (`tab_hits.tex`), S3 camera against lidar (`tab_camera.tex`), S4 lateral plant per run (`tab_plant.tex`), Figure S1 the belt-speed estimate at the belt start (`figF_vb.pdf`), and the camera ground-truth section with Figure S2 (`figA_camera.pdf`). These are not in the paper; the text refers to S1-S4 and Figures S1-S2, and Section 2.4 keeps a short summary of the camera check. |
 
 Layout note: the reference list is placed before the appendices (Elsevier order), so no float can drift into it; `\FloatBarrier` stands before the end matter, before the bibliography and before Appendix A, and the float fractions in the preamble let large floats share a page with text.
 
