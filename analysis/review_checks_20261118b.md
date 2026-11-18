@@ -63,3 +63,9 @@ Fig. 3 / noise-check data at Ms 1.455: optimised PI 69.5 mm (realistic 70.1) vs 
 
 ## Which paper claims change
 Table 3 / App. C wording on the 0.08 s (item 1); S1-Ms sentence (item 1); command-noise statement (hardware 1.67x vs the 1.5x design limit already there; equal-budget result item 3); 5.8 vs 4.8 explanation (item 3); Fig. 5 caption (item 7). No number of the design Ms, Pareto, gains or delay sweep changes.
+
+## 9. Lateral `ki_y` / `wo_y = 0` margin check (`review_checks/lateral_ki_margin.py`, output `lateral_ki_margin.txt`)
+Simplified lateral loop: yaw rate = K e^(-Ts)/(tau s+1) * w_cmd, y' = vb yaw (vb 0.27); no EKF, lidar delay, deadband or saturation; identified lags used as tau with T = 0. Plants: design (1, 0.111, 0.08), identified 0.89/0.16 and 0.66/0.40.
+- PID-slow wn 0.2262, `ki_y` 0.01: all stable. zeta 1.0 Ms 1.08 / 1.05 / 1.11, slowest pair Re -0.067 .. -0.074 (lightly damped); zeta 0.8 Ms 1.07 / 1.05 / 1.15, slowest Re -0.123 / -0.108 / -0.080. `ki_y` 0.005: Ms <= 1.13, slowest pole about -0.034 (slower correction). Without integral Ms 1.05-1.12.
+- ADRC `wo_y` = 0: equals PID-slow zeta 1.0 with ki 0; stable, Ms 1.08 / 1.06 / 1.11, poles -0.16 .. -0.21. It will drift with dpsi (intended for test D).
+- Not covered: estimator, lidar timing, deadband, saturation. 0.01 judged safe; keep the 15 mm abort.
