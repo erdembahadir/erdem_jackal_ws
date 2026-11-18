@@ -14,7 +14,7 @@ PC'de bir kez: export ROBOT_IP=192.168.1.110. pidslow = tuned PID, lateral wn 0.
 5) Her kosu: rec: ros2 run erdem_treadmill_tools run_recorder --ros-args -p label:=<L>
    oakd: ~/venvs/depthai/bin/python ~/erdem_jackal_ws/docs/ground_truth/record_oakd.py --run <L> --fps 120 --show --exposure 6000 --iso 1000 --jpeg-quality 80
    secim (devre disi): ros2 service call /controller_node/set_controller erdem_treadmill_msgs/srv/SetController "{name: <pid|adrc>}"
-   quick-look: B=~/erdem_jackal_data/bags/run_<zaman>_<L>; nice -n 19 python3 ~/erdem_jackal_ws/analysis/robot_bringup/quicklook.py $B --loop-length 3.29 | tee $B.quicklook.txt
+   quick-look: B=~/erdem_jackal_data/bags/run_<zaman>_<L>; nice -n 19 python3 ~/erdem_jackal_ws/analysis/robot_bringup/quicklook.py $B --loop-length 2.90 | tee $B.quicklook.txt
 6) pidslow ac / kapa (devre disi, bant duruk): ac: ros2 param set /controller_node pid.wn 0.2262; ros2 param set /controller_node pid.zeta 1.0
    kapa: ros2 param set /controller_node pid.wn 1.0; ros2 param set /controller_node pid.zeta 0.8 ; kontrol: ros2 param get /controller_node pid.wn ; her ac/kapa saatini not et
 7) Kutu kosusu 1: box25_pid_r5 (tuned)

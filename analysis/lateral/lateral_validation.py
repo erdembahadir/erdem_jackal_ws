@@ -322,7 +322,7 @@ def steady_stats(lab):
     return {'label': lab, 'group': group(lab), 'T': float(sum(b - a for a, b in seg)), 'y_mean': float(np.average(means, weights=[len(x) for x in ys])) if means else np.nan,
             'y_std': float(np.std(np.concatenate(ys))) if ys else np.nan, 'drift': float(np.median(slopes)) if slopes else np.nan,
             'f_peak': fpk, 'f_peak_yaw': fpkw, 'ar_y': ar2(ys, 0.2), 'ar_yaw': ar2(yws, 0.2), 'yaw_std': float(np.std(np.concatenate(yws))) if yws else np.nan,
-            'belt_rev_hz': float(np.median(R['est'][:, 4][R['est'][:, 4] > 0.2]) / 3.29)}
+            'belt_rev_hz': float(np.median(R['est'][:, 4][R['est'][:, 4] > 0.2]) / 2.90)}
 
 
 def damped(t, A, sig, wd, ph, c):

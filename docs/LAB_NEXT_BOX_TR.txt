@@ -11,6 +11,6 @@ Kosu: rec: ros2 run erdem_treadmill_tools run_recorder --ros-args -p label:=<L> 
  Konsol e; KEY START 1.0 km/h (s); 20 s bekle; 1. birakma (b); robot 5 mm icine donene kadar >= 20 s; 2. birakmadan once normal mod kontrolu: ros2 topic echo --once /treadmill/supervisor_status = normal, est OK, |y| < 3 mm, |yaw| < 0.3 derece; 2. birakma (b); 20 s sonra KEY konsol STOP (x), bant durunca d, Ctrl-C rec/oakd/marks, e-stop.
 HER bariyer / hatadan sonra: KEY anahtari ceker (k); robot bant inene kadar izler; bant durunca konsol x ile hatayi sifirla, robotu elle x0'a ortala (r), |y| < 3 mm / |yaw| < 0.3 ve normal kontrol et, tekrar engage (e),
  KEY 1.0 km/h'e baslat, 20 s bekle, SONRA birak (b). Normal modda baslamayan birakma sayilmaz, ayni etiketle tekrarlanir (not al).
-Quick-look: B=~/erdem_jackal_data/bags/run_<zaman>_<L>; nice -n 19 python3 ~/erdem_jackal_ws/analysis/robot_bringup/quicklook.py $B --loop-length 3.29 | tee $B.quicklook.txt
+Quick-look: B=~/erdem_jackal_data/bags/run_<zaman>_<L>; nice -n 19 python3 ~/erdem_jackal_ws/analysis/robot_bringup/quicklook.py $B --loop-length 2.90 | tee $B.quicklook.txt
 Sonra (PC): python3 ~/erdem_jackal_ws/analysis/disturbance/box_drops.py --oakd ~/erdem_jackal_data/ground_truth/<L>_oakd --bag ~/erdem_jackal_data/bags/run_<zaman>_<L> --marks ~/erdem_jackal_data/disturbance/<L>_events.csv --clock-offset <s>
 Bitis: saat farki tekrar; sha256 + rsync (LAB_NEXT_PROTOCOL "Bugunun sonu"). Zaman: senkron + stack 10, statik kontrol 5, 4 kosu x ~7 = 28, sifirlama / yedek 10, bitis 5 dk.

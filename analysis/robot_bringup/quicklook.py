@@ -192,7 +192,7 @@ def main():
                     help='override the profile read from the label / bag date')
     ap.add_argument('--belt-speed', default=None, help='belt speed ground truth for the slip check: tag_speed.csv of '
                     'belt_video (OAK-D, column t_bag_s aligned to the bag); replaces the FTMS rough indicator')
-    ap.add_argument('--loop-length', type=float, default=None, help='belt loop length [m] (belt_loop.py): burst cycles per revolution')
+    ap.add_argument('--loop-length', type=float, default=2.90, help='belt loop length [m] (tape measurement 18 Nov: 2.90 m; the 3.29 m of 13 Nov assumed the console speed): burst cycles per revolution')
     ap.add_argument('--drops', default=None, help='box runs: drop (impact) times [s from the bag start], comma list; default from the IMU')
     ap.add_argument('--no-cloud-age', action='store_true', help='message ages without the raw cloud (saves reading it)')
     a = ap.parse_args()
