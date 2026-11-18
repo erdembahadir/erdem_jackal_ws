@@ -1,0 +1,2 @@
+controller,shape,Ms,peak_design_mm,std_design_mms,peak_real_mm,std_real_mms,ss_x_rms_real_mm,chosen,peak_seed1_mm,peak_seed2_mm,peak_seed3_mm
+ROBOT,robot,1.4550,NaN,NaN,71.815,5.6261,2.0351,0,-74.633,-71.459,-69.352
