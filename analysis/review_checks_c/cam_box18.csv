@@ -1,0 +1,4 @@
+run,corr_with_lidar_y,axis_camera_xyz,cam_lat_p2p_mm,cam_lat_min_mm,cam_lat_max_mm,lidar_y_p2p_mm,lidar_y_min_mm,lidar_y_max_mm
+box25_pidslow08_r1,0.85,-0.90 -0.43 -0.01,28.9,-14.7,14.2,57.7,-26.1,31.6
+box25_pidslow10_r1,0.848,-0.92 -0.39 -0.02,28.3,-14.2,14.1,56.1,-25.5,30.6
+box25_adrc_r5,0.877,-0.98 -0.20 -0.06,28.5,-15.6,13.0,43.7,-21.1,22.6
