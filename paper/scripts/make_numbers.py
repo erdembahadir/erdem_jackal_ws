@@ -322,6 +322,8 @@ def lab_20261118():
     put('DriftLineHi', max(fl(r['line_hz']) for r in dr), '{:.2f}')
     put('DriftCamShare', np.mean([fl(r['cam_sd_mm']) for r in dr if r['cam_sd_mm']])
         / np.mean([fl(r['ekf_sd_mm']) for r in dr if r['cam_sd_mm']]), '{:.2f}')
+    put('DriftCamOffsetMax', max(abs(fl(r['cam_mean_mm']) - fl(r['ekf_mean_mm'])) for r in dr if r['cam_mean_mm']), '{:.1f}')
+    put('DriftTrendMax', max(abs(fl(r['trend_mm_min'])) for r in dr), '{:.0f}')
     put('DriftKiY', '0.01')                                                     # pid.ki_y of condition B (control.yaml)
     # --- open-loop yaw steps on the belt (yaw_ol_belt.csv, analysis/lab_20261118/ol_fit.py) -------------------------
     yo = rd('yaw_ol_belt.csv')
