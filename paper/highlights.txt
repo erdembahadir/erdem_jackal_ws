@@ -1,5 +1,5 @@
-A skid-steer robot holds position on a treadmill using an onboard belt-speed estimate
-PID, SMC and ADRC tuned to the same worst-case longitudinal maximum sensitivity
+Loop-design features, not controller families, set station keeping on a treadmill
+PID, SMC and ADRC at one model-based longitudinal maximum-sensitivity constraint
 Median belt-start error: PID 50 mm, SMC 63 mm, ADRC 107 mm on hardware
 Box impacts corrupt the lidar pose; a slow lateral loop steers 10.9-fold less
-In simulation the delay tolerance ranks the three controllers in the reverse order
+A lateral integral term, not the ADRC observer, removes the steady lateral offset
