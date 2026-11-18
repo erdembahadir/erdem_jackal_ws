@@ -1,0 +1,44 @@
+% Supplementary tables S1 and S2: the per-run and per-hit tables, built from the same generated files as the paper
+% (tab_runs.tex, tab_hits.tex by paper/scripts/make_tables.py from paper/data/runs.csv and box_hits.csv).
+\documentclass[10pt,a4paper,landscape]{article}
+\usepackage[margin=15mm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\input{numbers.tex}
+\renewcommand{\thetable}{S\arabic{table}}
+\pagestyle{plain}
+\setlength{\parindent}{0pt}
+
+\begin{document}
+\begin{center}
+{\large\bfseries Supplementary tables}\\[4pt]
+Dynamic positioning of a skid-steer robot on a treadmill: PID, sliding-mode and active-disturbance-rejection control\\
+at a common longitudinal maximum-sensitivity constraint\\[4pt]
+Erdem Bahad{\i}r, Abdulkadir \"{U}nal, \.{I}lhan Kocaarslan
+\end{center}
+\vspace{4pt}
+Both tables are generated from the dataset of the paper: Table~S1 from \texttt{runs.csv} and Table~S2 from \texttt{box\_hits.csv}, by \texttt{paper/scripts/make\_tables.py}. Section and equation numbers refer to the paper.
+
+\begin{table}[htbp]
+\centering
+\caption{All hardware runs in time order. sess.: comparison session (S1, S2); reboot: run after the robot was rebooted in S2 (higher localizer latency). est.: mean belt-speed estimate. Belt-start peak: Section~2.6 of the paper, window ending at the first set-point step, box laying or speed change; $^b$: speed changed less than \BSMinS~s after the belt start, no value. Steady x RMS and $v_{cmd}$ std: protocol metrics (before the first set-point step); $^a$: the robot's quick-look $v_{cmd}$ std from \QlSteadyStartS~s after the belt start to \QlSteadyEndS~s before its stop, which includes the box impacts and speed changes. Dates and clock times are in the supplementary dataset. Pose age: median age of the lidar pose. fault: any safety fault in the run. cam.: OAK-D video recorded.}
+\label{tab:runs}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\input{tab_runs.tex}
+\end{table}
+
+\clearpage
+
+\begin{table}[htbp]
+\centering
+\caption{All box hits. normal at laying: supervisor in normal state when the box was laid; fault, barrier: between the laying and \FaultWindowS~s after the hit. Commands over \BoxWindowS~s after the hit; peak-to-peak from \YawWinStartS{} to \YawWinEndS~s. Lateral camera values only for runs with a treadmill-frame camera file. excl.: the session-S1 run with another procedure, not in the comparison.}
+\label{tab:hits}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\input{tab_hits.tex}
+\end{table}
+
+\end{document}

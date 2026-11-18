@@ -12,4 +12,7 @@ cp main.pdf ../main.pdf
 # reading copy without line numbers (same bibliography)
 cp main.bbl main_clean.bbl && for i in 1 2; do pdflatex -interaction=nonstopmode -jobname=main_clean '\def\cleanversion{1}\input{main}' > /dev/null; done
 cp main_clean.pdf ../main_clean.pdf
+# supplementary tables S1 (runs) and S2 (box hits), from the same generated table files
+for i in 1 2; do pdflatex -interaction=nonstopmode supplementary.tex > /dev/null; done
+cp supplementary.pdf ../supplementary.pdf
 ls -la "$(cd .. && pwd)/main.pdf"

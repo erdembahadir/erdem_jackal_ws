@@ -8,7 +8,15 @@
 \usepackage{lineno}
 \usepackage{xcolor}
 \usepackage[hidelinks]{hyperref}
-\usepackage{placeins}   % \FloatBarrier: keep figures and tables inside their section (appendices) and out of the end matter
+\usepackage{placeins}   % \FloatBarrier: keep floats out of the end matter and of the reference list
+% float placement: let large floats share a page with text instead of forming float-only pages, and pack float pages from the top
+\renewcommand{\topfraction}{0.9}\renewcommand{\bottomfraction}{0.6}\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.8}\renewcommand{\dbltopfraction}{0.9}\renewcommand{\dblfloatpagefraction}{0.8}
+\setcounter{topnumber}{3}\setcounter{dbltopnumber}{3}\setcounter{totalnumber}{5}
+\makeatletter
+\setlength{\@fptop}{0pt}\setlength{\@fpsep}{12pt plus 1fil}\setlength{\@fpbot}{0pt plus 1fil}
+\setlength{\@dblfptop}{0pt}\setlength{\@dblfpsep}{12pt plus 1fil}\setlength{\@dblfpbot}{0pt plus 1fil}
+\makeatother
 \graphicspath{{../figures/}}
 \input{numbers.tex}
 \newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
@@ -330,7 +338,7 @@ Under box impacts, which corrupt the lidar pose, the controllers with a slow lat
 
 In this setting, an advanced controller outperformed a well-tuned PID only outside the longitudinal channel, where the slow lateral loop both ignored the measurement disturbance and still held the centre line. Where it only reshaped the same linear loop, it did not. The next steps are lateral loops tuned to an equal maximum sensitivity on hardware, a measured lateral bandwidth for the slowed PID, more box runs, delay injection on hardware, and a PID with lateral integral action as the direct counterpart of the ADRC's observer.
 
-\FloatBarrier\clearpage
+\FloatBarrier
 \section*{Declaration of competing interest}
 The authors declare that they have no known competing financial interests or personal relationships that could have appeared to influence the work reported in this paper.
 
@@ -341,13 +349,17 @@ The authors declare that they have no known competing financial interests or per
 The dataset and analysis code are available at \todo{Zenodo DOI}.
 
 \section*{Supplementary material}
-(i)~Side-by-side video of box impacts with the tuned PID and the ADRC (OAK-D camera). (ii)~The merged run dataset: one row per run, one row per box hit, and the camera, identification and design-sweep tables behind every number in the text. (iii)~The code: ROS~2 nodes (localizer, EKF, controller plugins, safety supervisor), the analysis scripts and the scripts that rebuild the numbers, tables and figures of this paper. \todo{file names and repository path}
+(i)~Side-by-side video of box impacts with the tuned PID and the ADRC (OAK-D camera). (ii)~Supplementary Tables~S1 (all \NRunsTotal{} hardware runs) and~S2 (all \NHitsAll{} box hits) as a PDF, and the merged run dataset as CSV files: one row per run (\texttt{runs.csv}), one row per box hit (\texttt{box\_hits.csv}), and the camera, identification and design-sweep tables behind every number in the text. (iii)~The code: ROS~2 nodes (localizer, EKF, controller plugins, safety supervisor), the analysis scripts and the scripts that rebuild the numbers, tables and figures of this paper. \todo{file names and repository path}
 
 \section*{Funding}
 \todo{funding}
 
 \section*{Acknowledgements}
 \todo{acknowledgements}
+
+\FloatBarrier
+\bibliographystyle{elsarticle-harv}
+\bibliography{refs}
 
 \appendix
 \FloatBarrier
@@ -359,25 +371,24 @@ The treadmill frame comes from the reference tag. With the belt stopped and the 
 
 The camera frames carry the PC clock and the robot data the robot clock. The offset (robot minus PC) was measured over SSH: the robot returns its time 20 times, and the offset is taken against the midpoint of the PC send and receive times at the shortest round trip. On 13~Nov it was \ClockOffThirteenA~ms at the start of the session, \ClockOffThirteenB~ms during it and \ClockOffThirteenC~ms at its end, a slow drift without a step; all runs of that day use \CamOffsetUsedMs~ms. On 11~Nov it was \ClockOffElevenA~ms until the time service of the PC stepped its clock during the session, and \ClockOffElevenB~ms afterwards; the morning runs have no measurement. The camera--lidar comparison therefore uses only the \CamLidNRuns{} runs of 13~Nov with a treadmill-frame camera file.
 
-Table~\ref{tab:camera} compares camera and lidar at the belt start. The tag was found in \CamFoundLo--\CamFoundHi\,\% of the frames. The camera peak was larger than the lidar peak in \CamLargerN{} of \CamLidNRuns{} runs, the differences ranged from \CamLidPeakDiffMin{} to \CamLidPeakDiffMax~mm, and the RMS of camera minus lidar over the window was \CamLidRmsLo--\CamLidRmsHi~mm. For the box hits with a camera file (\BoxCamHitsFast{} fast, \BoxCamHitsSlow{} slow), the lateral peak-to-peak was \BoxCamLatPpFast{} and \BoxCamLatPpSlow~mm in the camera against \BoxCamLidLatPpFast{} and \BoxCamLidLatPpSlow~mm in the lidar pose; Table~\ref{tab:hits} gives the values per hit. Fig.~\ref{fig:camera}b--g shows one impact; the box passes under the robot and appears behind it.
+Table~\ref{tab:camera} compares camera and lidar at the belt start. The tag was found in \CamFoundLo--\CamFoundHi\,\% of the frames. The camera peak was larger than the lidar peak in \CamLargerN{} of \CamLidNRuns{} runs, the differences ranged from \CamLidPeakDiffMin{} to \CamLidPeakDiffMax~mm, and the RMS of camera minus lidar over the window was \CamLidRmsLo--\CamLidRmsHi~mm. For the box hits with a camera file (\BoxCamHitsFast{} fast, \BoxCamHitsSlow{} slow), the lateral peak-to-peak was \BoxCamLatPpFast{} and \BoxCamLatPpSlow~mm in the camera against \BoxCamLidLatPpFast{} and \BoxCamLidLatPpSlow~mm in the lidar pose; Supplementary Table~S2 gives the values per hit. Fig.~\ref{fig:camera}b--g shows one impact; the box passes under the robot and appears behind it.
 
-\begin{figure*}[!t]
+\begin{figure*}[!tp]
 \centering
 \includegraphics{figA_camera.pdf}
 \caption{OAK-D ground-truth camera. (a) Full frame before the belt start (box25\_pid\_r2) with the detected robot tag (ID~0) and reference tag (ID~3); dashed: the crop of (b)--(g). (b)--(g) First box hit of box25\_adrc\_r2, times from the front-wheel hit; the frames are cropped to the belt.}
 \label{fig:camera}
 \end{figure*}
 
-\begin{table*}[!t]
+\begin{table*}[!tp]
 \centering
-\caption{Camera against lidar at the belt start, runs of session S2 with a treadmill-frame camera file and a belt-start window (Table~\ref{tab:runs}). Peak: signed peak of the x error over the belt-start window of Section~\ref{sec:metrics} (negative: towards the rear end); lidar and EKF from the set point, camera from its pre-start position plus the lidar's pre-start error. The lidar column equals the belt-start peak of Table~\ref{tab:runs}. RMS: camera minus lidar over the same window.}
+\caption{Camera against lidar at the belt start, runs of session S2 with a treadmill-frame camera file and a belt-start window (Supplementary Table~S1). Peak: signed peak of the x error over the belt-start window of Section~\ref{sec:metrics} (negative: towards the rear end); lidar and EKF from the set point, camera from its pre-start position plus the lidar's pre-start error. The lidar column equals the belt-start peak of Supplementary Table~S1. RMS: camera minus lidar over the same window.}
 \label{tab:camera}
 \footnotesize
 \setlength{\tabcolsep}{3pt}
 \input{tab_camera.tex}
 \end{table*}
 
-\FloatBarrier
 \section{System identification}\label{app:sysid}
 \setcounter{figure}{0}\setcounter{table}{0}\setcounter{equation}{0}
 \emph{Actuator.} The linear channel, from the speed command to the mean wheel speed (joint velocities times the wheel radius), was fitted with $K e^{-Ts}/(\tau_m s+1)$ by a grid search over $T$ from 0 to \SysGridTMax~s and $\tau_m$ from \SysGridTauLo{} to \SysGridTauMax~s in \SysGridDtMs~ms steps, with $K$ by least squares. Table~\ref{tab:sysid} lists the 26~Oct identification, fitted in MATLAB for the design model, and the same step recordings refitted with the Python fit, together with the 11~Nov floor steps (Fig.~\ref{fig:sysid}a,b). On 26~Oct the effective lag $\tau_m+T$ was \SysOctSumLo--\SysOctSumHi~s; on 11~Nov it was \SysNovSum~s ($\tau_m=\SysNovTau$~s, $T=\SysNovT$~s), with the same gain. The two recordings differ in amplitude (steps up to \SysOctVmax~m/s on 26~Oct and \SysNovVmax~m/s on 11~Nov), and the larger steps reach the platform's acceleration limit, which lengthens the fitted lag. We have not established whether this explains the whole difference or whether the platform's response changed between the two days; the difference is unresolved. The design model and the $M_s$ rule use the slower 26~Oct values (\ref{app:tuning}).
@@ -386,14 +397,14 @@ Table~\ref{tab:camera} compares camera and lidar at the belt start. The tag was 
 
 \emph{Lateral plant.} The yaw response was identified from the closed-loop protocol runs: gyro rate $= k\,\mathrm{db}(\mathrm{lag}(\omega_{cmd}(t-T),\tau)) + b$, with a grid over $T$ from 0 to \PlantTMaxS~s, $\tau$ from 0 to \PlantTauMaxS~s and the deadband db from 0 to \PlantDbMaxMrad~mrad/s, and $k$, $b$ by least squares over the belt run. Over the \NPlantRuns{} PID, baseline PID and SMC protocol runs, $k$ was \PlantKLo--\PlantKHi{} (median \PlantK) and the total lag about \PlantTau~s, with $R^2$ between \PlantRtwoLo{} and \PlantRtwoHi{} (Table~\ref{tab:plant}, Fig.~\ref{fig:sysid}c). The low $R^2$ comes from yaw motion that the command does not cause (belt and surface) and from gyro noise, and dead time and lag cannot be separated in these data. For the ADRC and PID-slow the command is much smaller than the measured yaw rate; their fits are listed for completeness but are not meaningful. The same model fitted to the open-loop yaw-rate steps on the floor (26~Oct, \YawOlNSteps{} steps of $\pm\YawOlAmpLo$ and $\pm\YawOlAmpHi$~rad/s, belt stopped) gives $k=\YawOlK$, $T=\YawOlT$~s, $\tau=\YawOlTau$~s and $R^2=\YawOlRtwo$, with a steady gain of \YawOlStepGainLo--\YawOlStepGainHi{} per step. The difference from the closed-loop fit is not resolved (Section~\ref{sec:lateral}).
 
-\begin{figure*}[!t]
+\begin{figure*}[!tp]
 \centering
 \includegraphics{figB_sysid.pdf}
 \caption{Identification fits and residuals. (a) identification steps (ID) and (b) floor steps of session S1: speed command, wheel speed and first-order-plus-dead-time fit (Python fit). (c) Yaw-rate command, gyro rate and the identified lateral plant over 20~s of proto\_pid\_10\_r3. Bottom: measured minus model.}
 \label{fig:sysid}
 \end{figure*}
 
-\begin{table*}[!t]
+\begin{table*}[!tp]
 \centering
 \caption{Actuator fits, $K e^{-Ts}/(\tau_m s+1)$. ID: identification recordings before the comparison sessions; MATLAB: the fits used in the design model ($v_w$: wheel speed; $\omega_w$: wheel-derived yaw rate; gyro: IMU yaw rate). Python: refit of the step recordings and of the floor steps of session S1. $T$ includes the platform's \McuDelayS~s reporting delay.}
 \label{tab:sysid}
@@ -401,7 +412,7 @@ Table~\ref{tab:camera} compares camera and lidar at the belt start. The tag was 
 \input{tab_sysid.tex}
 \end{table*}
 
-\begin{table}[!t]
+\begin{table}[!tbp]
 \centering
 \caption{Lateral plant per run, gyro rate against the yaw-rate command over the belt run. ADRC and PID-slow rows: command much smaller than the yaw rate, fit not meaningful.}
 \label{tab:plant}
@@ -410,7 +421,6 @@ Table~\ref{tab:camera} compares camera and lidar at the belt start. The tag was 
 \input{tab_plant.tex}
 \end{table}
 
-\FloatBarrier
 \section{Tuning and the common \texorpdfstring{$M_s$}{Ms} rule}\label{app:tuning}
 \setcounter{figure}{0}\setcounter{table}{0}\setcounter{equation}{0}
 \emph{Linearization.} The Simulink model of the closed loop (actuator, kinematics, lidar timing, wheel and gyro data, a port of the EKF node, the controller plugins and the supervisor) was linearized at steady station keeping at \ProtoSetKmh~km/h with a sample time of \LinDtMs~ms. For the linearization the EKF block is replaced by a linear equivalent: at zero heading the EKF separates into two linear Kalman filters, longitudinal $[x, v_b]$ and lateral $[y, \psi]$, with the node's noise covariances, and the delayed-measurement handling is kept exactly (fusion at the history entry of the pose stamp and re-propagation with the stored inputs). The actuator dead time is kept as an exact delay. The loop is broken at the speed command for the longitudinal and at the yaw-rate command for the lateral margin, with the other loop closed, and $M_s$ is the peak of $1/|1+L(j\omega)|$. The same models carry the robustness table (Table~\ref{tab:robust}).
@@ -423,7 +433,6 @@ Table~\ref{tab:camera} compares camera and lidar at the belt start. The tag was 
 
 \emph{Sweeps.} The objective is the worst-case belt-start peak over the lag cases for a belt ramp of \BeltRampDesign~m/s$^2$ to \ProtoSetKmh~km/h, without noise. The constraints are $M_s\le\MsBound$ in all lag cases, a steady command noise of at most \CmdStdFactor{} times the baseline PID's (one noise seed, upper-corner case), and a speed command that never reaches the model's limit of \SweepVmax~m/s. Each structure has a shape parameter and a gain. For each shape the gain is raised to the $M_s$ bound on the upper-corner case, with \SweepNbis{} bisection steps when the noise or the speed limit is reached first. The shapes are: PID, $r=k_i/k_p$ (\SweepRN{} values, \SweepRLo--\SweepRHi~s$^{-1}$) times $T_d=k_d/k_p$ (\SweepTdN{} values, \SweepTdLo--\SweepTdHi~s); PI, $r$ only; SMC, $\lambda_x$ (\SweepLamN{} values, \SweepLamLo--\SweepLamHi~s$^{-1}$) with $K_x$ as the gain, $q_x=\SmcQFrac K_x$, $k_x=\SmcKs$~m/s and $\phi_x=k_x/(K_x-q_x)$; ADRC, $\omega_o/\omega_c$ (\SweepRatN{} values, \SweepRatLo--\SweepRatHi) with $\omega_c$ as the gain. The best design of each structure was validated with \ValSeeds{} noise seeds, \ValCases{} lag cases and the console settings \ValKmhA{} and \ValKmhB~km/h. The lateral loops follow the same procedure with the loop broken at $\omega_{cmd}$ and the bound \LatMsBound{} (Section~\ref{sec:tuning}).
 
-\FloatBarrier
 \section{Safety supervisor}\label{app:supervisor}
 \setcounter{figure}{0}\setcounter{table}{0}\setcounter{equation}{0}
 \emph{Braking-distance barrier.} Near the hood and the rear end the wheel-speed command is capped so that the robot can still brake to rest before its footprint comes closer than $d_0$ to the edge. For a footprint-to-edge distance $d$ of the yaw-rotated footprint, $d-d_0 \ge v T_d + v^2/(2a_b)$ gives the admissible speed towards the edge
@@ -436,14 +445,14 @@ which is applied to the ground speed $\dot{\hat{x}} = v\cos\hat\psi - \hat v_b$:
 
 \emph{States and faults.} Fig.~\ref{fig:supervisor} shows the state machine and Table~\ref{tab:supervisor} the parameters. A fault starts when the footprint margin falls below $d_{y,e}=\MarYEstopMm$~mm at the side or $d_{x,e}=\MarXEstop$~m at the ends, when the estimate is invalid or the command older than $t_{wd}$ for longer than $t_{hold}$, or when an operator releases the joystick on a running belt. The supervisor then requests the e-stop, which on the real treadmill cannot stop the belt, and continues in \emph{fault\_track} or \emph{fault\_walk}. In the analysis a \emph{safety fault} is an e-stop request or any of the states fault\_track, fault\_walk and fault\_stopped; a hold and a barrier activation are not faults.
 
-\begin{figure*}[!t]
+\begin{figure*}[!tp]
 \centering
 \includegraphics{figD_supervisor.pdf}
 \caption{State machine of the safety supervisor on the real treadmill (robot engaged; configuration values of Table~\ref{tab:supervisor}). Double border: safety-fault states; entering them also requests the e-stop. A valid estimate also returns fault\_ramp to fault\_track. The braking-distance and lateral barriers act in every state with a valid estimate. Not shown: the robot's own e-stop, which sets the output to zero in every state, and joystick takeover.}
 \label{fig:supervisor}
 \end{figure*}
 
-\begin{table*}[!t]
+\begin{table*}[!tp]
 \centering
 \caption{Supervisor parameters on the robot (configuration files and node defaults). $^a$: all runs except the baseline PID.}
 \label{tab:supervisor}
@@ -452,46 +461,25 @@ which is applied to the ground speed $\dot{\hat{x}} = v\cos\hat\psi - \hat v_b$:
 \input{tab_supervisor.tex}
 \end{table*}
 
-\FloatBarrier
 \section{Box-impact method}\label{app:box}
 \setcounter{figure}{0}\setcounter{table}{0}\setcounter{equation}{0}
 \emph{Laying and hits.} The vertical IMU acceleration is high-passed by removing a \HpWinS~s moving mean. Samples above \LaySigma{} robust standard deviations (1.4826 times the median absolute deviation), grouped when less than \LayGapS~s apart, form IMU events. On the video these first events are the box being placed on the belt by hand, not impacts, so we call them laying events. The hit is the first sample within \HitSearchS~s after a laying event where the high-passed acceleration exceeds \HitThreshold~m/s$^2$ in magnitude; candidates less than \HitMergeS~s apart are one hit, and only hits from \HitBeltStartS~s after the belt start to \HitBeltEndS~s before its end count.
 
-\emph{Metrics.} Deviations are taken from the median \BaseLoS--\BaseHiS~s before the earliest laying event of the hit. From the hit we take the peak and RMS of $\omega_{cmd}$ and the peak deviation of $v_{cmd}$ over \BoxWindowS~s, and the peak-to-peak of the yaw and of the lateral position (lidar and camera) from \YawWinStartS{} to \YawWinEndS~s. A fault or a barrier activation counts for the hit when it occurs between the laying event and \FaultWindowS~s after the hit. Table~\ref{tab:hits} lists all \NHitsAll{} hits. The \NHitsExcl{} hits of box25\_pid\_r1 (11~Nov) are not part of the comparison: that run used the box across and lengthwise, a hand push and no event markers.
+\emph{Metrics.} Deviations are taken from the median \BaseLoS--\BaseHiS~s before the earliest laying event of the hit. From the hit we take the peak and RMS of $\omega_{cmd}$ and the peak deviation of $v_{cmd}$ over \BoxWindowS~s, and the peak-to-peak of the yaw and of the lateral position (lidar and camera) from \YawWinStartS{} to \YawWinEndS~s. A fault or a barrier activation counts for the hit when it occurs between the laying event and \FaultWindowS~s after the hit. Supplementary Table~S2 lists all \NHitsAll{} hits (supplementary PDF; the same values are in \texttt{box\_hits.csv}). The \NHitsExcl{} hits of box25\_pid\_r1 (11~Nov) are not part of the comparison: that run used the box across and lengthwise, a hand push and no event markers.
 
-\begin{table*}[!t]
-\centering
-\caption{All box hits. normal at laying: supervisor in normal state when the box was laid; fault, barrier: between the laying and \FaultWindowS~s after the hit. Commands over \BoxWindowS~s after the hit; peak-to-peak from \YawWinStartS{} to \YawWinEndS~s. Lateral camera values only for runs with a treadmill-frame camera file. excl.: the session-S1 run with another procedure, not in the comparison.}
-\label{tab:hits}
-\scriptsize
-\setlength{\tabcolsep}{3pt}
-\input{tab_hits.tex}
-\end{table*}
 
-\FloatBarrier
 \section{Hardware runs}\label{app:runs}
 \setcounter{figure}{0}\setcounter{table}{0}\setcounter{equation}{0}
-Table~\ref{tab:runs} lists all \NRunsTotal{} runs in time order with the console setting, the belt-speed estimate and the main metrics.
+Supplementary Table~S1 lists all \NRunsTotal{} runs in time order with the console setting, the belt-speed estimate and the main metrics (supplementary PDF; the same values are in \texttt{runs.csv}).
 
 The belt speed has no ground truth: the console reports its set point, not the belt speed, and the EKF estimate---an effective belt speed that also contains the longitudinal wheel slip (Section~\ref{sec:treadmill})---is the only measurement of it. Fig.~\ref{fig:vb} overlays the estimate at the belt start for every protocol and faster run. In the \NVbProto{} protocol runs it reached 90\,\% of its final level \VbProtoTninetyLo--\VbProtoTninetyHi~s after the belt start and settled at \VbProtoLo--\VbProtoHi~km/h; during the first 5~s the traces differed by at most \VbProtoSpreadMms~mm/s, mostly a shift in time along the ramp. In the \NVbFast{} faster runs the final level was \VbFastLo~km/h and the rise time \VbFastTninetyLo--\VbFastTninetyHi~s. The disturbance seen by the controllers was therefore repeatable between runs; its absolute value is not verified.
 
-\begin{figure*}[!t]
+\begin{figure*}[!tp]
 \centering
 \includegraphics{figF_vb.pdf}
 \caption{EKF belt-speed estimate around the belt start in every protocol run (a) and faster run (b), coloured by controller; time from the belt start (estimate above \VbDetect~m/s). The belt speed has no ground truth.}
 \label{fig:vb}
 \end{figure*}
 
-\begin{table*}[!t]
-\centering
-\caption{All hardware runs in time order. sess.: comparison session (S1, S2); reboot: run after the robot was rebooted in S2 (higher localizer latency). est.: mean belt-speed estimate. Belt-start peak: Section~\ref{sec:metrics}, window ending at the first set-point step, box laying or speed change; $^b$: speed changed less than \BSMinS~s after the belt start, no value. Steady x RMS and $v_{cmd}$ std: protocol metrics (before the first set-point step); $^a$: the robot's quick-look $v_{cmd}$ std from \QlSteadyStartS~s after the belt start to \QlSteadyEndS~s before its stop, which includes the box impacts and speed changes. Dates and clock times are in the supplementary dataset. Pose age: median age of the lidar pose. fault: any safety fault in the run. cam.: OAK-D video recorded.}
-\label{tab:runs}
-\scriptsize
-\setlength{\tabcolsep}{3pt}
-\input{tab_runs.tex}
-\end{table*}
 
-\FloatBarrier\clearpage
-\bibliographystyle{elsarticle-harv}
-\bibliography{refs}
 \end{document}
