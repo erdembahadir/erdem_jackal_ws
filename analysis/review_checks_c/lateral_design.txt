@@ -1,0 +1,44 @@
+# Lateral design model: analytic check against the stored full-model values
+nominal      PID wn 1 z 0.8: Ms 1.351 @ 3.23 rad/s | ADRC 0.2262/1.131: Ms 1.196 @ 1.45 rad/s | PID-slow z1: Ms 1.080 @ 2.63
+steps        PID wn 1 z 0.8: Ms 1.316 @ 3.48 rad/s | ADRC 0.2262/1.131: Ms 1.173 @ 1.49 rad/s | PID-slow z1: Ms 1.073 @ 2.88
+sysid_upper  PID wn 1 z 0.8: Ms 1.437 @ 2.95 rad/s | ADRC 0.2262/1.131: Ms 1.244 @ 1.40 rad/s | PID-slow z1: Ms 1.094 @ 2.37
+stored full model (sysid upper): PID 1.401, ADRC 1.400; nominal PID 1.329 (design/ms_rule/reference.md)
+
+## Which element sets the ADRC lateral Ms (wc 0.2262, wo 1.131, sysid upper)
+  ADRC all elements      : Ms 1.244 at 1.40 rad/s
+  ADRC no actuator lag   : Ms 1.085 at 1.72 rad/s
+  ADRC no delay          : Ms 1.110 at 1.54 rad/s
+  ADRC no lag, no delay  : Ms 1.000 at 100.00 rad/s
+  ESO off (wo=0 -> PID zeta 1, wn=wc): Ms 1.094 at 2.37 rad/s
+
+## ADRC Ms vs wo at wc 0.2262 and vs wc at wo/wc = 5 (sysid upper)
+  wc 0.2262 wo 0.300: Ms 1.096 at 2.11
+  wc 0.2262 wo 0.500: Ms 1.110 at 1.41
+  wc 0.2262 wo 0.800: Ms 1.171 at 1.25
+  wc 0.2262 wo 1.131: Ms 1.244 at 1.40
+  wc 0.2262 wo 1.500: Ms 1.324 at 1.62
+  wc 0.2262 wo 2.000: Ms 1.434 at 1.93
+  wc 0.2262 wo 3.000: Ms 1.672 at 2.51
+  wc 0.2262 wo 5.000: Ms 2.277 at 3.47
+  wo/wc 5 wc 0.100: Ms 1.084 at 0.75
+  wo/wc 5 wc 0.150: Ms 1.142 at 1.02
+  wo/wc 5 wc 0.226: Ms 1.244 at 1.40
+  wo/wc 5 wc 0.300: Ms 1.361 at 1.74
+  wo/wc 5 wc 0.450: Ms 1.665 at 2.36
+  wo/wc 5 wc 0.600: Ms 2.106 at 2.89
+  wo/wc 5 wc 1.000: Ms 5.394 at 4.05
+  wc giving Ms 1.401 at wo/wc 5 in this model: 0.3231 rad/s (full model: 0.2262)
+
+## Which element: delay vs lag at the Ms-1.401 wc (wo/wc 5)
+  lag only  : wc at Ms 1.401 = 0.621 rad/s
+  delay only: wc at Ms 1.401 = 0.709 rad/s
+  both      : wc at Ms 1.401 = 0.323 rad/s
+
+## PID-slow (wn 0.2262) with ki_y: design-model lateral Ms (worst of nominal / steps / sysid upper), PID wn 1 / zeta 0.8 for reference
+  PID-slow zeta 1.0 ki_y 0.000: nominal 1.080 steps 1.073 sysid_upper 1.094 | worst 1.094 (sysid_upper, 2.37 rad/s)
+  PID-slow zeta 1.0 ki_y 0.005: nominal 1.079 steps 1.073 sysid_upper 1.094 | worst 1.094 (sysid_upper, 2.37 rad/s)
+  PID-slow zeta 1.0 ki_y 0.010: nominal 1.079 steps 1.073 sysid_upper 1.094 | worst 1.094 (sysid_upper, 2.37 rad/s)
+  PID-slow zeta 0.8 ki_y 0.000: nominal 1.067 steps 1.062 sysid_upper 1.080 | worst 1.080 (sysid_upper, 1.81 rad/s)
+  PID-slow zeta 0.8 ki_y 0.005: nominal 1.067 steps 1.062 sysid_upper 1.080 | worst 1.080 (sysid_upper, 1.81 rad/s)
+  PID-slow zeta 0.8 ki_y 0.010: nominal 1.067 steps 1.062 sysid_upper 1.080 | worst 1.080 (sysid_upper, 1.81 rad/s)
+  PID wn 1 zeta 0.8 ki 0: nominal 1.351 steps 1.316 sysid_upper 1.437
