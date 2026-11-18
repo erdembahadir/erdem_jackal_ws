@@ -1,0 +1,30 @@
+date,time,label,controller,console_kmh,vb_est_mps,reference,yaw_mean_deg,y_mean_mm,window_s
+2026-11-11,13:06:33,proto_pid_10_r1,pid,1.0,0.2681,"R11 (11 Nov cloud, 8057 pts; captured 11 Nov)",-0.061,0.34,8.5
+2026-11-11,13:14:25,proto_smc_10_r1,smc,1.0,0.2676,"R11 (11 Nov cloud, 8057 pts; captured 11 Nov)",-0.011,0.08,8.7
+2026-11-11,13:21:57,proto_adrc_10_r1,adrc,1.0,0.2672,"R11 (11 Nov cloud, 8057 pts; captured 11 Nov)",-0.011,0.37,8.1
+2026-11-11,13:35:28,proto_pid_10_r2,pid,1.0,0.2703,"R11 (11 Nov cloud, 8057 pts; captured 11 Nov)",0.07,-0.27,9.4
+2026-11-11,16:01:33,proto_smc_10_r2,smc,,0.2679,"R11 (11 Nov cloud, 8057 pts; captured 11 Nov)",-0.01,-0.05,7.7
+2026-11-11,16:07:43,proto_adrc_10_r2,adrc,1.0,0.2673,"R11 (11 Nov cloud, 8057 pts; captured 11 Nov)",-0.014,1.25,8.5
+2026-11-11,16:11:43,proto_pidbase_10_r1,pid,1.0,0.2672,"R11 (11 Nov cloud, 8057 pts; captured 11 Nov)",-0.091,0.63,8.5
+2026-11-11,16:19:27,proto_pidbase_10_r2,pid,1.0,0.2674,"R11 (11 Nov cloud, 8057 pts; captured 11 Nov)",-0.033,0.25,9.3
+2026-11-11,16:23:19,proto_pid_10_r3,pid,1.0,0.2673,"R11 (11 Nov cloud, 8057 pts; captured 11 Nov)",-0.053,-0.0,8.8
+2026-11-11,16:26:29,proto_smc_10_r3,smc,1.0,0.2671,"R11 (11 Nov cloud, 8057 pts; captured 11 Nov)",-0.02,-0.05,8.7
+2026-11-11,16:29:37,proto_adrc_10_r3,adrc,1.0,0.2711,"R11 (11 Nov cloud, 8057 pts; captured 11 Nov)",-0.015,0.71,8.6
+2026-11-11,16:45:33,box25_pid_r1,pid,1.0,0.2695,"R11 (11 Nov cloud, 8057 pts; captured 11 Nov)",0.158,-1.31,7.3
+2026-11-13,17:02:03,fast15_adrc_r1,adrc,1.5,0.4416,"R11 (11 Nov cloud, 8057 pts; captured 11 Nov)",0.063,-4.23,9.2
+2026-11-13,17:25:10,fast15_pid_r1,pid,1.5,0.4408,"R11 (11 Nov cloud, 8057 pts; captured 11 Nov)",0.103,-1.79,9.1
+2026-11-13,17:29:39,fast15_smc_r1,smc,1.5,0.4419,"R11 (11 Nov cloud, 8057 pts; captured 11 Nov)",0.109,-2.44,9.1
+2026-11-13,17:47:22,rand_pid_decel,pid,1.2,0.2777,"R11 (11 Nov cloud, 8057 pts; captured 11 Nov)",0.051,-0.55,16.0
+2026-11-13,17:51:02,rand_smc_r1,smc,1.7,0.5895,"R11 (11 Nov cloud, 8057 pts; captured 11 Nov)",0.061,-2.28,104.0
+2026-11-13,17:55:07,rand_adrc_r1,adrc,1.65,0.4928,"R11 (11 Nov cloud, 8057 pts; captured 11 Nov)",0.049,-2.67,98.0
+2026-11-13,17:58:37,rand_pid_r1,pid,1.9,0.5273,"R11 (11 Nov cloud, 8057 pts; captured 11 Nov)",0.053,-1.37,96.0
+2026-11-13,19:07:35,box25_pidslow_r1,pid,1.0,0.2698,"R11 (11 Nov cloud, 8057 pts; captured 11 Nov)",0.079,-6.37,46.0
+2026-11-13,19:11:58,box25_pidslow_r2,pid,1.0,0.2701,"R11 (11 Nov cloud, 8057 pts; captured 11 Nov)",0.079,-7.03,9.2
+2026-11-18,15:43:17,drift_A_r1,pid,1.0,0.2692,"R18a (captured 15:31:37, 7599 pts; not on disk)",-0.247,7.19,52.0
+2026-11-18,15:47:53,drift_C_r1,adrc,1.0,0.2694,"R18a (captured 15:31:37, 7599 pts; not on disk)",-0.248,10.31,29.0
+2026-11-18,15:50:04,drift_B_r1,pid,1.0,0.2694,"R18a (captured 15:31:37, 7599 pts; not on disk)",-0.243,-1.79,46.0
+2026-11-18,15:54:15,drift_D_r1,adrc,1.0,0.2695,"R18a (captured 15:31:37, 7599 pts; not on disk)",-0.265,7.92,29.0
+2026-11-18,15:56:44,drift_A_r2,pid,1.0,0.269,"R18a (captured 15:31:37, 7599 pts; not on disk)",-0.239,6.78,21.0
+2026-11-18,15:58:59,drift_C_r2,adrc,1.0,0.2698,"R18a (captured 15:31:37, 7599 pts; not on disk)",-0.242,10.22,21.0
+2026-11-18,16:01:29,drift_B_r2,pid,1.0,0.268,"R18a (captured 15:31:37, 7599 pts; not on disk)",-0.232,-0.5,64.0
+2026-11-18,16:04:40,drift_D_r2,adrc,1.0,0.2696,"R18a (captured 15:31:37, 7599 pts; not on disk)",-0.261,7.94,33.0

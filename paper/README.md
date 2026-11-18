@@ -45,6 +45,8 @@ Per-bag extraction: `analysis/review_checks_c/extract_runs.py` (all 51 hardware 
 | `data/` file | produced by | script commit | source | data commit | used by |
 |---|---|---|---|---|---|
 | `drift_extrapolation.csv`, `drift_extrapolation_pairs.csv` | `analysis/review_checks_c/drift_extrapolate.py` (this repo; needs ROS, run from that folder; windows of `analysis/lab_20261118/drift.py`) | this README's commit | bags `robot_copy_20261118/bags/*drift_*` (not in git) | - | numbers (`Drift*`) |
+| `yaw_hold_by_run.csv`, `yaw_dy_drift.csv`, `yaw_pre_impact_box.csv` | `analysis/review_checks_c/yaw_vs_reference.py` (this repo; uses `extract_runs.csv` / `extract_impacts.csv` and `analysis/lab_20261118/drift.py`) | this README's commit | bags (not in git) | - | numbers (`HoldYaw*`, `Dy*`) |
+| `reference_rotation.csv` | `analysis/review_checks_c/refaxis_icp.py` (2-D ICP of the two saved `treadmill_reference.pcd`; the 15:31 and 16:14:33 captures of 18 Nov are not on disk) | this README's commit | `~/erdem_jackal_data/robot_copy_20261111/estimator/treadmill_reference.pcd`, `robot_copy_20261118/estimator/treadmill_reference.pcd` (md5 7095a0e3..., d931e873...) | - | numbers (`RefRotIcp`); radius 0.30 m mismatches walls (0.97 deg), 0.08 / 0.15 m give 0.51 / 0.53 deg |
 
 LaTeX: Elsevier `elsarticle` (CTAN version; `tex/elsarticle.cls` generated from the .dtx, `elsarticle-harv.bst`), `tex/main.tex`, `tex/refs.bib` (to be completed).
 

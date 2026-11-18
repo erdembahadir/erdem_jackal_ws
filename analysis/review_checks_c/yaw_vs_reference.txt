@@ -1,0 +1,63 @@
+# (a) drift runs: kinematic closure vb*sin(yaw) + dy = y'
+run    | yaw_deg | vb*sin(yaw) mm/s | y slope mm/s | dy_fit = slope - vb sin(yaw) mm/s | dy_identity = -vb sin(yaw) | camera-free? 
+drift_A_r1  -0.247  -1.160  +0.0353  +1.195  +1.160
+drift_C_r1  -0.248  -1.166  +0.1309  +1.297  +1.166
+drift_B_r1  -0.243  -1.141  +0.0394  +1.180  +1.141
+drift_D_r1  -0.265  -1.246  -0.0447  +1.202  +1.246
+drift_A_r2  -0.239  -1.123  -0.0000  +1.123  +1.123
+drift_C_r2  -0.242  -1.138  +0.1450  +1.283  +1.138
+drift_B_r2  -0.232  -1.086  +0.0248  +1.111  +1.086
+drift_D_r2  -0.261  -1.230  -0.0548  +1.175  +1.230
+  (the slope term is 0.0-0.14 mm/s, i.e. dy_fit equals -vb sin(yaw) to that precision: kinematic closure holds, the 0.24 deg and dy = +1.1 mm/s are the same fact; they cannot test each other)
+
+# (b) hold yaw (mean EKF yaw, pre-event steady window) per run, by reference
+2026-11-11 13:06:33 proto_pid_10_r1        pid     1.0 km/h  yaw -0.061  y  +0.34  win   8.5s  R11
+2026-11-11 13:14:25 proto_smc_10_r1        smc     1.0 km/h  yaw -0.011  y  +0.08  win   8.7s  R11
+2026-11-11 13:21:57 proto_adrc_10_r1       adrc    1.0 km/h  yaw -0.011  y  +0.37  win   8.1s  R11
+2026-11-11 13:35:28 proto_pid_10_r2        pid     1.0 km/h  yaw +0.070  y  -0.27  win   9.4s  R11
+2026-11-11 16:01:33 proto_smc_10_r2        smc         km/h  yaw -0.010  y  -0.05  win   7.7s  R11
+2026-11-11 16:07:43 proto_adrc_10_r2       adrc    1.0 km/h  yaw -0.014  y  +1.25  win   8.5s  R11
+2026-11-11 16:11:43 proto_pidbase_10_r1    pid     1.0 km/h  yaw -0.091  y  +0.63  win   8.5s  R11
+2026-11-11 16:19:27 proto_pidbase_10_r2    pid     1.0 km/h  yaw -0.033  y  +0.25  win   9.3s  R11
+2026-11-11 16:23:19 proto_pid_10_r3        pid     1.0 km/h  yaw -0.053  y  -0.00  win   8.8s  R11
+2026-11-11 16:26:29 proto_smc_10_r3        smc     1.0 km/h  yaw -0.020  y  -0.05  win   8.7s  R11
+2026-11-11 16:29:37 proto_adrc_10_r3       adrc    1.0 km/h  yaw -0.015  y  +0.71  win   8.6s  R11
+2026-11-11 16:45:33 box25_pid_r1           pid     1.0 km/h  yaw +0.158  y  -1.31  win   7.3s  R11
+2026-11-13 17:02:03 fast15_adrc_r1         adrc    1.5 km/h  yaw +0.063  y  -4.23  win   9.2s  R11
+2026-11-13 17:25:10 fast15_pid_r1          pid     1.5 km/h  yaw +0.103  y  -1.79  win   9.1s  R11
+2026-11-13 17:29:39 fast15_smc_r1          smc     1.5 km/h  yaw +0.109  y  -2.44  win   9.1s  R11
+2026-11-13 17:47:22 rand_pid_decel         pid     1.2 km/h  yaw +0.051  y  -0.55  win  16.0s  R11
+2026-11-13 17:51:02 rand_smc_r1            smc     1.7 km/h  yaw +0.061  y  -2.28  win 104.0s  R11
+2026-11-13 17:55:07 rand_adrc_r1           adrc   1.65 km/h  yaw +0.049  y  -2.67  win  98.0s  R11
+2026-11-13 17:58:37 rand_pid_r1            pid     1.9 km/h  yaw +0.053  y  -1.37  win  96.0s  R11
+2026-11-13 19:07:35 box25_pidslow_r1       pid     1.0 km/h  yaw +0.079  y  -6.37  win  46.0s  R11
+2026-11-13 19:11:58 box25_pidslow_r2       pid     1.0 km/h  yaw +0.079  y  -7.03  win   9.2s  R11
+2026-11-18 15:43:17 drift_A_r1             pid     1.0 km/h  yaw -0.247  y  +7.19  win  52.0s  R18
+2026-11-18 15:47:53 drift_C_r1             adrc    1.0 km/h  yaw -0.248  y +10.31  win  29.0s  R18
+2026-11-18 15:50:04 drift_B_r1             pid     1.0 km/h  yaw -0.243  y  -1.79  win  46.0s  R18
+2026-11-18 15:54:15 drift_D_r1             adrc    1.0 km/h  yaw -0.265  y  +7.92  win  29.0s  R18
+2026-11-18 15:56:44 drift_A_r2             pid     1.0 km/h  yaw -0.239  y  +6.78  win  21.0s  R18
+2026-11-18 15:58:59 drift_C_r2             adrc    1.0 km/h  yaw -0.242  y +10.22  win  21.0s  R18
+2026-11-18 16:01:29 drift_B_r2             pid     1.0 km/h  yaw -0.232  y  -0.50  win  64.0s  R18
+2026-11-18 16:04:40 drift_D_r2             adrc    1.0 km/h  yaw -0.261  y  +7.94  win  33.0s  R18
+
+# box pre-impact yaw by reference (first impact of each run)
+2026-11-11 16:37:31 box_pid_r1             yaw_pre -0.086  y_pre  +0.28  R11
+2026-11-11 16:45:33 box25_pid_r1           yaw_pre +0.075  y_pre  -0.48  R11
+2026-11-13 17:35:52 box25_adrc_r2          yaw_pre +0.104  y_pre  -2.77  R11
+2026-11-13 17:38:57 box25_pid_r2           yaw_pre +0.036  y_pre  -2.28  R11
+2026-11-13 17:41:36 box25_smc_r2           yaw_pre +0.164  y_pre  -2.01  R11
+2026-11-13 17:44:03 box25_adrc_r3          yaw_pre +0.079  y_pre  -3.97  R11
+2026-11-13 17:45:42 box25_pid_r3           yaw_pre +0.473  y_pre  -3.65  R11
+2026-11-13 19:07:35 box25_pidslow_r1       yaw_pre +0.037  y_pre  -5.74  R11
+2026-11-13 19:11:58 box25_pidslow_r2       yaw_pre +0.091  y_pre  -8.91  R11
+2026-11-13 19:14:36 box25_pid_r4           yaw_pre +0.203  y_pre  -1.19  R11
+2026-11-13 19:17:21 box25_smc_r3           yaw_pre +0.042  y_pre  -0.64  R11
+2026-11-13 19:19:14 box25_adrc_r4          yaw_pre +0.056  y_pre  -0.16  R11
+2026-11-13 19:20:59 box25_smc_r4           yaw_pre -0.051  y_pre  +0.13  R11
+2026-11-18 16:08:09 box25_pidslow08_r1     yaw_pre -0.420  y_pre  +7.96  R18
+2026-11-18 16:10:05 box25_pidslow10_r1     yaw_pre -0.357  y_pre +11.67  R18
+2026-11-18 16:15:27 box25_adrc_r5          yaw_pre -0.347  y_pre +12.08  R18
+
+# (c) ICP rotation between the saved clouds: 18 Nov cloud -> 11 Nov cloud +0.525 deg (refaxis_icp.py): the 18 Nov frame x axis is rotated +0.525 deg w.r.t. the 11 Nov one,
+  so the belt axis (fixed in the room) is at an angle smaller by 0.525 deg in the 18 Nov frame: hold yaw(R18) = hold yaw(R11) - 0.525 deg.

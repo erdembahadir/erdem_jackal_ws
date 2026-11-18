@@ -1,0 +1,17 @@
+reference,band,axis,n_points,angle_deg,peak_over_mean
+11 Nov (used 11 and 13 Nov),all,x,8057,-1.314,1.66
+11 Nov (used 11 and 13 Nov),all,y,8057,-1.02,1.4
+11 Nov (used 11 and 13 Nov),z low third,x,2659,-1.373,2.07
+11 Nov (used 11 and 13 Nov),z low third,y,2659,-0.835,1.39
+11 Nov (used 11 and 13 Nov),z mid third,x,2739,-1.495,1.69
+11 Nov (used 11 and 13 Nov),z mid third,y,2739,-0.857,1.64
+11 Nov (used 11 and 13 Nov),z high third,x,2659,-1.278,2.14
+11 Nov (used 11 and 13 Nov),z high third,y,2659,-0.719,1.96
+"18 Nov (final, saved 16:14:56 UTC)",all,x,7541,-1.968,1.72
+"18 Nov (final, saved 16:14:56 UTC)",all,y,7541,-1.466,1.31
+"18 Nov (final, saved 16:14:56 UTC)",z low third,x,2489,-1.9,2.01
+"18 Nov (final, saved 16:14:56 UTC)",z low third,y,2489,-1.425,1.45
+"18 Nov (final, saved 16:14:56 UTC)",z mid third,x,2563,-1.842,1.61
+"18 Nov (final, saved 16:14:56 UTC)",z mid third,y,2563,-1.285,1.67
+"18 Nov (final, saved 16:14:56 UTC)",z high third,x,2489,-1.967,2.41
+"18 Nov (final, saved 16:14:56 UTC)",z high third,y,2489,-0.969,1.27
