@@ -215,7 +215,7 @@ def main():
     for r_ctrl, c in (('tuned PID', 'pid'), ('SMC (PI equiv.)', 'smc'), ('ADRC', 'adrc'), ('baseline PID', 'pidbase')):
         for grp, gname in (('design', 'Design'), ('S1', 'SOne')):
             rr = [r for r in rb if r['controller'] == r_ctrl and r['group'] == grp]
-            for key, nm, f_, agg in (('Ms', 'Ms', '{:.3f}', max), ('T_peak', 'TPeak', '{:.2f}', max), ('KS_peak_1_s', 'KsPeak', '{:.1f}', max)):
+            for key, nm, f_, agg in (('Ms', 'Ms', '{:.3f}', max), ('T_peak', 'TPeak', '{:.2f}', max), ('KS_peak_1_s', 'KsPeak', '{:.2f}', max)):
                 put(f'Rob{nm}{gname}{word(c)}', agg(fl(r[key]) for r in rr), f_)
     ks = lambda c: max(fl(r['KS_peak_1_s']) for r in rb if r['controller'] == c and r['group'] == 'design')
     put('RobKsRatioPidAdrc', ks('tuned PID') / ks('ADRC'), '{:.1f}')     # noise sensitivity at a common Ms: PID over ADRC (design worst case)
