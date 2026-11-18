@@ -20,3 +20,10 @@ Order: `box25_pidslow_r3`, `box25_adrc_r5`, `box25_pidslow_r4`, `box25_adrc_r6`,
 
 ## (d) Optional: ADRC lateral ESO compensation off by an existing parameter only?
 Not examined in this round (dropped from the scope on 17 Nov): no answer, nothing implemented.
+
+## (e) Belt length and true belt speed (about 10 min, robot OFF the belt, belt empty; added 18 Nov)
+Why: FTMS is the console set point; the EKF belt speed is 0.96 x console at 1.0 km/h and 1.06 x at 1.5 km/h (`analysis/review_checks_20261118.md`, items 5-6). The 13 Nov stopwatch loop length (3.29 m) assumed the belt runs at the console speed. Belt speed = tape length / revolution time needs no belt-speed source.
+1. **Tape-measure the belt loop** (belt stopped; a mark of coloured tape across the belt, tape measure along the belt centreline, 2 readings, mm; also the visible top run). Write both into the lab notes.
+2. **Time 3 revolutions at each console speed 1.0, 1.5 and 2.0 km/h** (belt steady for >= 30 s first): stopwatch from one crossing of the mark at a fixed point to the third next crossing; >= 3 timings per speed; note the console reading and the FTMS logger file.
+   `python3 analysis/lab_20261113/belt_loop.py <t1> <t2> <t3> --revs 3 --speed <0.2778 | 0.4167 | 0.5556> --tape <loop length m>` per speed (prints the belt speed implied by tape and timing, and the difference to the console). Timing resolution is about 0.3 s, so 3 revolutions (about 35 s at 1.0 km/h) give about 1 %.
+3. No robot motion, no recording needed; if the robot is on the belt later in the day, compare with the EKF belt speed of the same console setting (`runs.csv` `belt_speed_est_mps`).
