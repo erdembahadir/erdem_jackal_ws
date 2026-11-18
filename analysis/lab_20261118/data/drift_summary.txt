@@ -1,0 +1,16 @@
+drift_A_r1  win  52.0s | EKF y mean  +7.19 trend +2.12 mm/min sd 1.67 line 0.050 Hz 1.78 mm | lidar mean  +7.39 sd 1.94 line 0.051 Hz 1.82 (n 520) | cam mean  +8.82 sd 0.70 line 0.048 Hz 0.56 cam-lidar +1.43
+            yaw -0.247 deg (lidar -0.217) gyro +0.453 mrad/s w_cmd +0.578 mrad/s i_y +0.0000 vb 0.269 | dy +1.160 mm/s dpsi(k=1) -0.578 (k=.45) -0.260 mrad/s | predicted y_ss k=1 +7.21 k=.45 +8.89 mm
+drift_C_r1  win  29.0s | EKF y mean +10.31 trend +7.86 mm/min sd 1.65 line 0.065 Hz 1.78 mm | lidar mean +10.49 sd 1.88 line 0.065 Hz 1.77 (n 290) | cam none
+            yaw -0.248 deg (lidar -0.222) gyro +0.553 mrad/s w_cmd +0.613 mrad/s i_y -0.0002 vb 0.269 | dy +1.166 mm/s dpsi(k=1) -0.613 (k=.45) -0.276 mrad/s dpsi_ESO -0.618 | predicted y_ss k=1 +10.31 k=.45 +10.31 mm
+drift_B_r1  win  46.0s | EKF y mean  -1.79 trend +2.36 mm/min sd 1.49 line 0.035 Hz 1.46 mm | lidar mean  -1.62 sd 1.67 line 0.035 Hz 1.45 (n 461) | cam mean  -0.45 sd 0.88 line 0.027 Hz 0.76 cam-lidar +1.16
+            yaw -0.243 deg (lidar -0.220) gyro +0.825 mrad/s w_cmd +0.629 mrad/s i_y +0.0016 vb 0.269 | dy +1.141 mm/s dpsi(k=1) -0.629 (k=.45) -0.283 mrad/s | predicted y_ss k=1 +0.00 k=.45 +0.00 mm
+drift_D_r1  win  29.0s | EKF y mean  +7.92 trend -2.68 mm/min sd 1.53 line 0.021 Hz 1.14 mm | lidar mean  +8.13 sd 1.73 line 0.022 Hz 1.07 (n 290) | cam mean  +7.60 sd 0.45 line 0.021 Hz 0.32 cam-lidar -0.53
+            yaw -0.265 deg (lidar -0.241) gyro +0.670 mrad/s w_cmd +0.585 mrad/s i_y +0.0000 vb 0.269 | dy +1.246 mm/s dpsi(k=1) -0.585 (k=.45) -0.263 mrad/s | predicted y_ss k=1 +7.94 k=.45 +7.94 mm
+drift_A_r2  win  21.0s | EKF y mean  +6.78 trend -0.00 mm/min sd 1.82 line 0.071 Hz 2.41 mm | lidar mean  +6.98 sd 1.98 line 0.071 Hz 2.45 (n 210) | cam mean  +7.22 sd 0.43 line 0.060 Hz 0.50 cam-lidar +0.24
+            yaw -0.239 deg (lidar -0.215) gyro +0.596 mrad/s w_cmd +0.595 mrad/s i_y +0.0000 vb 0.269 | dy +1.123 mm/s dpsi(k=1) -0.595 (k=.45) -0.268 mrad/s | predicted y_ss k=1 +6.80 k=.45 +8.52 mm
+drift_C_r2  win  21.0s | EKF y mean +10.22 trend +8.70 mm/min sd 1.65 line 0.047 Hz 2.11 mm | lidar mean +10.48 sd 1.84 line 0.054 Hz 2.06 (n 210) | cam mean  +9.78 sd 0.57 line 0.053 Hz 0.72 cam-lidar -0.70
+            yaw -0.242 deg (lidar -0.218) gyro +0.694 mrad/s w_cmd +0.561 mrad/s i_y -0.0002 vb 0.270 | dy +1.138 mm/s dpsi(k=1) -0.561 (k=.45) -0.253 mrad/s dpsi_ESO -0.595 | predicted y_ss k=1 +10.06 k=.45 +10.06 mm
+drift_B_r2  win  64.0s | EKF y mean  -0.50 trend +1.49 mm/min sd 1.73 line 0.039 Hz 1.49 mm | lidar mean  -0.33 sd 1.91 line 0.039 Hz 1.51 (n 640) | cam mean  -0.20 sd 0.97 line 0.039 Hz 0.59 cam-lidar +0.13
+            yaw -0.232 deg (lidar -0.213) gyro +0.837 mrad/s w_cmd +0.553 mrad/s i_y +0.0014 vb 0.268 | dy +1.086 mm/s dpsi(k=1) -0.553 (k=.45) -0.249 mrad/s | predicted y_ss k=1 +0.00 k=.45 +0.00 mm
+drift_D_r2  win  33.0s | EKF y mean  +7.94 trend -3.29 mm/min sd 1.29 line 0.034 Hz 1.08 mm | lidar mean  +8.15 sd 1.56 line 0.034 Hz 1.07 (n 331) | cam mean  +6.72 sd 0.38 line 0.042 Hz 0.38 cam-lidar -1.42
+            yaw -0.261 deg (lidar -0.238) gyro +0.691 mrad/s w_cmd +0.554 mrad/s i_y +0.0000 vb 0.270 | dy +1.230 mm/s dpsi(k=1) -0.554 (k=.45) -0.250 mrad/s | predicted y_ss k=1 +7.95 k=.45 +7.95 mm

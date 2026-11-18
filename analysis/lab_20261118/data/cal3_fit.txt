@@ -1,0 +1,13 @@
+plateaus with lidar: 6
+  attempt1.replaced_20261118_183506    4.9-  96.8 cam [  95.6  241.8 1296.5] lidar x   26.82 y   1.33 yaw -0.006 deg  resid +0.34 -0.38 mm
+  final     377.8- 412.0 cam [  94.8  235.  1316.6] lidar x   45.79 y   2.23 yaw -0.126 deg  resid -0.81 -1.43 mm
+  final     414.3- 421.4 cam [  88.4  265.1 1198.5] lidar x  -69.33 y   2.83 yaw -0.114 deg  resid +0.40 +0.28 mm
+  final     423.5- 449.0 cam [  94.6  235.8 1311. ] lidar x   44.53 y   2.54 yaw -0.112 deg  resid +3.31 -1.00 mm
+  final     449.4- 473.6 cam [  75.2  237.  1314.7] lidar x   41.26 y  25.45 yaw  0.665 deg  resid -1.91 +3.22 mm
+  final     475.8- 487.7 cam [  99.9  235.2 1315.9] lidar x   44.79 y  -1.88 yaw -0.019 deg  resid -1.33 -0.70 mm
+2D similarity camera-plane -> lidar: scale 0.9530, rotation -177.93 deg, reflection yes, rms residual 2.29 mm; plane normal tilt from camera axis 75.9 deg; singular values (mm) [107.3  19.4   1.7]
+affine fit (6 parameters): rms residual 1.65 mm; camera mm per lidar mm: along belt x 1.053, along belt y 0.886; angle between the belt x and y axes in the camera frame 84.8 deg (90 = orthogonal)
+belt x axis in the camera frame [ 0.055 -0.246  0.968]  belt y axis [-0.988  0.013  0.153] ; angle belt x to optical axis 14.6 deg
+x step -115.1 mm (lidar, dy 0.6): camera 3D distance 122.1 mm ([  -6.5   30.1 -118.1]) -> ratio 1.060
+y step -27.3 mm (lidar, dx 3.5): camera 3D [24.7 -1.7  1.2] |24.8| -> ratio 0.898
+lever arm: tag 212 mm above the belt (belt 194 mm above the floor): 3.70 mm lateral per degree of roll about the wheel-contact line (tag centre; 406 mm above the floor if the axis were the floor)
