@@ -1,0 +1,16 @@
+component,ms,note
+driver stamp: sweep start (first point = stamp),0.0,verified on raw clouds
+"registration reference time: mid sweep (mean point time, no deskew)",50.0,localizer registers the whole 100 ms sweep rigidly; reads x y z only
+wheel / IMU data lag behind the physical motion (MCU reporting delay),80.0,ASSUMED = 26 Oct sine-sweep T; NOT measured separately (params_robot sens.mcu_delay)
+"SUM, mid-sweep reference (stamp = firing assumed; <= 5 ms lower otherwise)",130.0,"compare 190 compensated, 232 refit"
+"SUM, end-of-sweep reference (if the pose were end-referenced)",179.9,
+compensated lidar_time_offset (EKF),190.0,estimator_robot.yaml; G2 cross-correlation 28 Oct
+"refit (8 runs, run medians)",232.0,"review_checks_20261118.md: mean 0.232, sd 0.017, range 0.215-0.255"
+gap: compensated - mid-sweep sum,60.0,= wheel lag would have to be 140 ms (not 80) if the lidar side is as listed
+gap: refit - mid-sweep sum,102.0,= wheel lag 182 ms
+lidar_pose age (receive - stamp),147.4,sweep 100 + transfer 4 + localizer 44
+  of which sweep,99.9,
+  of which cloud assembly / transfer before on_scan (age - latency - sweep),3.5,cloud receive - last point 2-5 ms
+  of which localizer wall time (latency_ms median),44.0,p95 53 ms; register_3dof median 13.9 ms
+"EKF: pose is applied at stamp + 190, i.e. waits for the wheel state",42.6,applied 43 ms after arrival (pending queue); with 232: 85 ms
+EKF: fused information age at the control cycle (stamp + 190 on the wheel line),190.0,the correction is current to the wheel line at that time

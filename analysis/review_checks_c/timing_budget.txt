@@ -1,0 +1,30 @@
+# Per-run medians of the lidar_pose message (bag receive on the robot - header stamp), localizer wall time, registration time; n runs = 46 (runs with > 300 poses)
+  2026-11-11: n 15 | age med 150.5 [147.2-152.8] ms, age p95 med 160.4 | latency_ms med 47.3 [43.9-49.4], p95 med 56.7 [47.3-90.0] | processing med 15.2, p95 med 22.9 | age - latency med 103.3 [103.1-103.7]
+  2026-11-13: n 18 | age med 163.2 [151.5-316.5] ms, age p95 med 211.4 | latency_ms med 56.0 [47.7-109.8], p95 med 101.0 [56.4-124.5] | processing med 21.1, p95 med 74.4 | age - latency med 104.8 [102.9-208.7]
+  2026-11-18: n 13 | age med 147.7 [146.0-150.9] ms, age p95 med 158.2 | latency_ms med 44.1 [42.5-47.7], p95 med 53.2 [50.1-81.5] | processing med 13.9, p95 med 21.9 | age - latency med 103.4 [103.1-103.9]
+
+# Raw clouds (2 bags with points: 26 Oct, 11 Nov; the 18 Nov bags do not record the scan topic): header stamp = first point (first point - stamp +0.0 ms), sweep 99.9 ms, mean point time stamp + 50.0 ms, cloud receive - last point 3.5 ms (assembly / publish)
+  bag sysid_linear_steps_20261111_121022, msgs 60, rx_minus_stamp_ms_med 104.88, first_pt_minus_stamp_ms_med 0.0, last_pt_minus_stamp_ms_med 99.96, mean_pt_minus_stamp_ms_med 50.03, az_first_med 90.04, az_last_med 90.76, sweep_ms_med 99.96, rx_minus_last_pt_ms 4.96
+  bag recording_b_20261026_160640, msgs 60, rx_minus_stamp_ms_med 102.03, first_pt_minus_stamp_ms_med 0.0, last_pt_minus_stamp_ms_med 99.8, mean_pt_minus_stamp_ms_med 49.94, az_first_med 90.04, az_last_med 90.76, sweep_ms_med 99.8, rx_minus_last_pt_ms 2.12
+
+# Message ages: IMU 15.3 ms, joint_states 0.1 ms (both host-stamped at arrival), lidar_pose 147.4 ms (18 Nov drift runs); localizer latency_ms 44.0 ms, register_3dof 13.9 ms, age - latency 103.4 ms (= sweep 100 ms + cloud transfer / conversion before on_scan)
+
+# Budget on the wheel / IMU time line (what lidar_time_offset has to equal): pose describes the robot at (stamp + t_pose + lag_wheel) on the stamp line
+  driver stamp: sweep start (first point = stamp)                              0.0 ms  verified on raw clouds
+  registration reference time: mid sweep (mean point time, no deskew)         50.0 ms  localizer registers the whole 100 ms sweep rigidly; reads x y z only
+  (stamp vs firing: stamps and per-point times are host receive times (use_timestamp_type 1), so the packet / network delay cannot be read from the bags; it makes the stamp 1-5 ms later than the firing, i.e. lowers the sum by <= 5 ms; taken as 0)
+  wheel / IMU data lag behind the physical motion (MCU reporting delay)       80.0 ms  ASSUMED = 26 Oct sine-sweep T; NOT measured separately (params_robot sens.mcu_delay)
+  SUM, mid-sweep reference (stamp = firing assumed; <= 5 ms lower otherwise)   130.0 ms  compare 190 compensated, 232 refit
+  SUM, end-of-sweep reference (if the pose were end-referenced)              179.9 ms  
+  compensated lidar_time_offset (EKF)                                        190.0 ms  estimator_robot.yaml; G2 cross-correlation 28 Oct
+  refit (8 runs, run medians)                                                232.0 ms  review_checks_20261118.md: mean 0.232, sd 0.017, range 0.215-0.255
+  gap: compensated - mid-sweep sum                                            60.0 ms  = wheel lag would have to be 140 ms (not 80) if the lidar side is as listed
+  gap: refit - mid-sweep sum                                                 102.0 ms  = wheel lag 182 ms
+
+# Not part of the alignment offset (delays after the stamp that only decide when the EKF can use the pose)
+  lidar_pose age (receive - stamp)                                           147.4 ms  sweep 100 + transfer 4 + localizer 44
+    of which sweep                                                            99.9 ms  
+    of which cloud assembly / transfer before on_scan (age - latency - sweep)     3.5 ms  cloud receive - last point 2-5 ms
+    of which localizer wall time (latency_ms median)                          44.0 ms  p95 53 ms; register_3dof median 13.9 ms
+  EKF: pose is applied at stamp + 190, i.e. waits for the wheel state         42.6 ms  applied 43 ms after arrival (pending queue); with 232: 85 ms
+  EKF: fused information age at the control cycle (stamp + 190 on the wheel line)   190.0 ms  the correction is current to the wheel line at that time
