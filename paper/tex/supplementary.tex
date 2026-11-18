@@ -6,6 +6,8 @@
 \usepackage{lmodern}
 \usepackage{amsmath,amssymb}
 \usepackage{booktabs}
+\usepackage{graphicx}
+\renewcommand{\thefigure}{S\arabic{figure}}
 \input{numbers.tex}
 \renewcommand{\thetable}{S\arabic{table}}
 \pagestyle{plain}
@@ -40,5 +42,36 @@ Both tables are generated from the dataset of the paper: Table~S1 from \texttt{r
 \setlength{\tabcolsep}{4pt}
 \input{tab_hits.tex}
 \end{table}
+
+\clearpage
+
+\begin{table}[htbp]
+\centering
+\caption{Camera against lidar at the belt start, runs of session S2 with a treadmill-frame camera file and a belt-start window (Table~S1). Peak: signed peak of the x error over the belt-start window of Section~\ref{sec:metrics} (negative: towards the rear end); lidar and EKF from the set point, camera from its pre-start position plus the lidar's pre-start error. The lidar column equals the belt-start peak of Table~S1. RMS: camera minus lidar over the same window.}
+\label{tab:camera}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\input{tab_camera.tex}
+\end{table}
+
+\clearpage
+
+\begin{table}[htbp]
+\centering
+\caption{Lateral plant per run, gyro rate against the yaw-rate command over the belt run. ADRC and PID-slow rows: command much smaller than the yaw rate, fit not meaningful.}
+\label{tab:plant}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\input{tab_plant.tex}
+\end{table}
+
+\clearpage
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{../figures/figF_vb.pdf}
+\caption{EKF belt-speed estimate around the belt start in every protocol run (a) and faster run (b), coloured by controller; time from the belt start (estimate above \VbDetect~m/s). The estimate exceeds the measured belt speed by \BeltEkfHighLoPct--\BeltEkfHighHiPct\,\% (Section~\ref{sec:treadmill}).}
+\label{fig:vb}
+\end{figure}
 
 \end{document}
