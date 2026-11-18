@@ -8,7 +8,7 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', 'robot_bringup'))
 NS = '/j100_0948'
-BAGDIRS = [os.path.expanduser(f'~/erdem_jackal_data/{d}/bags') for d in ('robot_copy_20261111', 'robot_copy_20261113')]
+BAGDIRS = [os.path.expanduser(f'~/erdem_jackal_data/{d}/bags') for d in ('robot_copy_20261111', 'robot_copy_20261113', 'robot_copy_20261118')]
 
 
 def bag_of(label):
