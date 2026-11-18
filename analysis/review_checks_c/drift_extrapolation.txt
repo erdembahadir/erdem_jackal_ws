@@ -1,0 +1,27 @@
+# Closed-loop slowest time constants (simplified lateral loop; tau = -1 / max Re(pole)), s
+  A (PID-slow z1 ki 0.0): design K1 tau.111 T.08: 5.3 | ident floor 0.89/0.16: 4.7 | ident closed-loop 0.66/0.40: 6.1
+  B (PID-slow z1 ki 0.01): design K1 tau.111 T.08: 14.9 | ident floor 0.89/0.16: 14.5 | ident closed-loop 0.66/0.40: 13.5
+  C (ADRC wo 1.131): design K1 tau.111 T.08: 4.6 | ident floor 0.89/0.16: 5.3 | ident closed-loop 0.66/0.40: 6.1
+  D (ADRC wo 0 = PID-slow z1): design K1 tau.111 T.08: 5.3 | ident floor 0.89/0.16: 4.7 | ident closed-loop 0.66/0.40: 6.1
+
+# Per run: EKF y in the analysis window
+  A_r1  win  52.0s mean  +7.20 | slope  +2.11 mm/min [-0.7, +5.0] | y_inf tau 4.7s  +7.34, tau 6.1s  +7.38 [+6.4, +8.5] | free tau 300.0s (profile 36-300) y_inf  +17.76
+  A_r2  win  21.0s mean  +6.78 | slope  -0.07 mm/min [-9.4, +9.1] | y_inf tau 4.7s  +6.73, tau 6.1s  +6.69 [+5.0, +7.8] | free tau   1.2s (profile 1-300) y_inf   +6.83
+  B_r1  win  46.0s mean  -1.79 | slope  +2.36 mm/min [-1.3, +6.2] | y_inf tau 13.5s  -1.56, tau 14.9s  -1.50 [-3.4, -0.5] | free tau 300.0s (profile 110-300) y_inf   +9.77
+  B_r2  win  63.9s mean  -0.50 | slope  +1.49 mm/min [-0.9, +4.1] | y_inf tau 13.5s  -0.55, tau 14.9s  -0.52 [-1.9, +0.5] | free tau 300.0s (profile 3-300) y_inf   +6.59
+  C_r1  win  28.9s mean +10.31 | slope  +7.85 mm/min [+2.2, +14.0] | y_inf tau 4.6s +10.80, tau 6.1s +11.03 [+9.6, +12.0] | free tau  58.8s (profile 20-300) y_inf  +18.05
+  C_r2  win  21.0s mean +10.23 | slope  +8.65 mm/min [-0.8, +17.0] | y_inf tau 4.6s +11.36, tau 6.1s +11.60 [+10.7, +13.0] | free tau   3.3s (profile 3-4) y_inf  +11.12
+  D_r1  win  29.0s mean  +7.92 | slope  -2.69 mm/min [-5.1, +0.5] | y_inf tau 4.7s  +8.09, tau 6.1s  +8.06 [+7.8, +9.0] | free tau   1.7s (profile 1-3) y_inf   +8.07
+  D_r2  win  33.0s mean  +7.94 | slope  -3.23 mm/min [-6.8, -0.0] | y_inf tau 4.7s  +7.89, tau 6.1s  +7.83 [+7.0, +8.9] | free tau 300.0s (profile 75-300) y_inf   -8.04
+
+# Group means (r1, r2) and separation after extrapolation (tau long; run-level block bootstrap, 2000 draws)
+  A: window mean +6.99  y_inf +7.04  (95 % +6.00 .. +7.69)
+  B: window mean -1.15  y_inf -1.01  (95 % -2.23 .. -0.34)
+  C: window mean +10.27  y_inf +11.32  (95 % +10.52 .. +12.24)
+  D: window mean +7.93  y_inf +7.94  (95 % +7.71 .. +8.81)
+  C - A: autocorrelation-based z +7.6 (group se 0.38, 0.42 mm) | window mean +3.28 mm, extrapolated +4.28 mm  95 % [+3.32, +5.76]  separated
+  C - D: autocorrelation-based z +6.7 (group se 0.38, 0.34 mm) | window mean +2.34 mm, extrapolated +3.37 mm  95 % [+2.04, +4.15]  separated
+  D - A: autocorrelation-based z +1.7 (group se 0.34, 0.42 mm) | window mean +0.94 mm, extrapolated +0.90 mm  95 % [+0.43, +2.45]  separated
+  A - B: autocorrelation-based z +14.1 (group se 0.42, 0.39 mm) | window mean +8.13 mm, extrapolated +8.05 mm  95 % [+6.84, +9.35]  separated
+  C - B: autocorrelation-based z +22.8 (group se 0.38, 0.39 mm) | window mean +11.42 mm, extrapolated +12.33 mm  95 % [+11.42, +13.96]  separated
+  D - B: autocorrelation-based z +17.5 (group se 0.34, 0.39 mm) | window mean +9.08 mm, extrapolated +8.95 mm  95 % [+8.47, +10.68]  separated
