@@ -1,0 +1,5 @@
+variant,kp_1_s,ki_1_s2,kd_s,Ms,peak_design_mm,peak_real_mm
+tuned PID,2.582,2.582,0.183,1.455,49.8,47.8
+"tuned PID, kd 0.09",2.582,2.582,0.09,1.635,,48.3
+"tuned PID, no D",2.582,2.582,0,1.887,,48.7
+best PI at the bound,,,0,1.455,69.5,70.1

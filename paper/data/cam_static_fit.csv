@@ -1,0 +1,2 @@
+n_plateaus,sim_scale,sim_rms_mm,affine_rms_mm,cam_per_lidar_x,cam_per_lidar_y,tag_height_mm,mm_per_deg_roll
+6,0.9530,2.29,1.65,1.053,0.886,212,3.70

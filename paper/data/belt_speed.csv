@@ -1,0 +1,4 @@
+console_kmh,loop_m,rev_time_s,rev_time_sd_s,n_rev,ekf_mps,ekf_source
+1.0,2.90,11.740,0.060,5,0.2690,drift runs 18 Nov
+1.5,2.90,7.288,0.018,5,0.4418,protocol runs 13 Nov
+2.0,2.90,5.265,0.024,4,,

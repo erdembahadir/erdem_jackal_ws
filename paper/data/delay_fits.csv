@@ -1,0 +1,7 @@
+case,T_v_s,T_w_s,model_cmd_to_meas_s,note
+design nominal,0.08,0.00,0.08,"lateral channel clamped, conservative"
+design steps,0.08,0.08,0.08,at the clamp boundary
+design sysid_upper,0.10,0.10,0.10,"unclamped, sets the bound"
+S1 floor,0.025,0.08,0.08,model 55 ms pessimistic
+"S1 floor, cross-correlation",0.066,0.08,0.08,model 14 ms pessimistic
+"belt, comparison runs",0.06,0.00,0.08,not a design case
